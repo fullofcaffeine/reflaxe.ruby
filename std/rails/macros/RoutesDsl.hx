@@ -6,15 +6,25 @@ import haxe.macro.Expr;
 import haxe.macro.Type.ClassField;
 import haxe.macro.Type.ClassType;
 import haxe.macro.Type.MetaAccess;
+import reflaxe.macros.EditorRequest;
+import reflaxe.macros.TypingWarnings;
+import reflaxe.macros.UserCode;
+import reflaxe.ruby.naming.RubyNameSuggestions;
 import reflaxe.ruby.naming.RubyNaming;
+import reflaxe.ruby.naming.RubyNativePath;
 import reflaxe.ruby.rails.RailsArtifactNamespace;
 import reflaxe.ruby.rails.RailsDiagnosticText;
+import reflaxe.ruby.rails.RailsInflections;
+import reflaxe.ruby.rails.RailsModelTables;
+import reflaxe.ruby.rails.RailsRoutePattern;
 import rails.macros.RailsDiagnosticCodes;
 
 typedef ResourceOptions = {
 	only:Array<String>,
 	except:Array<String>,
-	param:String
+	param:String,
+	?shallow:Bool,
+	?concerns:Array<Expr>
 }
 
 typedef RouteOptions = {
@@ -48,9 +58,18 @@ typedef ScopeOptions = {
 	and does not generate a Ruby `AppRoutes` class.
 **/
 class RoutesDsl {
-	public static macro function to(controller:Expr, action:Expr):Expr {
+	public static inline final STRICT_RESOURCE_NAMES_DEFINE = "reflaxe_ruby_strict_resource_names";
+
+	public static macro function to(controller:Expr, ?action:Expr):Expr {
 		#if macro
+		var unfinished = EditorRequest.unfinishedCall(action, "action:Expr", [controller]);
+		if (unfinished != null) {
+			return unfinished;
+		}
 		var classType = controllerClass(controller, "to");
+		if (EditorRequest.atCursor(action)) {
+			return EditorRequest.nameAtCursor(action, Context.toComplexType(Context.getType(classType.module + "." + classType.name)));
+		}
 		var actionName = identifier(action, "to expects an action method reference such as index.");
 		validateAction(classType, actionName, action.pos, "to");
 		return macro @:pos(action.pos) rails.routing.RouteTarget.to($v{controllerPath(classType)}, $v{railsActionName(classType, actionName)});
@@ -151,8 +170,12 @@ class RoutesDsl {
 		#end
 	}
 
-	public static macro function resources(model:Expr, controller:Expr, ?options:Expr, ?children:Expr):Expr {
+	public static macro function resources(model:Expr, ?controller:Expr, ?options:Expr, ?children:Expr):Expr {
 		#if macro
+		var unfinished = EditorRequest.unfinishedCall(controller, "controller:Expr", [model]);
+		if (unfinished != null) {
+			return unfinished;
+		}
 		var route = resourceRoute(model, "resources", false);
 		var controllerType = controllerClass(controller, "resources");
 		var optionsInfo = resourceOptions(options);
@@ -165,17 +188,24 @@ class RoutesDsl {
 		return macro @:pos(model.pos) rails.routing.RouteDecl.resources($v{route.name}, $v{controllerPath(controllerType)},
 			$e{stringArray([for (action in optionsInfo.only) railsActionName(controllerType, action)], model.pos)},
 			$e{stringArray([for (action in optionsInfo.except) railsActionName(controllerType, action)], model.pos)}, $v{optionsInfo.param},
-			$e{routeDeclArray(children, model.pos)}, $v{route.modelNamespace});
+			$e{resourceChildren(optionsInfo, children, model.pos)}, $v{route.modelNamespace}, $v{optionsInfo.shallow == true});
 		#else
 		return macro null;
 		#end
 	}
 
-	public static macro function resource(model:Expr, controller:Expr, ?options:Expr, ?children:Expr):Expr {
+	public static macro function resource(model:Expr, ?controller:Expr, ?options:Expr, ?children:Expr):Expr {
 		#if macro
+		var unfinished = EditorRequest.unfinishedCall(controller, "controller:Expr", [model]);
+		if (unfinished != null) {
+			return unfinished;
+		}
 		var route = resourceRoute(model, "resource", true);
 		var controllerType = controllerClass(controller, "resource");
 		var optionsInfo = resourceOptions(options);
+		if (optionsInfo.shallow == true) {
+			Context.error("resource has no option shallow: its path has no id, so Rails ignores the option. Write it on resources(...).", options.pos);
+		}
 		for (action in optionsInfo.only) {
 			validateAction(controllerType, action, options == null ? controller.pos : options.pos, "resource only");
 		}
@@ -185,7 +215,7 @@ class RoutesDsl {
 		return macro @:pos(model.pos) rails.routing.RouteDecl.resource($v{route.name}, $v{controllerPath(controllerType)},
 			$e{stringArray([for (action in optionsInfo.only) railsActionName(controllerType, action)], model.pos)},
 			$e{stringArray([for (action in optionsInfo.except) railsActionName(controllerType, action)], model.pos)}, $v{optionsInfo.param},
-			$e{routeDeclArray(children, model.pos)}, $v{route.modelNamespace});
+			$e{resourceChildren(optionsInfo, children, model.pos)}, $v{route.modelNamespace});
 		#else
 		return macro null;
 		#end
@@ -290,19 +320,31 @@ class RoutesDsl {
 		#end
 	}
 
+	/**
+		Routes that several resources share. `concerns` or the option `concerns` of
+		`resources` repeats them:
+
+		```haxe
+		concern("commentable", {
+			resources(Comment, CommentsController, {only: [index, create]});
+		});
+		resources(Post, PostsController, {concerns: ["commentable"]});
+		```
+
+		Declare a concern at the top level, before its first use.
+	**/
 	public static macro function concern(name:Expr, children:Expr):Expr {
 		#if macro
-		return unsupportedRouteDsl("Rails route concerns",
-			"Route concerns need typed reusable route fragments plus parity expansion before RailsHx can support them safely.", name.pos);
+		return macro @:pos(name.pos) rails.routing.RouteDecl.concern($v{routeNameLiteral(name, "concern")}, $e{routeDeclArray(children, children.pos)});
 		#else
 		return macro null;
 		#end
 	}
 
+	/** Repeats the routes of a `concern` here. **/
 	public static macro function concerns(name:Expr):Expr {
 		#if macro
-		return unsupportedRouteDsl("Rails route concerns",
-			"Route concerns need typed reusable route fragments plus parity expansion before RailsHx can support them safely.", name.pos);
+		return concernUse(name);
 		#else
 		return macro null;
 		#end
@@ -310,8 +352,8 @@ class RoutesDsl {
 
 	public static macro function shallow(children:Expr):Expr {
 		#if macro
-		return unsupportedRouteDsl("shallow routes",
-			"Use explicit member/collection routes for now; shallow resource helper parity is tracked as future routing work.", children.pos);
+		return unsupportedRouteDsl("shallow routes", "Write the option on the outer resource: resources(Book, BooksController, {shallow: true}, { ... }).",
+			children.pos);
 		#else
 		return macro null;
 		#end
@@ -319,7 +361,8 @@ class RoutesDsl {
 
 	public static macro function shallowPath(path:Expr):Expr {
 		#if macro
-		return unsupportedRouteDsl("shallow routes", "shallowPath is deferred until RailsHx supports shallow resource expansion and helper parity.", path.pos);
+		return unsupportedRouteDsl("shallow routes",
+			"The option {shallow: true} of resources uses the path of the enclosing scope. Use scope(...) for another path.", path.pos);
 		#else
 		return macro null;
 		#end
@@ -327,8 +370,8 @@ class RoutesDsl {
 
 	public static macro function shallowPrefix(prefix:Expr):Expr {
 		#if macro
-		return unsupportedRouteDsl("shallow routes", "shallowPrefix is deferred until RailsHx supports shallow resource expansion and helper parity.",
-			prefix.pos);
+		return unsupportedRouteDsl("shallow routes",
+			"The option {shallow: true} of resources uses the name of the enclosing scope. Use scope(...) for another name.", prefix.pos);
 		#else
 		return macro null;
 		#end
@@ -343,10 +386,20 @@ class RoutesDsl {
 		#end
 	}
 
-	public static macro function redirect(path:Expr, target:Expr, ?options:Expr):Expr {
+	/**
+		Sends a GET request for `path` to another place:
+		`redirect("stories/:id", "/articles/%{id}")`.
+
+		`destination` is a path that starts with `/`, or a full URL. `%{id}` is the
+		value of the segment `:id`. The status is 301, which browsers keep for a long
+		time; `{status: 302}` is for a redirect that can change.
+	**/
+	public static macro function redirect(path:Expr, destination:Expr, ?options:Expr):Expr {
 		#if macro
-		return unsupportedRouteDsl("redirect routes",
-			"Redirect routes need a typed redirect target abstraction so generated routes remain auditable instead of raw Ruby fragments.", path.pos);
+		var checkedPath = routePathLiteral(path, "redirect");
+		var target = redirectDestination(destination, checkedPath);
+		var given = redirectOptions(options);
+		return macro @:pos(path.pos) rails.routing.RouteDecl.redirect($v{checkedPath}, $v{target}, $v{given.status}, $v{given.name});
 		#else
 		return macro null;
 		#end
@@ -378,6 +431,93 @@ class RoutesDsl {
 		// name-resolution error.
 		Context.error("RailsHx route DSL does not support " + feature + " yet. " + details, pos);
 		return macro null;
+	}
+
+	static function concernUse(name:Expr):Expr {
+		return macro @:pos(name.pos) rails.routing.RouteDecl.concerns($v{routeNameLiteral(name, "concerns")});
+	}
+
+	/** The option `concerns` gives the same routes as `concerns(...)` calls at the start of the block. **/
+	static function resourceChildren(options:ResourceOptions, children:Null<Expr>, pos:Position):Expr {
+		var own = routeDeclArray(children, pos);
+		var used = [for (name in options.concerns ?? []) concernUse(name)];
+		return switch (own.expr) {
+			case EArrayDecl(values): {expr: EArrayDecl(used.concat(values)), pos: own.pos};
+			case _: own;
+		}
+	}
+
+	static function boolOption(expr:Expr, context:String):Bool {
+		return switch (unwrap(expr).expr) {
+			case EConst(CIdent("true")): true;
+			case EConst(CIdent("false")): false;
+			case _:
+				Context.error(context + " must be true or false.", expr.pos);
+				false;
+		}
+	}
+
+	/**
+		The destination of a `redirect`, with checked `%{name}` parts.
+
+		Why the text before the first part matters: Rails decodes a segment and puts
+		it into the destination, and a segment can hold an encoded slash. With
+		`redirect("/%{slug}")`, a link to `/go/%2Fevil.com` sends the browser to
+		`//evil.com`, another site. Fixed text in front keeps the site fixed.
+	**/
+	static function redirectDestination(expr:Expr, path:String):String {
+		var value = stringLiteral(expr, "redirect destination");
+		if (!~/^(\/([^\/].*)?|https?:\/\/[^\/?#]+.*)$/.match(value) || ~/[\\\s"'<>]/.match(value)) {
+			Context.error('redirect destination must be a path such as "/articles" or a URL such as "https://example.com/articles".', expr.pos);
+		}
+		var part = ~/%\{([^}]*)\}/;
+		if (part.match(value) && !~/^(\/[^\/%?#]|https?:\/\/[^\/%?#]+[\/?#])/.match(part.matchedLeft())) {
+			Context.error("redirect destination needs fixed text before "
+				+ part.matched(0)
+				+ ', such as "/articles/%{id}". The value comes from the request, and without that text it can send the browser to another site.',
+				expr.pos);
+		}
+		var required = RailsRoutePattern.segments(RailsRoutePattern.required(path));
+		var rest = value;
+		while (part.match(rest)) {
+			var name = part.matched(1);
+			if (!required.contains(name)) {
+				var why = RailsRoutePattern.segments(path)
+					.contains(name) ? ' is optional in "$path", and Rails raises when it is missing. Write two redirects.' : ' is no segment of "$path".'
+						+ RubyNameSuggestions.hint(name, required);
+				Context.error("redirect destination: " + name + why, expr.pos);
+			}
+			rest = part.matchedRight();
+		}
+		return value;
+	}
+
+	static function redirectOptions(options:Null<Expr>):{status:Int, name:String} {
+		var given = {status: 301, name: ""};
+		if (options == null || isNullLiteral(options)) {
+			return given;
+		}
+		switch (optionsOf(options)) {
+			case EObjectDecl(fields):
+				for (field in fields) {
+					switch (field.field) {
+						case "asName":
+							given.name = routeNameLiteral(field.expr, "redirect asName");
+						case "status":
+							given.status = switch (unwrap(field.expr).expr) {
+								case EConst(CInt(code)) if (["301", "302", "303", "307", "308"].contains(code)): Std.parseInt(code);
+								case _:
+									Context.error("redirect status must be 301, 302, 303, 307 or 308.", field.expr.pos);
+									301;
+							};
+						case other:
+							Context.error('redirect unsupported option "$other". Supported options are status and asName.', field.expr.pos);
+					}
+				}
+			case _:
+				Context.error("redirect options must be an object literal.", options.pos);
+		}
+		return given;
 	}
 
 	static function verb(method:String, path:Expr, target:Expr, ?options:Expr):Expr {
@@ -450,20 +590,30 @@ class RoutesDsl {
 		}
 		var classType = modelClass(expr, context);
 		return {
-			name: singular ? modelSingularRouteName(classType) : modelRouteName(classType),
-			modelNamespace: RailsArtifactNamespace.modelKeyPrefix(classType.pack)
+			name: singular ? modelSingularRouteName(classType, expr.pos) : modelRouteName(classType),
+			modelNamespace: RailsArtifactNamespace.modelKeyPrefix(RubyNativePath.identity(classType, "models").pack)
 		};
 	}
 
+	/** The options object of a route. Haxe reads an empty `{}` as a block, and it means no options. **/
+	static function optionsOf(options:Expr):ExprDef {
+		return switch (unwrap(options).expr) {
+			case EBlock([]): EObjectDecl([]);
+			case given: given;
+		}
+	}
+
 	static function resourceOptions(options:Null<Expr>):ResourceOptions {
-		if (options == null) {
+		if (options == null || isNullLiteral(options)) {
 			return {only: [], except: [], param: ""};
 		}
-		return switch (unwrap(options).expr) {
+		return switch (optionsOf(options)) {
 			case EObjectDecl(fields):
 				var only:Null<Array<String>> = null;
 				var except:Null<Array<String>> = null;
 				var param = "";
+				var shallow = false;
+				var concerns:Array<Expr> = [];
 				for (field in fields) {
 					switch (field.field) {
 						case "only":
@@ -472,17 +622,28 @@ class RoutesDsl {
 							except = actionList(field.expr, "resources except");
 						case "param":
 							param = routeNameLiteral(field.expr, "resources param");
-						case "shallow" | "shallowPath" | "shallowPrefix":
-							Context.error('resources option "${field.field}" is not supported yet. Shallow routes need resource expansion and helper parity before RailsHx can emit them safely.',
-								field.expr.pos);
+						case "shallow":
+							shallow = boolOption(field.expr, "resources shallow");
+						case "concerns":
+							concerns = switch (unwrap(field.expr).expr) {
+								case EArrayDecl(names): names;
+								case _: [field.expr];
+							};
 						case other:
-							Context.error('resources unsupported option "$other". Supported options are only, except, and param.', field.expr.pos);
+							Context.error('resources unsupported option "$other". Supported options are only, except, param, shallow, and concerns.',
+								field.expr.pos);
 					}
 				}
 				if (only != null && except != null) {
 					Context.error("resources cannot combine only and except; choose one Rails route filter.", options.pos);
 				}
-				{only: only == null ? [] : only, except: except == null ? [] : except, param: param};
+				{
+					only: only == null ? [] : only,
+					except: except == null ? [] : except,
+					param: param,
+					shallow: shallow,
+					concerns: concerns
+				};
 			case _:
 				Context.error("resources options must be an object literal.", options.pos);
 				{only: [], except: [], param: ""};
@@ -493,7 +654,7 @@ class RoutesDsl {
 		if (options == null || isNullLiteral(options)) {
 			return {name: ""};
 		}
-		return switch (unwrap(options).expr) {
+		return switch (optionsOf(options)) {
 			case EObjectDecl(fields):
 				var name = "";
 				for (field in fields) {
@@ -515,7 +676,7 @@ class RoutesDsl {
 		if (options == null || isNullLiteral(options)) {
 			return {moduleName: "", name: ""};
 		}
-		return switch (unwrap(options).expr) {
+		return switch (optionsOf(options)) {
 			case EObjectDecl(fields):
 				var moduleName = "";
 				var name = "";
@@ -537,7 +698,7 @@ class RoutesDsl {
 	}
 
 	static function routeOptionFragments(options:Expr, context:String, allowRegex:Bool):Array<String> {
-		return switch (unwrap(options).expr) {
+		return switch (optionsOf(options)) {
 			case EObjectDecl(fields):
 				if (fields.length == 0) {
 					Context.error(context + " options must include at least one checked literal option.", options.pos);
@@ -863,7 +1024,8 @@ class RoutesDsl {
 		return native == null ? RubyNaming.toMethodName(name) : native;
 	}
 
-	static function controllerPath(classType:ClassType):String {
+	/** The controller name that a route uses for the class, such as `admin/posts`. **/
+	public static function controllerPath(classType:ClassType):String {
 		var external = metaString(classType.meta, ":railsExternalController");
 		if (external != null) {
 			return external;
@@ -871,25 +1033,42 @@ class RoutesDsl {
 		// Same package rule as the compiler's output path and constant, so the
 		// target names the class Rails loads: `controllers.admin.PostsController`
 		// is `Admin::PostsController`, addressed by routes as `admin/posts`.
-		var path = RailsArtifactNamespace.relativePath(classType.pack, "controllers", classType.name);
+		var rubyPath = RubyNativePath.identity(classType, "controllers");
+		var path = RailsArtifactNamespace.relativePath(rubyPath.pack, "controllers", rubyPath.name);
+		var constant = RailsArtifactNamespace.constantPath(rubyPath.pack, "controllers", rubyPath.name);
+		if (RailsArtifactNamespace.plainName(constant) != constant) {
+			TypingWarnings.warn("Rails cannot dispatch a request to controllers."
+				+ classType.pack.slice(classType.pack.indexOf("controllers") + 1).concat([classType.name]).join(".")
+				+ ": it makes the constant "
+				+ RailsArtifactNamespace.plainName(constant)
+				+ " from the route, and the class is "
+				+ constant
+				+ " because Ruby has a constant with that name. Rename the package.",
+				classType.pos);
+		}
 		var suffix = "_controller";
 		return StringTools.endsWith(path, suffix) ? path.substr(0, path.length - suffix.length) : path;
 	}
 
 	static function modelRouteName(classType:ClassType):String {
-		var explicit = metaString(classType.meta, ":railsModel");
-		if (explicit != null) {
-			return explicit;
-		}
-		return RubyNaming.fileName(classType.name) + "s";
+		return RailsModelTables.tableName(classType);
 	}
 
-	static function modelSingularRouteName(classType:ClassType):String {
+	/** `todo` for the table `todos`. An app can use the URL and the helpers of an irregular name such as `categorie`, so it stays, with a warning. **/
+	static function modelSingularRouteName(classType:ClassType, pos:Position):String {
 		var plural = modelRouteName(classType);
-		if (StringTools.endsWith(plural, "s") && plural.length > 1) {
-			return plural.substr(0, plural.length - 1);
+		var name = StringTools.endsWith(plural, "s") && plural.length > 1 ? plural.substr(0, plural.length - 1) : plural;
+		var railsName = RailsInflections.singularize(plural);
+		if (name != railsName) {
+			var message = RailsDiagnosticCodes.tag(RailsDiagnosticCodes.ROUTE_RESOURCE_NAME)
+				+ 'resource(${classType.name}) makes the route "$name". Rails has the singular "$railsName".'
+				+ ' Write resourceName("$railsName") in place of ${classType.name}, or resourceName("$name") to keep the URL.';
+			if (Context.defined(STRICT_RESOURCE_NAMES_DEFINE)) {
+				UserCode.fail(message, pos);
+			}
+			TypingWarnings.warn(message + " Define " + STRICT_RESOURCE_NAMES_DEFINE + " to make this an error.", pos);
 		}
-		return plural;
+		return name;
 	}
 
 	static function identifier(expr:Expr, message:String):String {

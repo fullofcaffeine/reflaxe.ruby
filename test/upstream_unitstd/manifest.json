@@ -355,6 +355,31 @@
       }
     },
     {
+      "module": "UnicodeString",
+      "status": "adapted",
+      "source": "UnicodeString.unit.hx",
+      "fixture": "test/upstream_unitstd/upstream/UnicodeString.unit.hx",
+      "reason": "Adapted to exclude Ruby from the assertions of UnicodeString.validate, which need haxe.io.Bytes.ofHex. The Ruby haxe.io.Bytes does not have that function. The lane runs all other upstream assertions unchanged.",
+      "owner": "haxe_ruby-5ef1.20",
+      "provenance": {
+        "classification": "adapted",
+        "upstreamSha256": "3a8d42c381a0814a119e473a70233ab8a132fc88588ae5e065de8c03092ad94e",
+        "localSha256": "0d91f3bccef9cc74ca49a9af967a47df9d9d8e6291243cc1df4a908382101f9b",
+        "transformation": "ruby-lane-adaptation",
+        "reason": "Adapted to exclude Ruby from the assertions of UnicodeString.validate, which need haxe.io.Bytes.ofHex. The Ruby haxe.io.Bytes does not have that function. The lane runs all other upstream assertions unchanged.",
+        "owner": "haxe_ruby-5ef1.20",
+        "normalizedUpstreamSha256": "17399a3807194fe6f17050aaaffa6b5fa925fe5f5968a6a082e3cdac04727bd7",
+        "diff": {
+          "path": "test/upstream_unitstd/adaptations/UnicodeString.unit.hx.patch",
+          "sha256": "e0bacd8f6fd600dcc3d5b764f188b42c9471bc1ab147304a6d96e819e94e852d"
+        }
+      },
+      "activeAssertions": {
+        "count": 102,
+        "sha256": "ed90f4e1f1b6a275f05d2b7368c6a87c6b6e87e4335f0fd828b53cfa19de6357"
+      }
+    },
+    {
       "module": "haxe.DynamicAccess",
       "status": "enabled",
       "source": "haxe/DynamicAccess.unit.hx",
@@ -997,13 +1022,12 @@
       "source": "Unicode.unit.hx",
       "upstreamSha256": "12a097c2d90c7b2c9ece749541145fe2dbeb4a6f8cb64e1c286ac454c85edb58",
       "evidenceStatus": "inactive",
-      "reason": "Inactive: this lane compiles with no-utf16 and has not registered the separate Unicode capability contract."
+      "reason": "Inactive: this lane has not registered the separate Unicode capability contract."
     },
     {
       "source": "UnicodeString.unit.hx",
       "upstreamSha256": "3a8d42c381a0814a119e473a70233ab8a132fc88588ae5e065de8c03092ad94e",
-      "evidenceStatus": "inactive",
-      "reason": "Inactive: this lane compiles with no-utf16 and has not registered the separate Unicode capability contract."
+      "evidenceStatus": "active"
     },
     {
       "source": "haxe/CallStack.unit.hx",
@@ -1040,7 +1064,7 @@
       "source": "haxe/Utf8.unit.hx",
       "upstreamSha256": "ffda924b9ec853973a1593f25fc6f5c0496723bf867e7c9080174a6febacbacb",
       "evidenceStatus": "inactive",
-      "reason": "Inactive: this lane compiles with no-utf16 and has not registered the separate Unicode capability contract."
+      "reason": "Inactive: this lane has not registered the separate Unicode capability contract."
     },
     {
       "source": "haxe/atomic/AtomicBool.unit.hx",
@@ -1202,13 +1226,13 @@
       "source": "haxe/iterators/StringIteratorUnicode.unit.hx",
       "upstreamSha256": "89aa8b5d7c91ecf46457262faa4e20c23d73053e8127e1d7b779af3b4728c6f7",
       "evidenceStatus": "inactive",
-      "reason": "Inactive: this lane compiles with no-utf16 and has not registered the separate Unicode capability contract."
+      "reason": "Inactive: this lane has not registered the separate Unicode capability contract."
     },
     {
       "source": "haxe/iterators/StringKeyValueIteratorUnicode.unit.hx",
       "upstreamSha256": "a273b8cc63331c562f34424645369bca8577a4f6da070315097b1e53efafeb20",
       "evidenceStatus": "inactive",
-      "reason": "Inactive: this lane compiles with no-utf16 and has not registered the separate Unicode capability contract."
+      "reason": "Inactive: this lane has not registered the separate Unicode capability contract."
     },
     {
       "source": "haxe/macro/ComplexTypeTools.macro.unit.hx",

@@ -144,6 +144,11 @@ separate values is a wrong answer and not a Ruby convention:
 - `Array.indexOf`, `lastIndexOf`, `remove`, and `contains` use the same rule.
   `contains` stays `include?` for value types and becomes
   `any? { |item| item.equal?(needle) }` for reference types.
+- `Type.enumEq` looks inside an argument that is an enum value and compares
+  every other argument as `==` does, so `Type.enumEq(A([1]), A([1]))` is false.
+- `Reflect.compare` gives 0 only for equal values. Two arrays, structures, or
+  enum values with the same contents give another number. An `EnumValueMap`
+  finds a key by its contents, but an array or structure key argument as above.
 
 Ruby-owned types keep Ruby `==` in both profiles: extern classes, `ruby.*` and
 `rails.*` std types, classes with `@:rubyNoEmit` or a `@:rails*` artifact
@@ -246,6 +251,14 @@ which is the reference for the differential lane. Each conversion from
 `array.fetch(index, 0)`), and Ruby and Rails code that reads a generated
 object would get `0` where it expects `nil`.
 
+An `Int` can also hold a whole-number `Float`: `1.0` in JSON, an unchecked cast,
+or a quotient that went through `Dynamic`. It counts, compares, indexes, and
+prints as the `Int`. A `Map<Int, T>` gives such a key its `Integer`, so
+`names[o.id]` finds the entry of 1 when `o.id` is `1.0`. A `Float` with a fraction
+stays a key of its own; the interpreter drops the fraction. The values that
+`haxe.Json.parse` gives do not change, so a view and `Type.typeof` still see the
+`Float`. The differential fixture `json_whole_float_as_int` checks it.
+
 The exact correction is a dynamic platform configuration. It needs Haxe 5
 (`--custom-target` with `haxe.macro.Compiler.setPlatformConfiguration`), which
 this compiler does not support yet. With that configuration, Haxe 5.0.0
@@ -256,6 +269,20 @@ The differential fixture `null_basic_type_values` checks the run-time values
 against the interpreter. The fixture `target_static_define` holds the
 `#if static` line and the `inline` default, and is listed as an intentional
 difference.
+
+## Bytes And Dates
+
+`haxe.io.Bytes` has the whole Haxe API, and a position out of range gives the
+result of the interpreter in both profiles: `get` gives null, `set` does nothing,
+and `blit`, `fill`, `sub`, `getString`, and each number of more than one byte throw
+`haxe.io.Error.OutsideBounds`. `getData()` is the store itself, an `Array<Int>`.
+`Encoding.RawNative` is UTF-8, because it names the form that the platform has in
+memory. The interpreter and Python do the same; the JavaScript, Java, and C#
+targets use UTF-16 for it. The fixtures `bytes_api` and `bytes_streams` check this.
+
+A `Date` field out of its range moves the next field: `new Date(2024, 0, 32, 0, 0,
+0)` is the first of February, and `Date.fromString("2024-13-01")` is in January
+2025. The fixture `date_field_overflow` checks it.
 
 ## Text Output And Trimming
 
@@ -328,11 +355,56 @@ value through a function with a typed result first.
 The differential fixture `dynamic_add_fields` checks the rule against the
 interpreter.
 
+A parameter of a lambda is such a read too, where the lambda goes to a place
+whose parameter is `Dynamic`, or to a place that is `Dynamic` itself. In
+`var f:Dynamic->Dynamic = x -> x + 1` Haxe types `x` as `Int`, and `f("q")` is
+`q1`. This holds for a local, a variable of a class, an assignment, an argument,
+a `return`, a map value, and a part of an array or object literal, and for a
+parameter that Haxe types as `Int`, `Float`, or `String`. In
+`reduce(list, (a, b) -> a + b)` with `list:Array<Dynamic>`, Haxe selects `Int` for
+the type parameter `T`, and the compiler uses the type of `list`. The result of
+that call keeps its static type `Int`: for `reduce(...) + 1`, declare
+`var total:Dynamic = reduce(...)` first. The differential fixtures
+`dynamic_lambda_parameters` and `dynamic_lambda_places` check the rule.
+
+A String `+` has the same care. In `var user = haxe.Json.parse(text);` Haxe
+infers the type String for `user.id` from `"id: " + user.id`, and the value can
+be a number. Such an operand is `HXRuby.stringify(...)`, not the
+`(name || "null")` of a typed String. The rule covers the reads above, an
+unchecked `cast` of a Dynamic value, and `cond ? a : b` with a Dynamic branch.
+The differential fixture `dynamic_text_concat` checks it.
+
+Haxe does not define `+` for two values that are no numbers and no Strings, and
+does not define `-`, `*`, `/`, `%`, or the bit operators for a value that is no
+number. The interpreter raises, JavaScript converts, and both profiles keep the
+Ruby operator: `[1] + [2]` is `[1, 2]`, `"ab" * 2` is `"abab"`, `[1] - [1]` is
+`[]`, and `/` reads a null or a text as a number (`null / 2` is 0). Test the type
+before such an operation.
+
+## Dynamic Comparison
+
+`<`, `<=`, `>`, and `>=` with an operand that can hold any value (the same reads
+as in [Dynamic Addition](#dynamic-addition)) call `HXRuby.dynamic_compare`, in
+both profiles. Two numbers or two Strings compare as with static types. Ruby
+raises for null, a Bool, an array, a structure, and two values of different
+kinds; the interpreter finds them unordered, and each operator is false. So
+`if (d.age > 18)` does not run when `age` is null. A value is equal to itself for
+`<=` and `>=`, and false comes before true. JavaScript converts the values
+first, so `null < 1` is true there. A Ruby object with an order of its own
+(`<=>`: a `Time`, a `BigDecimal`) keeps it.
+
+A `Null<Int>` or `Null<Float>` operand keeps the plain Ruby operator, which
+raises for null: `counts[key] > 3` needs `counts.exists(key)` or
+`(counts[key] ?? 0) > 3`. The differential fixture `dynamic_ordering` checks the
+`Dynamic` rule.
+
 ## Members Of A Dynamic Value
 
 A member that is read or called on a value without a static Array or String
 type is looked up at run time, in both profiles. The compiler emits
-`HXRuby.reflect_field(value, "name")`, and a call adds `.call(...)`. Where the
+`HXRuby.reflect_field(value, "name")` for a read, and
+`HXRuby.called_field(value, "name", 2).call(a, b)` for a call with two
+arguments; see [Arguments Of An Untyped Call](#arguments-of-an-untyped-call). Where the
 code needs the value of the member, as in `d.count == 2`, the compiler emits
 `HXRuby.attribute_field(value, "name")`; see
 [Untyped Members As Values](#untyped-members-as-values). The value decides the
@@ -342,13 +414,26 @@ meaning:
 - An Array or a String gives `length` and the Haxe methods (`push`, `indexOf`,
   `charAt`, ...), with the same behavior as typed code. Any other name is null.
 - A class instance gives the variable or the bound method. A variable that was
-  never assigned gives null.
+  never assigned gives null. Ruby gives each object methods such as `hash`,
+  `display`, `then`, and `freeze`. They are no members of a Haxe value: a read
+  gives null and `Reflect.hasField` gives false, for a class instance, a class,
+  an enum value, a number, a `Bool`, and a function. A call such as `d.freeze()`
+  still runs the Ruby method, where the interpreter raises.
+- `message` of an exception is its text, also of a Ruby one, so
+  `catch (e:Dynamic) log("failed: " + e.message)` works as on JavaScript. The
+  interpreter gives null there.
 - Another Ruby object gives the bound method (a field `userId` can be the
   method `user_id`, see the next section), also for an accessor such as a
   Struct member: Ruby cannot tell a value from an action, and a lookup by name
   never runs `destroy`. Where the code needs a value, an accessor gives its
   value. To read the result of any other method, call it, or give the value a
   structure type; see [Fields Of A Structure](#fields-of-a-structure).
+
+A write `d.foo = 1` on an Array or a String raises `NoMethodError`, as on the
+interpreter: neither has a field that keeps the value. `d.length = 1` on an Array
+changes its size. `Reflect.setField` on such a value stays quiet and does nothing
+that Haxe code can see, because its name can come from data. The differential
+fixture `dynamic_core_value_writes` checks the write.
 
 This applies to a `Dynamic` receiver, to a structure-typed receiver, and to a
 local with an inferred structure type such as
@@ -373,13 +458,135 @@ fixture `dynamic_to_string` checks the rule.
 
 A method that a structure type declares (`function size():Int;`) is a direct
 Ruby call on the value, because the value is usually an object of a class
-with that method. A structure whose every field is a String member, or whose
+with that method. The value can also be an object literal, which is a Ruby Hash.
+An iterator is the most frequent example: `{hasNext: () -> i < n, next: () -> i++}`
+is an `Iterator<Int>`. When some object literal of the program has the fields of
+the structure, the compiler emits
+`HXRuby.method_receiver(value, "hasNext").has_next()`. The helper gives an object
+back as it is, and for a literal it runs the function of the field, also when a
+Hash has a method of that name (`size`, `delete`). In a program without such a
+literal the call stays direct. The compiler looks at literals only: a structure
+that code fills later with `Reflect.setField`, or a Hash that Ruby code makes,
+does not count. The differential fixture `structure_method_literals` checks the
+rule.
+
+A structure whose every field is a String member, or whose
 every field is an Array member, can also hold a String or an Array, which do
 not define the Haxe names. A call and a method value of such a structure
 (`{function toString():String;}`, `{function push(x:Int):Int;}`) look up the
 member as above. Field types are not compared.
 The differential fixture `area_dynamic_dispatch` checks the rule against the
 interpreter, and `core_method_values` checks the structure calls.
+
+## Arguments Of An Untyped Call
+
+A call is untyped when Haxe does not know the type of the function: `f(1)` with
+`f:Dynamic`, `d.run(1)` with `d:Dynamic`, `d[0](1)`, and `Reflect.callMethod`.
+Haxe passes null for each argument that such a call leaves out, and Ruby raises
+`ArgumentError`. Both profiles use the Haxe rule, and `HXRuby.callable` has it:
+
+```haxe
+var plain:Dynamic = (a:Int, b:Null<Int>) -> '$a $b';
+plain(1); // 1 null
+```
+
+```ruby
+HXRuby.callable(plain, 1).call(1)
+```
+
+- A lambda, a method of a Haxe class, a static function, a constructor, and an
+  enum constructor get nil for each missing argument. A parameter with a default
+  value uses the default.
+- A method that Ruby code defines keeps the Ruby rule: a missing argument raises
+  `ArgumentError`. A member of a String or an Array does too: `d.join()` without
+  a separator is an error, as on the interpreter.
+- A call with too many arguments raises, as on the interpreter. JavaScript
+  ignores the extra arguments.
+- When a Ruby object declares the member as data (a Struct member, an
+  `attr_accessor`, a Data member) and the member holds a function, a call with
+  arguments runs that function: `d.handler(4)`. `d.handler()(4)` does the same.
+  `d.handler()` without arguments gives the function, because it is also the way
+  to read a member (`d.name()`). Give `d` a structure type with
+  `var handler:Void->Void;` to run a function without parameters.
+
+A call through a function type (`f:Int->Void`) is a plain `f.call(1)`, because
+the compiler checked the arguments. A write `d.length = 1` on an Array in a
+`Dynamic` value changes its size, as on the interpreter. The differential
+fixture `untyped_call_arguments` checks these rules, and
+`test/fixtures/ruby_interop/structure_objects` checks Ruby objects.
+
+## Truth Of An Untyped Value
+
+`if (d)` with `d:Dynamic` uses Ruby truth: only null and `false` are false. Haxe
+does not define the other values, and its targets differ. `0` is true in Ruby
+and false on the interpreter and JavaScript; a text such as `"x"` is true in
+Ruby and JavaScript, and false on the interpreter. Write the comparison:
+`if (d.count != 0)`, `if (d.user != null)`.
+
+## Regular Expressions
+
+An `EReg` is a Ruby `Regexp`. Haxe patterns use the syntax of Perl, and
+`HXRuby.regexp_source` writes what Ruby spells in another way:
+
+- `^` and `$` match at each line only with the `m` option, or after `(?m)`.
+- `(?s)` lets `.` match a newline. Options in the pattern (`(?i)`, `(?m:...)`,
+  `(?s-i)`) work up to the end of their group, in each later branch too.
+- A named group has a number, and so has a plain group beside it:
+  `(?<year>\d+)-(\d+)` gives `matched(1)` and `matched(2)`. `(?P<name>...)`,
+  `\k{name}`, and `(?P=name)` work.
+- `[` and `&&` are characters in a class, as in `[[(]`. A class with `&&[`,
+  such as `[a-z&&[^aeiou]]`, stays a Ruby intersection.
+- `\Q...\E`, `\N`, `\pL`, `\x{1F600}`, `\g1`, and `\g{-1}` work.
+
+These differences from the interpreter stay:
+
+- `\w`, `\d`, and `\s` know ASCII only, as on JavaScript.
+  `~/\w+/.match("café")` finds `caf`; the interpreter finds `café`. Use
+  `new EReg("[\\p{L}\\p{N}_]+", "")`, which means the same on both. Haxe refuses
+  `\p` and some other escapes in a `~/.../` literal.
+- `\h` is a hexadecimal digit in Ruby and a space or a tab on the interpreter.
+- `a{,2}` is `a{0,2}` in Ruby and plain text on the interpreter. `a{2}+` repeats
+  in Ruby and is a possessive `a{2}` there.
+- The `i` option finds `ß` for `ss`.
+- Ruby refuses `(?R)`, `(?1)`, and `(?|...)`. Unknown options are ignored.
+
+The differential fixtures `ereg_pattern_syntax` and `ereg_anchors` check the
+rules.
+
+## Ruby Exceptions In A Haxe Catch
+
+`catch (e:Dynamic)` and `catch (e:haxe.Exception)` are `rescue StandardError`, in
+both profiles. That is what a plain Ruby `rescue` catches, and it includes every
+Haxe exception. An exception outside `StandardError` goes through:
+
+- `Interrupt`, `SignalException`, and `SystemExit`: a wildcard that caught them
+  would stop Ctrl-C, `exit`, and the shutdown of a web server.
+- `NoMemoryError`, and the errors that `Timeout.timeout` and `rack-timeout`
+  raise to leave a block.
+- `NotImplementedError`, `LoadError`, and `SystemStackError`. The interpreter
+  catches an endless recursion; Ruby reports it as an uncaught error.
+
+To catch one of them, name it with an extern that extends `ruby.Exception`:
+
+```haxe
+@:native("NotImplementedError")
+extern class NotImplemented extends ruby.Exception {}
+
+try plugin.run() catch (e:NotImplemented) Sys.println(e.message());
+```
+
+The clause is then `rescue StandardError, NotImplementedError => haxe_exception`.
+`test/fixtures/ruby_interop/native_exceptions` checks these rules.
+
+## Reflection Calls That Haxe Leaves Open
+
+Haxe leaves these results unspecified. The interpreter raises, and Ruby gives
+null in both profiles, because code on 1.x can depend on the quiet answer:
+
+- `Reflect.callMethod(o, f, args)` when `f` is null or no function, for example
+  because `Reflect.field(o, name)` found nothing.
+- `Type.createEnum(e, name)` and `Type.createEnumIndex(e, index)` when the enum
+  has no such constructor. Test the result for null; a `catch` does not run.
 
 ## Method Values Of String And Array Members
 
@@ -456,6 +663,15 @@ come from input. `Reflect.deleteField` removes the field, so it removes both
 keys. The name is always the exact name: a write of `isAdmin` does not change
 `:is_admin`.
 
+A write in Haxe source to a field of null raises `NoMethodError`, as on the
+interpreter. `Reflect.setField(null, name, value)` and `Reflect.setProperty`
+on null do nothing, in both profiles. Haxe itself leaves the result
+unspecified: the interpreter, JS, Python, and Lua raise, and C++ and Neko ignore
+the write. Code that runs on 1.x can depend on the quiet answer, so 1.x keeps
+it. The write is lost without an error, so test the object for null first if it
+can be absent. The differential fixture `reflect_null_receiver` checks these
+rules in both profiles.
+
 A Ruby object can also stand for a structure: a Struct, a Data, an OpenStruct,
 an ActiveRecord model, or an object of an extern class. Each member of such an
 object is a method, so the static type of the field selects the read helper:
@@ -464,7 +680,11 @@ object is a method, so the static type of the field selects the read helper:
 | --- | --- | --- |
 | Not a function, such as `String` | `HXRuby.value_field` | Its value. The method runs. A method that every Ruby object has, such as `freeze`, is no field and gives null. |
 | `Dynamic`, an abstract over `Dynamic`, or a type parameter | `HXRuby.attribute_field` | Its value if Ruby declares it as data: it has a writer (`name=`) or is a Data member. Else the method, not run. |
-| A function | `HXRuby.reflect_field` | The method, not run. |
+| A function | `HXRuby.function_field` | The function that a data member holds. Else the method, not run. |
+
+So `options.onDone()` runs the function that a Struct keeps in `on_done`. A field
+type without parameters whose result can be a function (`Void->Dynamic`,
+`Void->(Int->Int)`) names the Ruby reader itself and stays the method.
 
 A compound write (`+=`, `++`, `??=`, and the others) needs the value of its
 field, so it reads with `HXRuby.value_field` for every type of the field:
@@ -533,7 +753,9 @@ member is:
 The code keeps the member, and a method is not run, when the member goes to a
 `Dynamic` place, a type parameter, or a function type:
 `var action:Dynamic = d.save;`, `keep(d.save)`, `return d.save;` in a function
-that gives `Dynamic`, and `var action:Void->Bool = d.save;`.
+that gives `Dynamic`, and `var action:Void->Bool = d.save;`. For a function type
+the read is `HXRuby.function_field`: when a data member holds a function, the
+code gets that function.
 `Reflect.isFunction`, `Reflect.compareMethods`, and `Type.typeof` also get the
 member itself.
 
@@ -548,8 +770,8 @@ These cases need care:
   `var member:Dynamic = d.count;`, `member == d.count` compares a method with a
   value and is false. When one side has a function type, both sides stay
   functions, so `action == d.save` works.
-- `d.handler(4)` calls the method `handler` with one argument. When a Struct
-  member holds a lambda, write `d.handler()(4)`.
+- `d.handler(4)` calls the function that a Struct member holds; see
+  [Arguments Of An Untyped Call](#arguments-of-an-untyped-call).
 
 A Haxe value (a structure, an object, a class, an Array, a String, or null)
 gives the same result with either helper. The differential fixture
@@ -558,7 +780,7 @@ gives the same result with either helper. The differential fixture
 
 ### Names Of Ruby Members
 
-A call such as `user.greet()` always uses the method. The three helpers give
+A call such as `user.greet()` uses the method. The four helpers give
 the same result for Haxe values, and a method of a Haxe object stays a
 function value.
 
@@ -748,24 +970,44 @@ Ruby keeps its own text where Ruby owns the value or the call:
   print as in Haxe, a null operand prints as empty text (not `null`), and a
   `Float` prints as Ruby does. The `rails_literal_escaping` snapshot
   (`_expressions.html.erb`) and `npm run test:rails-literal-escaping` check
-  this rule.
+  this rule. A lambda, a nested ternary, and an inlined function in a view
+  follow it too: null has no text there.
+- An argument of a view-local helper runs once, before the body. When the
+  argument changes a value or calls a function of the application, and the body
+  does not read it exactly once, the template holds it in a local.
 - An operator inside a template expression has the value of ordinary code: `/`
   gives a `Float`, a shift works on 32 bits, and `%` follows the profile (see
   [Int Arithmetic](#int-arithmetic)). A quotient of two `Int` values prints its
   Haxe text, so `total / 2` shows `5` or `3.5`, never `5.0`:
   `HXRuby.stringify(HXRuby.math_divide(total, 2))`. This is also true after
   more arithmetic (`total / 2 + 1`), in a branch of a ternary, and through a
-  view-local helper. A division with a `Float` operand keeps the Ruby operator
-  and the Ruby text (`price / 2` shows `5.0`). A quotient that a partial gets
+  view-local helper. A division with a `Float` operand has the Ruby text
+  (`price / 2` shows `5.0`). A `Float` column or literal keeps the Ruby
+  operator. Another `Float` can hold a Ruby `Integer`, so its division is a
+  `Float` division: `price / 2` is `price / 2.0`, and `price / rate` is
+  `price.fdiv(rate)`. A quotient that a partial gets
   as a local is a `Float` there and prints as one. Use `Math.floor(a / b)` or
   `Std.int(a / b)` to show a whole number.
 - A String or Array member inside a template expression has the Ruby of
-  ordinary code: `name.toUpperCase()` is `name.upcase()`, and
-  `tags.contains("a")` is `tags.include?("a")`. Four members keep the direct
-  Ruby call that 1.x views have, with the Ruby result: `split` drops empty
-  fields at the end, `join` prints a null element as empty text, `concat` adds
-  to its receiver, and `slice` with two arguments reads a start and a length.
-  Compute such a value in the controller when the difference matters.
+  ordinary code: `name.toUpperCase()` is `name.upcase()`,
+  `tags.contains("a")` is `tags.include?("a")`, and `csv.split(",")` is
+  `HXRuby.string_split(csv, ",")`, which keeps the empty fields at the end.
+  `tags.slice(0, 3)` with literal numbers stays the Ruby call, because it gives
+  the same elements. An index that is not a known position has the check of
+  ordinary code, so `tags[-1]` is null, not the last element. `<` and `>` on two
+  Strings compare as in Haxe. On a `Dynamic` value, a member that Ruby does not have
+  under its Haxe name (`toUpperCase`, `indexOf`, `contains`) is found by name at
+  run time; every other call stays the direct Ruby call.
+- An instance of a Haxe class, an enum value, and a `Map` have no Ruby text but
+  `#<Pack::Name>`, so a template prints their Haxe text:
+  `value&.then { |value| HXRuby.stringify(value) }`. A null value prints empty
+  text. A Haxe `Date` has a Ruby `to_s` with its Haxe text, and a Ruby time in a
+  local of type `Date` prints as Ruby does. An array, a structure, and a value
+  of type `Dynamic` keep the Ruby text.
+- `==` and `!=` inside a template expression follow [Equality](#equality), with
+  one difference. A structure-typed local can be a Rails model, so a structure
+  uses `HXRuby.dynamic_equal?`: two copies of one record are equal, and two
+  object literals are not.
 
 The generated Ruby calls `HXRuby.stringify` for each operand that is not a
 `String`. The one exception is an `Int` that the compiler proves to hold a
@@ -835,7 +1077,9 @@ Two conversions are different between the profiles:
   set.
 - `Array.join` on an `Array<String>`, `Array<Int>`, or `Array<Bool>`: Ruby
   `Array#join` gives the Haxe text for each element that holds a value, so
-  `ruby_first` emits `array.join(separator)`. A null element is the one
+  `ruby_first` emits `array.join(separator)`. An array that is read from an
+  untyped value (`var o:{ids:Array<Int>} = Json.parse(text)`) can hold `1.0`
+  and uses `HXRuby.array_join`. A null element is the one
   difference: Ruby joins it as empty text (`[null, "a"].join("-")` is `-a`),
   and Haxe joins it as `null` (`null-a`). `portable` emits
   `HXRuby.array_join(array, separator)` and gives the Haxe text.

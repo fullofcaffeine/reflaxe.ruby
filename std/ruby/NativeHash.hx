@@ -17,6 +17,15 @@ class NativeHash {
 		untyped __ruby__("{0}[{1}] = {2}", hash, key, value);
 	}
 
+	/**
+		The Hash key of an Int map key. Haxe types a number from JSON or a cast as
+		`Int` although it is the Float `1.0`, and `1.0` and `1` are different keys
+		of a Ruby Hash. Inline, so an Integer key costs one class test and no call.
+	**/
+	public static inline function intKey(key:Int):Int {
+		return untyped __ruby__("{0}.is_a?(Float) ? HXRuby.int_key({0}) : {0}", key);
+	}
+
 	public static function get<K, V>(hash:NativeHashData<K, V>, key:K):Null<V> {
 		return untyped __ruby__("{0}[{1}]", hash, key);
 	}

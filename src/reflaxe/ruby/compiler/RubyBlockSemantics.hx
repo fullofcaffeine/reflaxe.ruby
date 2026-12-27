@@ -4,6 +4,7 @@ package reflaxe.ruby.compiler;
 import haxe.macro.Type.TVar;
 import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypedExprTools;
+import reflaxe.ruby.ast.RubyAST;
 
 /**
 	Owns the control-flow analysis behind Ruby block lowering.
@@ -15,6 +16,15 @@ import haxe.macro.TypedExprTools;
 	when an inline function is attached to a native Ruby call.
 **/
 class RubyBlockSemantics {
+	/**
+		The value after `&` for the stored function `callback`. A lambda checks its
+		arguments, so it cannot take the values that Ruby yields to a block that
+		ignores them, as `Rails.cache.fetch` does with the key and the options.
+	**/
+	public static function passed(callback:RubyExpr, yieldsMore:Bool):RubyExpr {
+		return yieldsMore ? RubyCallableLambda([RubyRestParameter("_yielded")], [RubyExprStatement(RubyCall(callback, "call", []))]) : callback;
+	}
+
 	/**
 		Returns whether a block parameter is used as a first-class value.
 

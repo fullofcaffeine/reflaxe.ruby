@@ -195,6 +195,18 @@
       "reason": "Compares compile-server and fresh output trees and runs the generated Ruby (run.rb) at each step."
     },
     {
+      "script": "test:editor-requests",
+      "sensitivity": "insensitive",
+      "shard": "ruby-compiler",
+      "reason": "Sends editor requests to Haxe compile servers. Ruby only runs the generator of the starter app."
+    },
+    {
+      "script": "test:no-output",
+      "sensitivity": "insensitive",
+      "shard": "ruby-compiler",
+      "reason": "Compares directories before and after compiles. Ruby only runs the generator of the starter app."
+    },
+    {
       "script": "test:compile-server",
       "sensitivity": "sensitive",
       "shard": "ruby-compiler",
@@ -223,6 +235,18 @@
       "sensitivity": "insensitive",
       "shard": "compile-contracts",
       "reason": "Static check of the diagnostic code table."
+    },
+    {
+      "script": "test:negative",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Compiles the wrong programs of test/fixtures/negative and compares the diagnostics with committed text; starts no Ruby process."
+    },
+    {
+      "script": "test:docs-diagnostics",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Compares compiler output with the messages in the docs. No Ruby runs."
     },
     {
       "script": "test:check-json-diagnostics",
@@ -552,7 +576,7 @@
       "script": "test:active-record-model",
       "sensitivity": "sensitive",
       "shard": "ruby-rails",
-      "reason": "Syntax-checks generated models and runs ActiveRecord result and association probes under Ruby."
+      "reason": "Runs ActiveRecord model, result, and association probes under Ruby."
     },
     {
       "script": "test:action-controller-params",
@@ -573,6 +597,12 @@
       "reason": "Syntax-checks generated jobs; runs them in Rails when the bundle is present."
     },
     {
+      "script": "test:rails-test-helpers",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Checks the syntax of the generated tests, and runs them in Rails when the gems are there."
+    },
+    {
       "script": "test:active-storage",
       "sensitivity": "sensitive",
       "shard": "ruby-rails",
@@ -582,7 +612,7 @@
       "script": "test:todoapp-rails",
       "sensitivity": "sensitive",
       "shard": "ruby-rails",
-      "reason": "Builds the todoapp and runs the Ruby rake compile task."
+      "reason": "Runs the Ruby rake compile task, which adds a hint to a real compiler error."
     },
     {
       "script": "test:haxe-playwright",
@@ -607,6 +637,42 @@
       "sensitivity": "sensitive",
       "shard": "ruby-rails",
       "reason": "Runs the Ruby route-extern generator (scripts/rails/generate-routes.rb)."
+    },
+    {
+      "script": "test:translations",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Runs the Ruby generator of the typed texts and its unit tests, and renders the fixture app in Rails."
+    },
+    {
+      "script": "test:rails-cache",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Runs the generated Ruby and ERB of the cache fixture in Rails."
+    },
+    {
+      "script": "test:rails-json",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Runs the generated Ruby of the JSON fixture in Rails, and gives the responses to its Haxe client."
+    },
+    {
+      "script": "test:rails-owned-models",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Runs the task hxruby:models in Rails, which compares extern models with the models of the app."
+    },
+    {
+      "script": "test:rails-route-forms",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Runs the redirect, shallow and concern routes of the route fixture in Rails, and compares the route manifest with rails routes."
+    },
+    {
+      "script": "test:source-map",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Runs generated Ruby that raises, alone and in Rails, and compares the reported Haxe lines with the sources."
     },
     {
       "script": "test:routes-dsl",

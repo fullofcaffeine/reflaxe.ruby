@@ -2,6 +2,9 @@
 require "rails_helper"
 
 RSpec.describe "AdapterRequestHaxeSpec", type: :request do
+  before do
+    @home = "/"
+  end
   it "rspec adapter emits request expectations" do
     get("/")
     expect(response).to have_http_status(:ok)
@@ -10,5 +13,12 @@ RSpec.describe "AdapterRequestHaxeSpec", type: :request do
   it "rspec adapter emits redirect expectations" do
     get("/legacy")
     expect(response).to redirect_to("/")
+    follow_redirect!
+    assert_select("h1", text: "ok", count: 1)
+    expect { follow_redirect! }.to raise_error(StandardError)
+  end
+  it "rspec examples read the variables of setup" do
+    get(@home, params: {"page" => "2"})
+    assert_select("h1")
   end
 end

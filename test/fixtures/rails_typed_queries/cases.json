@@ -1,0 +1,247 @@
+{
+  "errors": [
+    {
+      "name": "a filter without its join",
+      "file": "reports/InvoiceReport.hx",
+      "replace": "Invoice.joins(Invoice.a.customer)\n\t\t\t\t.includes(Invoice.a.customer)",
+      "with": "Invoice.preload(Invoice.a.customer)",
+      "at": [
+        "reports/InvoiceReport.hx",
+        "{name: term}"
+      ],
+      "message": "[RHX2049] This query uses columns of the association customer, but does not join it, so the database reports an unknown column. Add `.joins(Invoice.a.customer)` to the query."
+    },
+    {
+      "name": "a filter without its join in a count",
+      "file": "reports/InvoiceReport.hx",
+      "replace": "Invoice.open().whereAssociationIn(Invoice.a.customer, Customer.where({archived: archived})).count()",
+      "with": "Invoice.whereNot({customer: {archived: archived}}).count()",
+      "at": [
+        "reports/InvoiceReport.hx",
+        "{archived: archived}"
+      ],
+      "message": "[RHX2049] This query uses columns of the association customer"
+    },
+    {
+      "name": "exists without its join",
+      "file": "reports/InvoiceReport.hx",
+      "replace": "return Invoice.open().whereAssociationIn(Invoice.a.customer, Customer.where({archived: archived})).count();",
+      "with": "return Invoice.exists({customer: {archived: archived}}) ? 1 : 0;",
+      "at": [
+        "reports/InvoiceReport.hx",
+        "{archived: archived}"
+      ],
+      "message": "[RHX2049] This query uses columns of the association customer"
+    },
+    {
+      "name": "a grouped total without its join",
+      "file": "reports/RevenueReport.hx",
+      "replace": "Projection.group(Customer.leftJoins(Customer.a.invoices).order(",
+      "with": "Projection.group(Customer.order(",
+      "at": [
+        "reports/RevenueReport.hx",
+        "Invoice.f.id.count()"
+      ],
+      "message": "Projection.group specs must belong to the same model as the source, or to a model that the source joins in this call. Invoice is not joined: add `.joins(Customer.a.invoices)` to the source."
+    },
+    {
+      "name": "an order of rows without its join",
+      "file": "reports/InvoiceReport.hx",
+      "replace": "Customer.whereAssociationIn(Customer.a.invoices, Invoice.where({region: region})).order(Customer.f.name.asc()).pluck",
+      "with": "Customer.order(Order.joined(Customer.a.invoices, Invoice.f.number.asc())).pluck",
+      "at": [
+        "reports/InvoiceReport.hx",
+        "Customer.a.invoices, Invoice.f.number"
+      ],
+      "message": "[RHX2049] This query uses columns of the association invoices"
+    },
+    {
+      "name": "a joined column without its join",
+      "file": "reports/InvoiceReport.hx",
+      "replace": ".leftJoins(Invoice.a.rep)",
+      "with": "",
+      "at": [
+        "reports/InvoiceReport.hx",
+        "Rep.f.name"
+      ],
+      "message": "Projection.pluck field refs must belong to the same model as the source, or to a model that the source joins in this call. Rep is not joined: add `.joins(Invoice.a.rep)` to the source."
+    },
+    {
+      "name": "a model with no association to the source",
+      "file": "reports/InvoiceReport.hx",
+      "replace": "Projection.pluck(Customer.joins(Association.nested(Customer.a.invoices, Invoice.a.rep)).where({name: customer}), {",
+      "with": "Projection.pluck(Customer.where({name: customer}), {",
+      "at": [
+        "reports/InvoiceReport.hx",
+        "Invoice.f.number,\n\t\t\trep"
+      ],
+      "message": "Invoice is not joined: add `.joins(Customer.a.invoices)` to the source."
+    },
+    {
+      "name": "a wrong joined column",
+      "file": "reports/InvoiceReport.hx",
+      "replace": "rep: Rep.f.name,",
+      "with": "rep: Rep.f.fullName,",
+      "at": [
+        "reports/InvoiceReport.hx",
+        "fullName"
+      ],
+      "message": "has no field fullName"
+    },
+    {
+      "name": "a joined order of the wrong model",
+      "file": "reports/InvoiceReport.hx",
+      "replace": "Order.joined(Invoice.a.customer, Customer.f.name.desc())",
+      "with": "Order.joined(Invoice.a.customer, Rep.f.name.desc())",
+      "at": [
+        "reports/InvoiceReport.hx",
+        "Rep.f.name.desc()"
+      ],
+      "message": "models.Rep should be models.Customer"
+    },
+    {
+      "name": "an expression of a table with an alias",
+      "file": "reports/InvoiceReport.hx",
+      "replace": "Order.joined(Invoice.a.customer, Customer.f.name.desc())",
+      "with": "Order.joined(Invoice.a.customer, Customer.f.name.lower().desc())",
+      "at": [
+        "reports/InvoiceReport.hx",
+        "Customer.f.name.lower()"
+      ],
+      "message": "Order.joined cannot sort by an expression of Customer through the association customer: Rails can give the joined table \"customers\" the name of the association"
+    },
+    {
+      "name": "an aggregate of a table with an alias",
+      "file": "reports/RevenueReport.hx",
+      "replace": "status: Invoice.f.status,\n\t\t\t\trevenue: Invoice.f.totalCents.sum()",
+      "with": "status: Invoice.f.status,\n\t\t\t\trevenue: Customer.f.id.countDistinct()",
+      "at": [
+        "reports/RevenueReport.hx",
+        "Customer.f.id.countDistinct()"
+      ],
+      "message": "Projection.group cannot aggregate a column of Customer through Invoice.customer: Rails can give the joined table \"customers\" the name of the association"
+    },
+    {
+      "name": "an average without rows is nullable",
+      "file": "reports/RevenueReport.hx",
+      "replace": "public static function averageTax():Null<Float> {\n\t\treturn Invoice.average(Invoice.f.taxRate);",
+      "with": "public static function averageTax():Null<Float> {\n\t\tvar wrong:String = totals(\"EU\").average;\n\t\treturn null;",
+      "at": [
+        "reports/RevenueReport.hx",
+        "var wrong"
+      ],
+      "message": "Null<Float> should be String"
+    },
+    {
+      "name": "a sum of text",
+      "file": "reports/RevenueReport.hx",
+      "replace": "Invoice.sum(Invoice.f.taxRate) +",
+      "with": "Invoice.sum(Invoice.f.number) +",
+      "at": [
+        "reports/RevenueReport.hx",
+        "Invoice.f.number)"
+      ],
+      "message": "String should be Int"
+    },
+    {
+      "name": "a fluent sum of text",
+      "file": "reports/RevenueReport.hx",
+      "replace": "tax: Invoice.f.taxRate.sum(),",
+      "with": "tax: Invoice.f.number.sum(),",
+      "at": [
+        "reports/RevenueReport.hx",
+        "tax: ",
+        "sum"
+      ],
+      "message": "rails.active_record.Field<models.Invoice, String> has no field sum"
+    },
+    {
+      "name": "a value in place of an aggregate",
+      "file": "reports/RevenueReport.hx",
+      "replace": "{day: Invoice.f.issuedOn.maximum()}",
+      "with": "{day: Invoice.f.issuedOn}",
+      "at": [
+        "reports/RevenueReport.hx",
+        "Invoice.f.issuedOn}"
+      ],
+      "message": "Projection.aggregate specs must be typed aggregate expressions such as Todo.f.id.count()."
+    },
+    {
+      "name": "a value that is not a group column",
+      "file": "reports/RevenueReport.hx",
+      "replace": "day: Invoice.f.issuedOn,",
+      "with": "day: Invoice.f.number,",
+      "at": [
+        "reports/RevenueReport.hx",
+        "Invoice.f.number"
+      ],
+      "message": "Projection.group field specs must use the grouped field"
+    },
+    {
+      "name": "a Bool key of a map",
+      "file": "reports/RevenueReport.hx",
+      "replace": "Group.count(Invoice.joins(Invoice.a.customer), Customer.f.name)",
+      "with": "Group.count(Invoice, Invoice.f.disputed)",
+      "at": [
+        "reports/RevenueReport.hx",
+        "Invoice.f.disputed)"
+      ],
+      "message": "Group.count only supports String and Int fields in v1, and enum abstracts of them; unsupported field type: Bool. Use Projection.group, which returns typed rows and takes every key type."
+    },
+    {
+      "name": "a nullable key of a map",
+      "file": "reports/RevenueReport.hx",
+      "replace": "Group.count(Invoice.joins(Invoice.a.customer), Customer.f.name)",
+      "with": "Group.count(Invoice, Invoice.f.region)",
+      "at": [
+        "reports/RevenueReport.hx",
+        "Invoice.f.region)"
+      ],
+      "message": "unsupported field type: Null<String>. Use Projection.group"
+    },
+    {
+      "name": "a wrong type for a nullable column",
+      "file": "reports/InvoiceReport.hx",
+      "replace": "Invoice.f.region.lower().eq(\"eu\")",
+      "with": "Invoice.f.region.lower().eq(1)",
+      "at": [
+        "reports/InvoiceReport.hx",
+        "1)"
+      ],
+      "message": "Int should be "
+    },
+    {
+      "name": "a subquery of the wrong model",
+      "file": "reports/InvoiceReport.hx",
+      "replace": "Customer.whereAssociationIn(Customer.a.invoices, Invoice.where({region: region}))",
+      "with": "Customer.whereAssociationIn(Customer.a.invoices, Customer.where({name: region}))",
+      "at": [
+        "reports/InvoiceReport.hx",
+        "Customer.where({name: region})"
+      ],
+      "message": "models.Customer should be models.Invoice"
+    },
+    {
+      "name": "a subquery through a path",
+      "file": "reports/InvoiceReport.hx",
+      "replace": "Customer.whereAssociationIn(Customer.a.invoices, Invoice.where({region: region}))",
+      "with": "Customer.whereAssociationIn(Association.nested(Customer.a.invoices, Invoice.a.rep), models.Rep.where({name: region}))",
+      "at": [
+        "reports/InvoiceReport.hx",
+        "Association.nested(Customer.a.invoices, Invoice.a.rep), models"
+      ],
+      "message": "whereAssociationIn needs one generated association ref such as Invoice.a.customer"
+    },
+    {
+      "name": "SQL text in place of a column",
+      "file": "reports/InvoiceReport.hx",
+      "replace": "Invoice.f.issuedOn.asc(),",
+      "with": "\"issued_on asc\",",
+      "at": [
+        "reports/InvoiceReport.hx",
+        "\"issued_on asc\""
+      ],
+      "message": "String should be rails.active_record.Order<models.Invoice>"
+    }
+  ]
+}

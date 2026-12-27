@@ -5,6 +5,7 @@ import haxe.macro.Type.ClassType;
 import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypeTools;
 import reflaxe.ruby.naming.RubyNaming;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.isAbstract;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr as unwrap;
 
 /** One source field retained for a Rails `locals:` object literal. **/
@@ -83,6 +84,19 @@ class RailsCallArgumentPlan {
 	public static function classifyStatusValue(source:TypedExpr, typed:TypedExpr):Null<RailsStatusArgumentPlan> {
 		var plan = classifyStatus(source);
 		return plan == null && hasStatusType(typed) ? RailsStatusExpression(source) : plan;
+	}
+
+	/**
+		True when a call of a method `head` answers a controller request. A class of
+		the app can have a `head(path:String)` of its own, and `rails.test.Request`
+		has one: their argument is not a status.
+	**/
+	public static function isStatusCall(access:haxe.macro.Type.FieldAccess, argument:TypedExpr):Bool {
+		return switch (access) {
+			case FInstance(_.get().pack => pack, _, _) | FStatic(_.get().pack => pack, _): pack.join(".") == "rails.action_controller" || hasStatusType(argument);
+			case _:
+				true;
+		}
 	}
 
 	/** True when `expr`, or a wrapper layer around its value, has the type `rails.action_controller.Status`. **/
@@ -176,8 +190,7 @@ class RailsCallArgumentPlan {
 	static function isTurboRefreshRequestConversion(callee:TypedExpr):Bool {
 		return switch (unwrap(callee).expr) {
 			case TField(_, FStatic(classRef, fieldRef)): var owner = fullTypeName(classRef.get()); fieldRef.get()
-					.name == "fromRequestId" && (owner == "rails.turbo.TurboRefreshOptions_Impl_"
-					|| StringTools.endsWith(owner, ".TurboRefreshOptions_Impl_"));
+					.name == "fromRequestId" && isAbstract(owner, "rails.turbo.TurboRefreshOptions");
 			case _:
 				false;
 		}

@@ -31,8 +31,8 @@ const workflowPath = join(root, ".github", "workflows", "ci.yml");
 // These ceilings move downward after extractions. Raising either one requires a
 // reviewed explanation because RubyCompiler is an orchestration boundary, not a
 // default home for new Rails or target-lowering responsibilities.
-const MAX_ROOT_LINES = 8766;
-const MAX_ROOT_FUNCTIONS = 534;
+const MAX_ROOT_LINES = 7872;
+const MAX_ROOT_FUNCTIONS = 473;
 
 // Haxe 4.3.7 pays for each `'${expr}'` interpolation in proportion to the
 // offset of the string in its file (see lib/haxe-interpolation-cost.js). This
@@ -43,28 +43,40 @@ const MAX_ROOT_FUNCTIONS = 534;
 const MAX_INTERPOLATION_PADDING_BYTES = 1_000_000;
 
 const requiredServices = [
+  "RailsControllerStores.hx",
   "RailsActiveJobErrorLowering.hx",
   "RailsArtifactConstructors.hx",
   "RailsArtifactPaths.hx",
   "RailsActiveRecordResultLowering.hx",
   "RailsCableConnectionIdentifiers.hx",
   "RailsCallArgumentPlan.hx",
+  "RailsColumnChecks.hx",
   "RailsColumnInfo.hx",
+  "RailsColumnTypes.hx",
   "RailsControllerLifecycle.hx",
+  "RailsFieldsFor.hx",
   "RailsJobLifecycle.hx",
   "RailsMailerLifecycle.hx",
   "RailsMailerPreviewArtifacts.hx",
   "RailsMigrationsCompiler.hx",
   "RailsMigrationSafety.hx",
   "RailsMigrationSyntax.hx",
+  "RailsQueryCalls.hx",
+  "RailsQueryColumns.hx",
+  "RailsQueryExpressions.hx",
+  "RailsQueryJoinCheck.hx",
+  "RailsQueryOrder.hx",
+  "RailsQueryRows.hx",
   "RailsRoutesCompiler.hx",
   "RailsRoutesEmitter.hx",
   "RailsRoutesExtractor.hx",
   "RailsStaticReferenceLowering.hx",
   "RailsTestAdapter.hx",
   "RailsTestArtifacts.hx",
+  "RailsTestTimeLowering.hx",
   "RailsTestDeclarations.hx",
   "RailsTestHelpers.hx",
+  "RailsTestRequestLowering.hx",
 ];
 
 const forbiddenMovedFunctions = [
@@ -72,6 +84,9 @@ const forbiddenMovedFunctions = [
   "compileArrayCall",
   "compileDynamicMethodSetter",
   "compileNativeArrayTransform",
+  "compileRailsTestRequestParamsCall",
+  "compileRailsPermitSpecField",
+  "compileRailsPermitSpecNested",
   "compileRailsTestMethod",
   "compileReflectCall",
   "compileRubyStringify",
@@ -79,6 +94,10 @@ const forbiddenMovedFunctions = [
   "compileStringStaticCall",
   "dynamicMethodValueName",
   "fieldAccessRawName",
+  "isActionControllerFlashStore",
+  "isActionControllerKeyValueStore",
+  "printActionControllerStoreTarget",
+  "railsStoreKey",
   "fullTypeName",
   "hasMeta",
   "invalidRailsRouteDecl",
@@ -258,9 +277,9 @@ if (stringConcatSemantics.includes("reflaxe.ruby.RubyCompiler")) {
 for (const expected of [
   "class RubyStringConcatSemantics",
   "public static function isConcat(lhs:TypedExpr, rhs:TypedExpr):Bool",
-  "public static function operand(expr:TypedExpr, compile:TypedExpr->RubyExpr, stringify:TypedExpr->RubyExpr):RubyExpr",
+  "public static function operand(expr:TypedExpr, compile:TypedExpr->RubyExpr, stringify:TypedExpr->RubyExpr, nullText:String = \"null\"):RubyExpr",
   "public static function declare(statements:Array<TypedExpr>, index:Int):Void",
-  'RubyBinary("||", compile(expr), RubyString("null"))',
+  'RubyBinary("||", compile(expr), RubyString(nullText))',
   // A String that holds a value is its own text: no HXRuby.stringify call.
   "case _ if (isPresent(value)): compile(value);",
 ]) {
@@ -461,7 +480,7 @@ for (const expected of [
   "RubyReferenceLowering.resolvedOwner(moduleTypeName(moduleType))",
   "import reflaxe.ruby.compiler.RubyReflectiveFieldSemantics;",
   "import reflaxe.ruby.compiler.RubyStringConcatSemantics;",
-  "RubyStringConcatSemantics.operand(lhs, compileExpr, compileRubyStringifyParam)",
+  "RubyStringConcatSemantics.operand(lhs, compileExpr, compileRubyStringifyParam, nullText)",
   "RubyStringConcatSemantics.declare(exprs, index);",
   "RubyStringConcatSemantics.reset(buildContext.isPortable());",
   "import reflaxe.ruby.compiler.RubySpecialCalls;",
@@ -477,8 +496,17 @@ for (const expected of [
   "import reflaxe.ruby.rails.RailsStaticReferenceLowering;",
   "RailsStaticReferenceLowering.token(fullTypeName(classType.pack, classType.name),",
   "import reflaxe.ruby.rails.RailsActiveRecordResultLowering;",
-  "RailsActiveRecordResultLowering.projection(",
-  "RailsActiveRecordResultLowering.groupedCount(",
+  "RailsActiveRecordResultLowering.runtimeInitializer(",
+  "import reflaxe.ruby.rails.RailsQueryCalls;",
+  "RailsQueryCalls.projection(",
+  "RailsQueryCalls.group(",
+  "import reflaxe.ruby.rails.RailsQueryExpressions;",
+  "RailsQueryExpressions.predicate(",
+  "RailsQueryExpressions.comparison(",
+  "import reflaxe.ruby.rails.RailsQueryJoinCheck;",
+  "RailsQueryJoinCheck.call(expr)",
+  "import reflaxe.ruby.rails.RailsQueryOrder;",
+  "RailsQueryOrder.arguments(",
   "import reflaxe.ruby.rails.RailsCallArgumentPlan;",
   "RailsCallArgumentPlan.classifyStatus(expr)",
   "RailsCallArgumentPlan.classifyLocals(expr)",
@@ -500,7 +528,7 @@ for (const expected of [
   "import reflaxe.ruby.rails.RailsTestArtifacts;",
   "railsMailerPreviewArtifacts.prepare(classType, buildContext.railsMode)",
   "RailsMailerPreviewArtifacts.render(plan, body)",
-  "new RailsMigrationsCompiler({tableName: railsModelTableName, columnInfo: railsColumnInfoFromField})",
+  "columnInfo: field -> RailsColumnTypes.info(field, expr -> metadataValueCode(expr))",
   "railsMigrations.reset();",
   "railsMigrations.prepare(classType, varFields, buildContext.railsMode, fullTypeName(classType.pack, classType.name))",
   "new RailsCableConnectionIdentifiers({",
@@ -522,7 +550,7 @@ for (const expected of [
   "railsRoutes.reset();",
   "railsRoutes.prepare(classType, varFields, buildContext.railsMode, fullTypeName(classType.pack, classType.name))",
   "railsTestArtifacts.prepare(classType, buildContext.railsMode)",
-  "RailsTestArtifacts.render(plan, body, RailsTestArtifacts.includes(funcFields.concat(helpers)))",
+  "RailsTestArtifacts.render(plan, body, RailsTestArtifacts.includes(funcFields.concat(helpers), plan.adapter))",
   "RailsArtifactConstructors.check(RailsConstructedArtifact.Controller, funcFields)",
   "RailsArtifactConstructors.check(RailsConstructedArtifact.Mailer, funcFields)",
   "RailsArtifactConstructors.check(RailsConstructedArtifact.Job, funcFields)",

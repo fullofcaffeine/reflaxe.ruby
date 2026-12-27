@@ -14,6 +14,9 @@
 //      compile error that names the mode, at the declaration. For a namespaced
 //      model the diagnostic names the file under its namespace directory
 //      (`app/models/billing/invoice.rb`), which no snapshot shows.
+//   4. `@:railsClassMacro` on a Rails-owned model has no file to go to. That
+//      is warning RHX2046, and an error under
+//      -D reflaxe_ruby_strict_rails_owned_models.
 
 const { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
@@ -127,6 +130,23 @@ for (const testCase of invalidCases) {
   }
   if (existsSync(join(invalidOut, "app"))) {
     fail(`${testCase.name} wrote output although the compile failed.`);
+  }
+}
+
+// 4. A class macro is reported at the metadata.
+for (const strict of [false, true]) {
+  const macroOut = join(workRoot, `class_macro_${strict ? "strict" : "warning"}`);
+  const result = compile(macroOut, [join(fixtureRoot, "invalid", "class_macro")], strict ? ["-D", "reflaxe_ruby_strict_rails_owned_models"] : []);
+  const output = `${result.stdout}\n${result.stderr}`;
+  const expected = `${join("class_macro", "models", "Post.hx")}:8: characters 1-18 : ${strict ? "" : "Warning : "}[RHX2046] ` +
+    "@:railsClassMacro adds nothing to app/models/post.rb: Post is a Rails-owned model (`extern` with @:railsModel), so RailsHx emits no Ruby for it. " +
+    "Call `acts_as_list` in that file and remove the metadata here.";
+  if ((result.status !== 0) !== strict || !output.includes(expected)) {
+    process.stderr.write(output);
+    fail(`@:railsClassMacro on a Rails-owned model: expected ${strict ? "the error" : "the warning"} ${expected}`);
+  }
+  if (existsSync(join(macroOut, "app", "models"))) {
+    fail("@:railsClassMacro on a Rails-owned model wrote a file under app/models.");
   }
 }
 

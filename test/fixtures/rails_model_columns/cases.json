@@ -1,0 +1,40 @@
+{
+  "tableName": [
+    {
+      "name": "a model without a table name, with another Rails plural",
+      "file": "models/Card.hx",
+      "replace": "@:railsModel(\"cards\")\nclass Card extends",
+      "with": "@:railsModel\nclass Category extends rails.active_record.Base<Category> {\n\t@:railsColumn\n\tpublic var name:String;\n}\n\n@:railsModel(\"cards\")\nclass Card extends",
+      "at": ["models/Card.hx", "@:railsModel\n"],
+      "message": "@:railsModel of Category names no table, so RailsHx uses \"categorys\". Rails uses \"categories\"."
+    }
+  ],
+  "resourceName": [
+    {
+      "name": "a singular resource of a model with an irregular plural",
+      "file": "Main.hx",
+      "replace": "class Main {",
+      "with": "@:railsModel(\"people\")\nclass Person extends rails.active_record.Base<Person> {}\n\n@:railsRoutes\nclass AppRoutes {\n\tstatic final routes = {\n\t\trails.macros.RoutesDsl.resource(Person, BoardsController, {only: []});\n\t};\n}\n\nclass Main {",
+      "at": ["Main.hx", "resource(Person", "Person"],
+      "message": "resource(Person) makes the route \"people\". Rails has the singular \"person\"."
+    }
+  ],
+  "dateColumn": [
+    {
+      "name": "a date column of the Haxe type Date",
+      "file": "models/Card.hx",
+      "replace": "public var day:Null<ruby.Date>",
+      "with": "public var day:Null<Date>",
+      "at": ["models/Card.hx", "public var day"],
+      "message": "@:railsColumn day has the Haxe type Date, and Rails returns a ruby.Date."
+    },
+    {
+      "name": "a datetime column of the Haxe type Date",
+      "file": "models/Card.hx",
+      "replace": "@:railsColumn\n\tpublic var day:Null<ruby.Date>",
+      "with": "@:railsColumn({dbType: \"datetime\"})\n\tpublic var day:Null<Date>",
+      "at": ["models/Card.hx", "public var day"],
+      "message": "Declare the field as rails.active_support.TimeWithZone."
+    }
+  ]
+}

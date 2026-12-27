@@ -1,0 +1,2 @@
+-cp test/fixtures/negative/rails_queries/model_without_columns
+-D reflaxe_ruby_strict_model_criteria

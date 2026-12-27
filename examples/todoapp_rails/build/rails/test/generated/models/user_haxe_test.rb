@@ -10,6 +10,26 @@ class UserHaxeTest < ActiveSupport::TestCase
     assert_equal("Admin", admin.role_label())
     assert(admin.can_manage_users())
   end
+  test "openWork counts the open todos of each user" do
+    busy = self.create_user("haxe busy", "haxe-busy@example.test", "member")
+    calm = self.create_user("haxe calm", "haxe-calm@example.test", "member")
+    self.create_user("haxe idle", "haxe-idle@example.test", "member")
+    title = "one"
+    Todo.create(title: title, user_id: busy.id)
+    title__hx1 = "two"
+    Todo.create(title: title__hx1, user_id: busy.id)
+    Todo.create(title: "three", user_id: calm.id)
+    Todo.create(title: "done", user_id: calm.id, is_completed: true)
+    assert_equal(["haxe busy: 2 open", "haxe calm: 1 open"], begin
+      g = []
+      User.open_work().each do |line|
+        if line.start_with?("haxe ")
+          g.push(line)
+        end
+      end
+      g
+    end)
+  end
   private
   def create_user(name, email, role)
     return User.create(name: name, email: email, role: role, password: "password123", password_confirmation: "password123")

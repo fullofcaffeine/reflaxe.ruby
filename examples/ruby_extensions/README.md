@@ -8,12 +8,12 @@ with modules and classes that Haxe owns.
 
 A call to a mixed-in or patched method that the receiver does not have.
 
-In plain Ruby, that is a `NoMethodError` when the line runs. (This is general
-Ruby knowledge. This repository does not test it.)
+In plain Ruby, that is a `NoMethodError` when the line runs.
 
 Try it: in `main`, change `legacy.slug()` to `legacy.slugg()`. The compile
 fails:
 
+<!-- error: mixin-method-typo -->
 ```text
 LegacyPost has no field slugg (Suggestion: slug)
 ```
@@ -56,6 +56,8 @@ LegacyPost has no field slugg (Suggestion: slug)
   also carries the `__hx_name`/`__hx_fields` reflection shell. `__hx_fields`
   lists the erased stubs by name.
 - There is no `@:rubyPrepend` scenario and no `@:rubyConcern` scenario here.
+  `npm run test:ruby-extensions` compiles both in separate fixtures, and runs the
+  `prepend` one.
 
 ## Run It
 

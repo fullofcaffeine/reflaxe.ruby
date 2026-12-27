@@ -12,98 +12,130 @@ import rails.routing.RouteParam;
 @:native("self")
 extern class DeviseRoutes {
 	@:native("new_user_session_path")
+	@:railsRoutePath("/users/sign_in")
 	public static function newUserSessionPath():String;
 
 	@:native("new_user_session_url")
+	@:railsRoutePath("/users/sign_in")
 	public static function newUserSessionUrl():String;
 
 	@:native("user_session_path")
+	@:railsRoutePath("/users/sign_in")
 	public static function userSessionPath():String;
 
 	@:native("user_session_url")
+	@:railsRoutePath("/users/sign_in")
 	public static function userSessionUrl():String;
 
 	@:native("destroy_user_session_path")
+	@:railsRoutePath("/users/sign_out")
 	public static function destroyUserSessionPath():String;
 
 	@:native("destroy_user_session_url")
+	@:railsRoutePath("/users/sign_out")
 	public static function destroyUserSessionUrl():String;
 
 	@:native("new_user_password_path")
+	@:railsRoutePath("/users/password/new")
 	public static function newUserPasswordPath():String;
 
 	@:native("new_user_password_url")
+	@:railsRoutePath("/users/password/new")
 	public static function newUserPasswordUrl():String;
 
 	@:native("edit_user_password_path")
+	@:railsRoutePath("/users/password/edit")
 	public static function editUserPasswordPath():String;
 
 	@:native("edit_user_password_url")
+	@:railsRoutePath("/users/password/edit")
 	public static function editUserPasswordUrl():String;
 
 	@:native("user_password_path")
+	@:railsRoutePath("/users/password")
 	public static function userPasswordPath():String;
 
 	@:native("user_password_url")
+	@:railsRoutePath("/users/password")
 	public static function userPasswordUrl():String;
 
 	@:native("cancel_user_registration_path")
+	@:railsRoutePath("/users/cancel")
 	public static function cancelUserRegistrationPath():String;
 
 	@:native("cancel_user_registration_url")
+	@:railsRoutePath("/users/cancel")
 	public static function cancelUserRegistrationUrl():String;
 
 	@:native("new_user_registration_path")
+	@:railsRoutePath("/users/sign_up")
 	public static function newUserRegistrationPath():String;
 
 	@:native("new_user_registration_url")
+	@:railsRoutePath("/users/sign_up")
 	public static function newUserRegistrationUrl():String;
 
 	@:native("edit_user_registration_path")
+	@:railsRoutePath("/users/edit")
 	public static function editUserRegistrationPath():String;
 
 	@:native("edit_user_registration_url")
+	@:railsRoutePath("/users/edit")
 	public static function editUserRegistrationUrl():String;
 
 	@:native("user_registration_path")
+	@:railsRoutePath("/users")
 	public static function userRegistrationPath():String;
 
 	@:native("user_registration_url")
+	@:railsRoutePath("/users")
 	public static function userRegistrationUrl():String;
 
 	@:native("new_user_confirmation_path")
+	@:railsRoutePath("/users/confirmation/new")
 	public static function newUserConfirmationPath():String;
 
 	@:native("new_user_confirmation_url")
+	@:railsRoutePath("/users/confirmation/new")
 	public static function newUserConfirmationUrl():String;
 
 	@:native("user_confirmation_path")
+	@:railsRoutePath("/users/confirmation")
 	public static function userConfirmationPath():String;
 
 	@:native("user_confirmation_url")
+	@:railsRoutePath("/users/confirmation")
 	public static function userConfirmationUrl():String;
 
 	@:native("new_user_unlock_path")
+	@:railsRoutePath("/users/unlock/new")
 	public static function newUserUnlockPath():String;
 
 	@:native("new_user_unlock_url")
+	@:railsRoutePath("/users/unlock/new")
 	public static function newUserUnlockUrl():String;
 
 	@:native("user_unlock_path")
+	@:railsRoutePath("/users/unlock")
 	public static function userUnlockPath():String;
 
 	@:native("user_unlock_url")
+	@:railsRoutePath("/users/unlock")
 	public static function userUnlockUrl():String;
 
 	@:native("user_github_omniauth_authorize_path")
+	@:railsRoutePath("/users/auth/github")
 	public static function userGithubOmniauthAuthorizePath():String;
 
 	@:native("user_github_omniauth_authorize_url")
+	@:railsRoutePath("/users/auth/github")
 	public static function userGithubOmniauthAuthorizeUrl():String;
 
 	@:native("user_github_omniauth_callback_path")
+	@:railsRoutePath("/users/auth/github/callback")
 	public static function userGithubOmniauthCallbackPath():String;
 
 	@:native("user_github_omniauth_callback_url")
+	@:railsRoutePath("/users/auth/github/callback")
 	public static function userGithubOmniauthCallbackUrl():String;
 }

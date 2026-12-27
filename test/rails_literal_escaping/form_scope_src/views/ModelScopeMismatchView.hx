@@ -11,8 +11,8 @@ typedef ModelScopeMismatchLocals = {
 // Negative fixture: this file must NOT compile.
 //
 // The form is bound to a `ScopeAuthor` record but posts `scope_note[...]`.
-// `HtmlNode.FormWithModel` ties the record type to the scope key, so Haxe
-// reports a type error.
+// `HtmlNode.FormWithModel` ties the record type to the scope key, and
+// `FormScopeMacro` reports the mismatch with the names of the tag and models.
 
 @:railsTemplate("scope/_model_scope_mismatch")
 @:railsTemplateAst("render")

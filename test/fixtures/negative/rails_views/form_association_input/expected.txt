@@ -1,0 +1,2 @@
+compile fails
+Main.hx:9: characters 69-80 : H.numberField name must be a string literal or RailsHx model field ref.

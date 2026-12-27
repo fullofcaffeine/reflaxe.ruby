@@ -1,0 +1,65 @@
+Routes for application:
+           Prefix Verb         URI Pattern                           Controller#Action
+             root GET          /                                     home#index
+            notes GET          (/:locale)/notes(.:format)            notes#index
+             note GET          (/:locale)/notes/:id(.:format)        notes#show
+   localized_root GET          /(:locale)(.:format)                  home#index
+         articles GET          (/:lang)/articles(.:format)           articles#index {lang: /en|fr/}
+          article GET          (/:lang)/articles/:id(.:format)       articles#show {lang: /en|fr/}
+            home2 GET          (/:lang)/home2(.:format)              home#index {lang: /en|fr/}
+           middle GET          /a(/:year)/b/:id(.:format)            m#a
+           nested GET          /a(/:year(/:month))/c(.:format)       m#a
+       nested_two GET          /n(/x(/:month)/:need)/c/:id(.:format) m#a
+             page GET          /*page(.:format)                      pages#show
+        file_edit GET          /files/*path/edit(.:format)           f#e
+             rest GET          /(*rest)(.:format)                    f#e
+         opt_glob GET          /files2(/*path)(.:format)             f#e
+             slug GET          /:slug(.:format)                      f#e
+      constrained GET          /c/:id(.:format)                      c#s {id: /[0-9]+/}
+constrained_space GET          /c2/:id(.:format)                     c#s {id: /a b|GET /x}
+              adm GET          /adm(.:format)                        c#a
+              sub GET          /sub(.:format)                        c#a {subdomain: "api"}
+           basket GET          /basket(.:format)                     baskets#show
+           blorgh              /blog                                 Blorgh::Engine
+      second_blog              /blog2                                Blorgh::Engine
+                               /rack                                 Inline handler (Proc/Lambda)
+       rack_named              /named                                Inline handler (Proc/Lambda)
+        rack_root              /                                     Inline handler (Proc/Lambda)
+              any              /any(.:format)                        c#any
+             many GET|POST     /many(.:format)                       c#any
+           traced TRACE        /trace(.:format)                      c#any
+             prop PROPFIND|GET /prop(.:format)                       c#any
+                  GET          /unnamed/:id/thing(.:format)          c#u
+          user_id GET          /dup/:id(.:format)                    c#u
+           userId GET          /dup2(.:format)                       c#u
+              v_1 GET          /digit(.:format)                      c#u
+               v1 GET          /digit2(.:format)                     c#u
+            Admin GET          /up1(.:format)                        c#u
+            _lead GET          /u(.:format)                          c#u
+        dash_name GET          /dash-name(.:format)                  c#u
+               kw GET          /kw/:class(.:format)                  c#u
+              kw2 GET          /kw2/:new/:user_id/:userId(.:format)  c#u
+              seg GET          /seg.:ext(.:format)                   c#u
+              fmt GET          /fmt/:id.:format                      c#u
+            nofmt GET          /nofmt                                c#u
+           reqfmt GET          /reqfmt.:format                       c#u {format: /.+/}
+             cafe GET          /caf%C3%A9/:id(.:format)              c#u
+            space GET          /sp%20ace(.:format)                   c#u
+           dollar GET          /dollar$x(.:format)                   c#u
+            quote GET          /q'uote(.:format)                     c#u
+              red GET          /red(.:format)                        redirect(301, /x y)
+              dft GET          /dft(/:id)(.:format)                  c#u {id: "1"}
+             dft2 GET          /dft2/:id(.:format)                   c#u {id: "1"}
+     rails_custom GET          /rails/x(.:format)                    c#u
+          railway GET          /rel_x(.:format)                      c#u
+             POST GET          /same(.:format)                       c#u
+        upper_seg GET          /:Upper(.:format)                     c#u
+              _1x GET          /_1x(.:format)                        c#u
+        tree_node GET          /tree/*path/node/:id(.:format)        f#e
+              doc GET          (/:locale)/docs/*path(.:format)       f#e
+           picked GET          /p(/:year)/q/:id(.:format)            m#a {year: /[0-9]+/}
+
+Routes for Blorgh::Engine:
+Prefix Verb URI Pattern             Controller#Action
+  list GET  /list(/:kind)(.:format) blorgh/posts#index
+  root GET  /                       blorgh/posts#root

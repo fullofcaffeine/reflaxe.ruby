@@ -26,7 +26,16 @@
 //   for each read and write, and a compound write through Dynamic reads the
 //   value, as every read does where the code needs the value
 //   (haxe_ruby-jlqg.95, haxe_ruby-jlqg.96, haxe_ruby-jlqg.99,
-//   haxe_ruby-jlqg.103, test/fixtures/ruby_interop/structure_objects).
+//   haxe_ruby-jlqg.103, test/fixtures/ruby_interop/structure_objects). A call
+//   of a member that holds a function runs that function, and a Ruby method
+//   keeps its own argument count (haxe_ruby-jlqg.97, haxe_ruby-jlqg.105).
+// - Reflection finds a `@:native` variable or method by its Haxe name and by
+//   its Ruby name, and haxe.Json, haxe.Serializer, and Reflect.copy keep its
+//   value (haxe_ruby-jlqg.39,
+//   test/fixtures/ruby_interop/native_member_reflection).
+// - A Haxe wildcard catch lets a Ruby exception outside StandardError through,
+//   and a catch that names its extern gets it (haxe_ruby-jlqg.30,
+//   test/fixtures/ruby_interop/native_exceptions).
 
 const { cpSync, existsSync, readFileSync, rmSync } = require("node:fs");
 const { join, resolve } = require("node:path");
@@ -149,6 +158,10 @@ const negativeCount = checkNegativeFixtures({
 checkImplicitSymbolConversions();
 checkStructureKeys();
 checkStructureObjects();
+// Haxe finds a `@:native` member by its native name only, and has no Ruby
+// exceptions, so these fixtures have their own expected stdout too.
+checkExpectedOutput("native_member_reflection");
+checkExpectedOutput("native_exceptions");
 
 console.log(`[ruby-interop] OK (example run, ${negativeCount} negative fixtures, implicit Symbol fixture, structure key fixture in both modes)`);
 
@@ -255,6 +268,25 @@ function checkStructureObjects() {
   const expected = readFileSync(join(structureObjectsFixtureDir, "expected.stdout"), "utf8");
   if (actual !== expected) {
     console.error("ruby_interop structure_objects stdout mismatch");
+    console.error(`expected:\n${expected}`);
+    console.error(`actual:\n${actual}`);
+    process.exit(1);
+  }
+}
+
+function checkExpectedOutput(fixture) {
+  const fixtureDir = join(root, "test", "fixtures", "ruby_interop", fixture);
+  const outputDir = join(root, "test", ".generated", `ruby_interop_${fixture}`);
+  rmSync(outputDir, { force: true, recursive: true });
+  const result = compileOnce(fixtureDir, outputDir, "Main");
+  if (result.status !== 0) {
+    reportHaxeFailure(result);
+    fail(`Unable to compile the ruby_interop ${fixture} fixture.`);
+  }
+  const actual = run("ruby", [join(outputDir, "run.rb")]).stdout;
+  const expected = readFileSync(join(fixtureDir, "expected.stdout"), "utf8");
+  if (actual !== expected) {
+    console.error(`ruby_interop ${fixture} stdout mismatch`);
     console.error(`expected:\n${expected}`);
     console.error(`actual:\n${actual}`);
     process.exit(1);

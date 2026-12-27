@@ -84,7 +84,7 @@ class RubyExceptionLowering {
 			rescueBody.push(RubyAssign(thrownValue, carried));
 		}
 		rescues.push({
-			exceptionClasses: ["StandardError"],
+			exceptionClasses: ["StandardError"].concat(namedOutsideStandardError(dispatched, rubyTypeName)),
 			binding: exceptionName,
 			body: rescueBody.concat(dispatch.body)
 		});
@@ -92,6 +92,43 @@ class RubyExceptionLowering {
 			expr: RubyBeginRescue(body, rescues),
 			coreRuntimeUseCount: dispatch.coreRuntimeUseCount
 		};
+	}
+
+	/**
+		The Ruby exceptions outside `StandardError` that a catch names, each once.
+
+		A wildcard does not catch them: it would stop `exit`, Ctrl-C, and
+		the timeouts of a web server. A catch of an extern that extends
+		`ruby.Exception` asks for one of them, so the clause must rescue it too.
+	**/
+	static function namedOutsideStandardError(dispatched:Array<{v:TVar, expr:TypedExpr}>, rubyTypeName:Type->Null<String>):Array<String> {
+		var names:Array<String> = [];
+		for (current in dispatched) {
+			if (isOutsideStandardError(current.v.t)) {
+				var name = catchTypeName(current, rubyTypeName);
+				if (names.indexOf(name) == -1) {
+					names.push(name);
+				}
+			}
+		}
+		return names;
+	}
+
+	static function isOutsideStandardError(type:Type):Bool {
+		var cursor:Null<ClassType> = switch (TypeTools.follow(type)) {
+			case TInst(classRef, _): RubyTypeSnapshots.classOf(classRef);
+			case _: null;
+		};
+		while (cursor != null) {
+			if (cursor.module == "ruby.StandardError") {
+				return false;
+			}
+			if (cursor.module == "ruby.Exception") {
+				return true;
+			}
+			cursor = cursor.superClass == null ? null : RubyTypeSnapshots.classOf(cursor.superClass.t);
+		}
+		return false;
 	}
 
 	/**
@@ -193,7 +230,7 @@ class RubyExceptionLowering {
 			if (isStdExceptionClass(cursor)) {
 				return true;
 			}
-			cursor = cursor.superClass == null ? null : cursor.superClass.t.get();
+			cursor = cursor.superClass == null ? null : RubyTypeSnapshots.classOf(cursor.superClass.t);
 		}
 		return false;
 	}
@@ -269,7 +306,7 @@ class RubyExceptionLowering {
 	static function constructsHaxeException(thrown:TypedExpr):Bool {
 		return switch (thrown.expr) {
 			case TParenthesis(inner) | TMeta(_, inner): constructsHaxeException(inner);
-			case TNew(classRef, _, _): isHaxeExceptionClass(classRef.get());
+			case TNew(classRef, _, _): isHaxeExceptionClass(RubyTypeSnapshots.classOf(classRef));
 			case _: false;
 		}
 	}
@@ -284,14 +321,14 @@ class RubyExceptionLowering {
 
 	static function isExactHaxeExceptionType(type:Type):Bool {
 		return switch (TypeTools.follow(type)) {
-			case TInst(classRef, _): isStdExceptionClass(classRef.get());
+			case TInst(classRef, _): isStdExceptionClass(RubyTypeSnapshots.classOf(classRef));
 			case _: false;
 		}
 	}
 
 	static function isHaxeExceptionType(type:Type):Bool {
 		return switch (TypeTools.follow(type)) {
-			case TInst(classRef, _): isHaxeExceptionClass(classRef.get());
+			case TInst(classRef, _): isHaxeExceptionClass(RubyTypeSnapshots.classOf(classRef));
 			case _: false;
 		}
 	}

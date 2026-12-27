@@ -25,7 +25,7 @@ if defined?(Rails::Generators::Base)
           "--class", hxruby_option(:class_name, "Routes"),
         ]
         args << "--force" if hxruby_flag?(:force)
-        HXRuby::Generators::Routes.run(args, input: input)
+        hxruby_generate { HXRuby::Generators::Routes.run(args, input: input) }
       end
 
       private

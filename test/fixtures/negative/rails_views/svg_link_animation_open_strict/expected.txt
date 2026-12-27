@@ -1,0 +1,2 @@
+compile fails
+test/fixtures/negative/rails_views/svg_link_animation_open/Main.hx : [RHX2041] Rails HHX SVG animation attribute "to" takes a String, and attributeName is not known at compile time. If it is "href", the value can be a "javascript:" URL, which runs as script when a person clicks the link. Write attributeName as a literal, or use SafeUrl.checked(value) when the value is a URL.

@@ -37,13 +37,18 @@
  * Scenarios:
  * - pure:   add, rename and delete a class; edit a method body; add and
  *           remove a static-initializer dependency; add and delete an enum.
- * - session: make and correct a Haxe type error and a Ruby compiler error;
- *           change a define and change it back; send completion requests.
+ * - session: make and correct a Haxe type error, a Ruby compiler error and
+ *           an error of `reflaxe_ruby_strict_types`; change a define and
+ *           change it back; send completion requests.
  * - rails-session: the same in Rails mode, with `RHX` codes. It also
  *           references a Rails-owned ERB partial through `Template.existing`
  *           and `StreamTarget.existing`, then removes its target id and
  *           deletes it: the warm compile must fail like the fresh one, which
  *           needs the file dependency that `RailsViewRoots` registers.
+ * - warnings: each kind of warning that is printed while Haxe types a module
+ *           (`reflaxe.macros.TypingWarnings`). Compiles again without a change
+ *           and after an edit in another file, where Haxe does not type the
+ *           faulty module again, makes an error there, and corrects the faults.
  * - editor: hover, go to definition, completion, signature help and find
  *           references at each kind of expression inside HHX markup. Each
  *           answer must name the user's code, not the nodes that the HHX macro
@@ -67,12 +72,12 @@
  *   --timings          print the duration of each compile.
  */
 
-const { spawn } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } = require("node:fs");
-const net = require("node:net");
 const { dirname, join, relative, resolve } = require("node:path");
 const { killProcessGroup, reflaxeCandidates, spawnBounded, spawnSyncBounded } = require("./lib/haxe-compile");
+const { canConnect, describeServer, startOwnServer, startServer, stopServer, stopServers } = require("./lib/haxe-server");
+const { todoappSourcesArgs } = require("../rails/lib/todoapp-sources");
 
 const root = resolve(__dirname, "..", "..");
 const fixtureRoot = join(root, "test", "warm_server_parity");
@@ -116,6 +121,9 @@ for (let index = 0; index < args.length; index += 1) {
 // - run: arguments for `ruby run.rb`, and the expected status and output.
 // - expectError: the pattern of the error that must stop the compile.
 // - expectWarning, expectFiles, expectNoFiles: what a good compile must give.
+//   `expectWarning` can be a list of patterns.
+// - anyOrder: the diagnostics must have the same lines, in any order. A partial
+//   rebuild prints the messages of the modules that it types first.
 // - sameOutput: this step does not change the output. For every other step the
 //   gate checks that it does.
 const pureMain = (body) => `class Main {\n\tstatic function main():Void {\n${body.map((line) => `\t\t${line}\n`).join("")}\t}\n}\n`;
@@ -144,6 +152,20 @@ const legacyRefsSource = [
 // An editor buffer that a user has not saved and that does not parse.
 const incompleteCallText = "new Shapes(1, 2).";
 const incompleteCall = (saved) => saved.replace("Sys.println(", `${incompleteCallText}\n\t\tSys.println(`);
+// Each warning of the fixture `warnings`: the sites in the macros of RailsHx, a
+// deprecated type and an unused case (typing), and a deprecated function.
+const typingWarnings = [
+  /RHX2009\].*other/,
+  /RHX2009\].*note/,
+  /RHX2015\]/,
+  /RHX2016\].*mood/,
+  /RHX2016\].*tier/,
+  /RHX2017\]/,
+  /Signal_::ReportsController/,
+  /WDeprecated.*Use String/,
+  /WUnusedPattern/,
+  /WDeprecated.*Use describe/,
+];
 // Editor requests in `editor/views/TripView.hx`. `|` in `at` is the cursor.
 const inTrip = (method, at, expect, covers) => ({ method: `display/${method}`, file: "views/TripView.hx", at, expect, covers });
 const hover = (at, type, covers) => inTrip("hover", at, new RegExp(`"item":\\{.*"type":\\{"kind":"\\w+","args":\\{"path":\\{"typeName":"${type}"`), covers);
@@ -160,6 +182,11 @@ const editorRequests = [
   hover("title=${locals.ti|tle}", "String", "locals.title"),
   definition("title=${locals.ti|tle}", "TripView.hx", "title"),
   definition("<section id=${TripText.STO|PS_ID}", "TripText.hx", "STOPS_ID"),
+  // A typed attribute name, without a value and before one.
+  definition("<b ${TripText.LIST|_HOOK}>", "TripText.hx", "LIST_HOOK"),
+  hover("<b ${TripText.LIST_HO|OK}>", "String"),
+  completion("<b ${TripText.|LIST_HOOK}>", "STATE_HOOK"),
+  definition("STATE_HOOK}=${locals.ti|tle}", "TripView.hx", "title"),
   hover("🚆 ${locals.ti|tle}", "String", "locals.title"),
   hover("${ locals.sto|ps.length }", "Array", "locals.stops"),
   inTrip("references", "title=${locals.ti|tle}", /"line":47\b/),
@@ -179,11 +206,15 @@ const editorRequests = [
   // Arguments that the macro gives in another order than the source.
   hover("(${locals.sto|ps.length})</link_to>", "Array", "locals.stops"),
   definition("Template.of(City|View)", "CityView.hx", "CityView"),
+  definition("<partial template=${City|View}", "CityView.hx", "CityView"),
   hover("{city: locals.ti|tle}} />", "String", "locals.title"),
   definition("RailsComponent.of(Stop|View", "StopView.hx", "StopView"),
   hover("Slot.content()}}>${locals.ti|tle}", "String", "locals.title"),
   // A tag name stands for the constructor that the tag compiles to.
   definition("<lin|k_to url", "HtmlNode.hx", "LinkTo"),
+  // Attribute names: of an HTML tag, and of a Rails tag that already has some.
+  unsaved(completion("<section | id=", "aria-label"), "<section id=", "<section  id="),
+  unsaved(completion("<link_to | url", "text"), "<link_to url", "<link_to  url"),
   // Completion directly before a name that is there already.
   completion("title=${locals.|title}", "stops"),
   completion("anchor(locals.|title, 2)}", "stops"),
@@ -192,11 +223,11 @@ const editorRequests = [
   // Buffers that do not compile yet.
   unsaved(completion("<if ${locals.|}>", "stops"), "<if ${locals.open}>", "<if ${locals.}>"),
   unsaved(completion("<if ${|}>", "locals"), "<if ${locals.open}>", "<if ${}>"),
+  unsaved(completion("<b ${TripText.|}>", "STATE_HOOK"), "<b ${TripText.LIST_HOOK}>", "<b ${TripText.}>"),
   unsaved(inTrip("signatureHelp", "anchor(locals.title, |)}", /"signatures":.*"name":"level"/), "anchor(locals.title, 2)", "anchor(locals.title, )"),
   // The same without a compile server.
   { ...hover("title=${locals.ti|tle}", "String", "locals.title"), server: false },
 ];
-const warmProbeReference = "var warmProbe:Class<views.WarmProbeView> = null;";
 // The client scenario adds a module to the todoapp client. `unused` is code that
 // dead code elimination removes until the client calls it.
 const clientProbe = (name) => `package client;
@@ -330,6 +361,46 @@ const scenarios = [
       { label: "change to Rails mode", defines: ["reflaxe_ruby_rails"] },
       { label: "change back from Rails mode" },
       {
+        // The rule reads the typed program, so it must also see a module that
+        // the server does not type again.
+        label: "add an untyped variable, with reflaxe_ruby_strict_types",
+        defines: ["reflaxe_ruby_strict_types"],
+        edit: (src) => {
+          src.write("Loose.hx", "class Loose {\n\tpublic static var value:Dynamic = 1;\n}\n");
+          src.replace("Main.hx", "static function main():Void {", "static function main():Void {\n\t\tSys.println(Loose.value);");
+        },
+        expectError: /Loose\.hx:2: .*\[RHX2048\] value has the type Dynamic/,
+      },
+      {
+        label: "edit another file, and keep the untyped variable",
+        defines: ["reflaxe_ruby_strict_types"],
+        edit: (src) => src.replace("Main.hx", "Sys.println(Loose.value);", "Sys.println(\"loose\");\n\t\tSys.println(Loose.value);"),
+        expectError: /Loose\.hx:2: .*\[RHX2048\] value has the type Dynamic/,
+      },
+      {
+        label: "give the variable a type",
+        defines: ["reflaxe_ruby_strict_types"],
+        edit: (src) => src.replace("Loose.hx", "value:Dynamic", "value:Int"),
+        expectFiles: ["loose.rb"],
+      },
+      {
+        // The server gives the body of a function back as a block with another
+        // type. The rule read that type as a value of the user, so the second
+        // rebuild of an app with the define failed.
+        label: "add a function value, with reflaxe_ruby_strict_types",
+        defines: ["reflaxe_ruby_strict_types"],
+        edit: (src) => {
+          src.write("Measure.hx", "class Measure {\n\tpublic static function twice<T>(measure:Void->T):Array<T> {\n\t\treturn [measure(), measure()];\n\t}\n\n\tpublic static function run():Void {\n\t\ttwice(() -> Loose.value);\n\t}\n}\n");
+          src.replace("Main.hx", "Sys.println(\"loose\");", "Measure.run();");
+        },
+        expectFiles: ["measure.rb"],
+      },
+      {
+        label: "edit another file, and keep the function value",
+        defines: ["reflaxe_ruby_strict_types"],
+        edit: (src) => src.replace("Main.hx", "Measure.run();", "Sys.println(\"measured\");\n\t\tMeasure.run();"),
+      },
+      {
         label: "answer completion in an unsaved, incomplete buffer",
         sameOutput: true,
         // An editor first tells the server that the buffer changed.
@@ -413,6 +484,43 @@ const scenarios = [
     ],
   },
   {
+    // Haxe does not type an unchanged module again, so a warning of its build
+    // macro or of a macro call in it is printed again only from its metadata.
+    name: "warnings",
+    fixture: join(fixtureRoot, "warnings"),
+    rails: true,
+    // The compile runs in the project, and the ERB file lies above it (RHX2015).
+    inProject: true,
+    defines: ["reflaxe_ruby_rails"],
+    steps: [
+      { label: "first compile", edit: (src) => src.write("../../app/views/legacy/_badge.html.erb", "<b><%= label %></b>\n"), expectWarning: typingWarnings },
+      { label: "no change", sameOutput: true, expectWarning: typingWarnings },
+      { label: "edit another file", edit: (src) => src.replace("Quiet.hx", '"quiet"', '"edited"'), expectWarning: typingWarnings },
+      {
+        label: "make an error in the other file",
+        edit: (src) => src.replace("Quiet.hx", '"edited"', "7"),
+        expectError: /Quiet\.hx:\d+: .*Int should be String/,
+        anyOrder: true,
+      },
+      { label: "correct the error", sameOutput: true, edit: (src) => src.replace("Quiet.hx", "7", '"edited"'), expectWarning: typingWarnings },
+      {
+        label: "correct the faults of two modules",
+        edit: (src) => {
+          src.replace("models/AuditLog.hx", "extends rails.active_record.Base<AuditLog> {}", "extends rails.active_record.Base<AuditLog> {\n\t@:railsColumn\n\tpublic var note:String;\n}");
+          src.replace("HaxeWarnings.hx", '\t\t\tcase 1: "never";\n', "");
+        },
+        anyOrder: true,
+      },
+      {
+        // `Quiet.hx` changes, so the two corrected modules come from the cache.
+        label: "edit another file again",
+        edit: (src) => src.replace("Quiet.hx", '"edited"', '"quiet"'),
+        expectWarning: typingWarnings.filter((warning) => !/RHX2017|WUnusedPattern/.test(warning.source)),
+        anyOrder: true,
+      },
+    ],
+  },
+  {
     // An editor in a view: questions about the markup, then a type error in it.
     name: "editor",
     fixture: join(fixtureRoot, "editor"),
@@ -431,6 +539,17 @@ const scenarios = [
         label: "correct the type error",
         sameOutput: true,
         edit: (src) => src.replace("views/TripView.hx", "${ locals.stopz }", "${ locals.stops.length }"),
+      },
+      {
+        // Only the build macro of the view reads the constant, so the server
+        // must know that the unchanged view depends on this file.
+        label: "change the constant behind a typed attribute name",
+        edit: (src) => src.replace("views/TripText.hx", '"data-trip-list"', '"data-trip-rows"'),
+      },
+      {
+        label: "rename the constant and leave the view as it is",
+        edit: (src) => src.replace("views/TripText.hx", "LIST_HOOK", "ROWS_HOOK"),
+        expectError: /views\/TripView\.hx:31: characters 19-28 : Class<views\.TripText> has no field LIST_HOOK/,
       },
     ],
   },
@@ -511,12 +630,36 @@ const scenarios = [
         expectFiles: ["app/views/notes/_badge.html.erb"],
       },
       {
+        // `StaticStrings` reads these names without typing them. They are in the
+        // package of the view, so no import says that the view depends on them.
+        label: "use constants of the same package for an attribute name and an id",
+        edit: (src) => {
+          src.write("views/Names.hx", 'package views;\n\nclass Names {\n\tpublic static inline var hook = "data-badge";\n\tpublic static final id = "badge-one";\n}\n');
+          src.replace("views/BadgeView.hx", '<span class="badge">', '<span id=${Names.id} ${Names.hook} class="badge">');
+        },
+      },
+      {
+        label: "change only the constants",
+        edit: (src) => {
+          src.replace("views/Names.hx", '"data-badge"', '"data-badge-two"');
+          src.replace("views/Names.hx", '"badge-one"', '"badge-two"');
+        },
+      },
+      {
         label: "add a controller",
         edit: (src) => {
           src.write("controllers/TagsController.hx", "package controllers;\n\n@:railsController\nclass TagsController extends rails.action_controller.Base {\n\tstatic final lifecycle = [];\n\n\tpublic function index():Void {}\n}\n");
           src.write("Main.hx", railsMain(["controllers.NotesController", "controllers.TagsController", "models.Note", "views.NoteView", "views.BadgeView"]));
         },
         expectFiles: ["app/controllers/tags_controller.rb"],
+      },
+      {
+        // The next steps use the class from the memory of the server, where
+        // Haxe has already changed its package and its name.
+        label: "put the controller in a Rails namespace with @:native",
+        edit: (src) => src.replace("controllers/TagsController.hx", "@:railsController\n", "@:railsController\n@:native(\"Office::TagsController\")\n"),
+        expectFiles: ["app/controllers/office/tags_controller.rb"],
+        expectNoFiles: ["app/controllers/tags_controller.rb"],
       },
       {
         label: "add a model",
@@ -544,7 +687,7 @@ const scenarios = [
           src.remove("controllers/TagsController.hx");
           src.write("Main.hx", railsMain(["controllers.NotesController", "models.Note", "models.Tag", "views.NoteView"]));
         },
-        expectNoFiles: ["app/controllers/tags_controller.rb"],
+        expectNoFiles: ["app/controllers/office/tags_controller.rb"],
       },
       {
         label: "delete a model",
@@ -553,6 +696,27 @@ const scenarios = [
           src.write("Main.hx", railsMain(["controllers.NotesController", "models.Note", "views.NoteView"]));
         },
         expectNoFiles: ["app/models/tag.rb"],
+      },
+      {
+        // The server must not keep the model as a part of the migration.
+        label: "add a migration with a model that the app does not use",
+        edit: (src) => {
+          src.write("models/Audit.hx", "package models;\n\n@:railsModel(\"audits\")\nclass Audit extends rails.active_record.Base<Audit> {\n\t@:railsColumn\n\tpublic var code:String;\n}\n");
+          src.write("migrations/CreateAudits.hx", "package migrations;\n\n@:railsMigration({timestamp: \"20260101000000\", models: [\"models.Audit\"]})\nclass CreateAudits extends rails.migration.Migration {}\n");
+          src.write("Main.hx", railsMain(["controllers.NotesController", "models.Note", "views.NoteView", "migrations.CreateAudits"]));
+        },
+        expectFiles: ["db/migrate/20260101000000_create_audits.rb"],
+        expectNoFiles: ["app/models/audit.rb"],
+      },
+      {
+        label: "edit the model of the migration",
+        edit: (src) => src.replace("models/Audit.hx", "public var code:String;", "public var code:String;\n\n\t@:railsColumn\n\tpublic var note:String;"),
+        expectNoFiles: ["app/models/audit.rb"],
+      },
+      {
+        label: "edit another file",
+        edit: (src) => src.write("Main.hx", railsMain(["controllers.NotesController", "models.Note", "migrations.CreateAudits"])),
+        expectNoFiles: ["app/models/audit.rb"],
       },
     ],
   },
@@ -582,6 +746,7 @@ const scenarios = [
     fixture: join(root, "examples", "todoapp_rails", "src"),
     skip: ["e2e", "assets"],
     rails: true,
+    entry: todoappSourcesArgs,
     defines: ["reflaxe_ruby_rails"],
     steps: [
       { label: "first compile" },
@@ -610,7 +775,6 @@ const scenarios = [
             "}",
             "",
           ].join("\n"));
-          src.insertInto("Main.hx", "main", warmProbeReference);
         },
         expectFiles: ["app/views/todos/_warm_probe.html.erb"],
       },
@@ -618,7 +782,6 @@ const scenarios = [
         label: "delete the view",
         edit: (src) => {
           src.remove("views/WarmProbeView.hx");
-          src.replace("Main.hx", `\n\t\t${warmProbeReference}`, "");
         },
         expectNoFiles: ["app/views/todos/_warm_probe.html.erb"],
       },
@@ -651,6 +814,12 @@ const scenarios = [
           src.insertInto("client/TodoClient.hx", "boot", clientCall("ClientProbe.label()"));
         },
         expectFiles: ["client/ClientProbe.js"],
+      },
+      {
+        // The next step edits another file, so it must print this warning again.
+        label: "make a warning of the typer in that module",
+        edit: (src) => src.replace("client/ClientProbe.hx", 'return "probe";', 'return switch (1) {\n\t\t\tcase 1: "probe";\n\t\t\tcase 1: "never";\n\t\t\tcase _: "other";\n\t\t}'),
+        expectWarning: /WUnusedPattern/,
       },
       {
         // `ClientProbe.hx` does not change, but its module gets a function.
@@ -712,7 +881,6 @@ function railsMain(types) {
 }
 
 let failures = 0;
-const servers = new Set();
 // Source edits get strictly increasing modification times. The server compares
 // file times, and two edits inside one clock tick must not look like one.
 let editClock = Math.floor(Date.now() / 1000) - 3600;
@@ -899,7 +1067,8 @@ async function runScenario(scenario, { defines, work, report }) {
         // compile starts without output, so it never does.
         const upToDate = !scenario.client && fresh.status === 0 && compareTrees(before, fresh.tree, "").length === 0;
         const expected = fresh.diagnostics + (upToDate ? "No files updated.\n" : "");
-        if (warm.diagnostics !== expected) {
+        const comparable = (text) => (step.anyOrder ? text.split("\n").sort().join("\n") : text);
+        if (comparable(warm.diagnostics) !== comparable(expected)) {
           problems.push(`different diagnostics:\nwarm:\n${warm.diagnostics}\nfresh:\n${expected}`);
         }
       }
@@ -949,8 +1118,12 @@ function createProject(scenario, name, dir) {
     const { version } = JSON.parse(readFileSync(join(root, ".haxerc"), "utf8"));
     writeFileSync(join(dir, ".haxerc"), `${JSON.stringify({ version, resolveLibs: "haxelib" })}\n`);
   }
-  return { name, dir, src, editor: sourceEditor(src), out: scenario.hxml ? join("out", "ruby") : "warm", lastTree: null };
+  return { name, dir, src, editor: sourceEditor(src), out: scenario.hxml || scenario.inProject ? join("out", "ruby") : "warm", lastTree: null };
 }
+
+// The map to the Haxe lines of a Rails build. The manifest does not own it, and
+// it names the source files, so two copies of one source have different maps.
+const sourceMap = join("tmp", "hxruby", "source_map.json");
 
 const freshResults = new Map();
 
@@ -960,7 +1133,7 @@ const freshResults = new Map();
 // its define changes nothing in a fresh compile.
 async function freshCompile(scenario, project, step, index, defines) {
   const options = defines.filter((define) => define !== unsafePartialGenerationDefine);
-  const hash = createHash("sha256").update(JSON.stringify([Boolean(scenario.hxml), compileOptions(scenario, step, options)]));
+  const hash = createHash("sha256").update(JSON.stringify([Boolean(scenario.hxml), scenario.rails ? project.src : null, compileOptions(scenario, step, options)]));
   for (const [path, content] of readTree(project.src)) {
     hash.update(`\0${path}\0${content.length}\0`).update(content);
   }
@@ -991,7 +1164,9 @@ function checkFreshCompile(label, step, project, fresh) {
     return;
   }
   if (fresh.status !== 0) throw wrong("the fresh compile failed");
-  if (step.expectWarning && !step.expectWarning.test(output)) throw wrong(`the fresh compile did not print ${step.expectWarning}`);
+  for (const warning of [step.expectWarning ?? []].flat()) {
+    if (!warning.test(output)) throw wrong(`the fresh compile did not print ${warning}`);
+  }
   const changed = project.lastTree == null || compareTrees(project.lastTree, fresh.tree, "").length > 0;
   if (changed === Boolean(step.sameOutput)) {
     throw wrong(changed ? "the generated output changed" : "the generated output is the same as after the last good step");
@@ -1008,12 +1183,6 @@ function requireOutputRoot(what, scenario, step, out, result) {
     `${what} exited with ${result.status}, but its output root ${out} ${state}. ` +
       `The compile did not run to the end; no trees were compared.\n${result.stdout}${result.stderr}`,
   );
-}
-
-function describeServer(server) {
-  if (server.exitCode != null) return `server process ${server.pid} exited with ${server.exitCode}`;
-  if (server.signalCode != null) return `server process ${server.pid} was stopped by ${server.signalCode}`;
-  return `server process ${server.pid} is running`;
 }
 
 // What a compile depends on besides the sources and the output directory.
@@ -1044,7 +1213,7 @@ function compileArgs(scenario, project, step, out, defines) {
           ["--macro", "reflaxe.ruby.CompilerBootstrap.Start()"],
           ["--macro", "reflaxe.ruby.CompilerInit.Start()"],
         ]),
-    ["-main", "Main"],
+    ...(scenario.entry ? [scenario.entry(join(project.dir, "src"))] : [["-main", "Main"]]),
   ];
 }
 
@@ -1070,7 +1239,7 @@ async function compile(scenario, project, step, out, serverArgs, defines, extraA
     writeFileSync(join(project.dir, hxml), args.map((pair) => `${pair.join(" ")}\n`).join(""));
     args = [hxml];
   }
-  const cwd = scenario.hxml ? project.dir : root;
+  const cwd = scenario.hxml || scenario.inProject ? project.dir : root;
   const started = Date.now();
   const result = await spawnBounded("haxe", [...serverArgs, ...args.flat(), ...extraArgs], { cwd });
   // Both compiles must print the same text. Only the paths of the output
@@ -1115,7 +1284,9 @@ async function displayProblems(scenario, project, step, request, warmOut, connec
   }
   // An error answer can contain the expected text in a file name.
   if (/"error":/.test(result.stderr) || !request.expect.test(result.stderr)) {
-    problems.push(`${name} did not answer with ${request.expect}:\n${result.stdout}${result.stderr}`.slice(0, 2000));
+    // An empty answer says nothing without the way that the process ended.
+    const ending = `exit status ${result.status}, signal ${result.signal}, ${result.ms} ms`;
+    problems.push(`${name} did not answer with ${request.expect} (${ending}):\n${result.stdout}${result.stderr}`.slice(0, 2000));
   } else if (request.covers != null) {
     const covered = coveredText(result.stderr, file, contents);
     if (covered !== request.covers) problems.push(`${name} answered for \`${covered}\`, not for \`${request.covers}\``);
@@ -1147,6 +1318,8 @@ function compareTrees(warm, expected, expectedName) {
   const problems = [];
   for (const path of [...new Set([...warm.keys(), ...expected.keys()])].sort()) {
     if (!expected.has(path)) {
+      // A pure Ruby compile leaves the map of an earlier Rails compile alone.
+      if (path === sourceMap && !expected.has(join(".railshx", "routes.haxe.json"))) continue;
       problems.push(`stale file: ${path} (not in ${expectedName})`);
       continue;
     }
@@ -1217,7 +1390,7 @@ function manifestProblems(out) {
   const problems = [];
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   const recorded = new Map(manifest.outputs.map((entry) => [entry.output, entry]));
-  const onDisk = [...readTree(out).keys()].filter((path) => path !== "_GeneratedFiles.json" && path !== join(".railshx", "manifest.json"));
+  const onDisk = [...readTree(out).keys()].filter((path) => path !== "_GeneratedFiles.json" && path !== sourceMap && path !== join(".railshx", "manifest.json"));
   for (const path of onDisk) {
     const entry = recorded.get(path);
     if (!entry) {
@@ -1290,89 +1463,5 @@ function touchTree(dir) {
     } else {
       utimesSync(path, editClock, editClock);
     }
-  }
-}
-
-function freePort() {
-  return new Promise((resolvePromise, reject) => {
-    const probe = net.createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const { port } = probe.address();
-      probe.close(() => resolvePromise(port));
-    });
-  });
-}
-
-// Starts a server that this scenario owns. `freePort` closes its probe before
-// `haxe --wait` binds the port, so another process can take the port in
-// between. If that process is another compile server (a second gate on a
-// shared machine), `canConnect` succeeds against it, and its owner stops it
-// in the middle of our compile. A server that did not bind exits, so a start
-// counts only when our own process is still alive after a short wait.
-async function startOwnServer() {
-  let lastError = null;
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    const port = await freePort();
-    try {
-      return { server: await startServer(port), port };
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw lastError;
-}
-
-// `haxe` can be the lix shim, a Node process that starts the real compiler, so
-// the server gets its own process group and the whole group is stopped.
-async function startServer(port) {
-  if (await canConnect(port)) {
-    throw new Error(`port ${port} already has a listener that is not our haxe --wait.`);
-  }
-  const server = spawn("haxe", ["--wait", String(port)], { cwd: root, detached: process.platform !== "win32", stdio: "ignore" });
-  servers.add(server);
-  let startError = null;
-  server.on("error", (error) => {
-    startError = error;
-  });
-  const deadline = Date.now() + 30000;
-  const exited = () => server.exitCode != null || server.signalCode != null;
-  while (Date.now() < deadline && startError == null && !exited()) {
-    if (await canConnect(port)) {
-      await new Promise((resolvePromise) => setTimeout(resolvePromise, 250));
-      if (!exited() && startError == null) {
-        return server;
-      }
-      break;
-    }
-    await new Promise((resolvePromise) => setTimeout(resolvePromise, 100));
-  }
-  stopServer(server);
-  if (exited()) {
-    throw new Error(`haxe --wait ${port} exited (${describeServer(server)}) before it served the port; another process owns that port.`);
-  }
-  throw new Error(startError ? `Unable to start haxe --wait: ${startError.message}` : `haxe --wait ${port} did not accept connections within 30s.`);
-}
-
-function canConnect(port) {
-  return new Promise((resolvePromise) => {
-    const socket = net.connect(port, "127.0.0.1");
-    socket.once("connect", () => {
-      socket.destroy();
-      resolvePromise(true);
-    });
-    socket.once("error", () => resolvePromise(false));
-  });
-}
-
-function stopServer(server) {
-  if (servers.delete(server)) {
-    killProcessGroup(server);
-  }
-}
-
-function stopServers() {
-  for (const server of [...servers]) {
-    stopServer(server);
   }
 }

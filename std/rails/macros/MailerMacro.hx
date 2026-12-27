@@ -5,14 +5,33 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
+import reflaxe.macros.EditorRequest;
+import reflaxe.macros.TypeNames;
+import reflaxe.macros.UserCode;
 import reflaxe.ruby.naming.RubyNaming;
 #else
 import haxe.macro.Expr;
 #end
 
+#if macro
+/** One part of a mail that `mailViews` builds. **/
+private typedef MailPart = {
+	final format:String;
+	final template:Expr;
+	final path:String;
+
+	/** True when the view of the part reads a local with this name. **/
+	final declares:String->Bool;
+}
+#end
+
 class MailerMacro {
 	#if macro
-	public static function build():Array<Field> {
+	public static function build():Null<Array<Field>> {
+		return EditorRequest.declare(buildFields);
+	}
+
+	static function buildFields():Null<Array<Field>> {
 		var fields = Context.getBuildFields();
 		var local = Context.getLocalClass();
 		if (local == null) {
@@ -24,12 +43,12 @@ class MailerMacro {
 			return fields;
 		}
 		if (entries.length > 1) {
-			Context.error("@:railsMailerParams may be declared only once per mailer.", entries[1].pos);
+			UserCode.fail("@:railsMailerParams may be declared only once per mailer.", entries[1].pos);
 			return fields;
 		}
 		var entry = entries[0];
 		if (entry.params == null || entry.params.length != 1) {
-			Context.error("@:railsMailerParams expects one params typedef, for example @:railsMailerParams(WelcomeMailerParams).", entry.pos);
+			UserCode.fail("@:railsMailerParams expects one params typedef, for example @:railsMailerParams(WelcomeMailerParams).", entry.pos);
 			return fields;
 		}
 
@@ -46,8 +65,11 @@ class MailerMacro {
 		// conveniences RailsHx users need: a checked `.with(...)` wrapper and
 		// typed param tokens. Both are compiler facades; generated Ruby remains
 		// ordinary ActionMailer `.with(key: value)` and `params[:key]` code.
-		addWithParamsStub(fields, paramsComplex, selfType, classType.pos);
-		addParamTokenField(fields, paramsType, classType.pos);
+		//
+		// Their position is the metadata. With the position of the class, each
+		// cursor in the class is inside them, and an editor asks for them only.
+		addWithParamsStub(fields, paramsComplex, selfType, entry.params[0].pos);
+		addParamTokenField(fields, paramsType, entry.params[0].pos);
 		return fields;
 	}
 	#end
@@ -55,13 +77,16 @@ class MailerMacro {
 	public static macro function mailHtml<TLocals>(mailer:Expr, options:ExprOf<rails.action_mailer.MailOptions>,
 			template:ExprOf<rails.action_view.Template<TLocals>>, locals:ExprOf<TLocals>):Expr {
 		#if macro
-		var templatePath = extractTemplatePath(template);
-		validateLocalsObject(locals);
-		validateLocalsType(template, locals, "MailerMacro.mailHtml");
-		var railsLocals = checkedMailRenderLocals(railsLocalsObject(locals));
-		return macro $mailer.mail($options, function(format) {
-			format.html(function() {
-				$mailer.render({template: $v{templatePath}, locals: $railsLocals});
+		return UserCode.expand(() -> {
+			var templatePath = extractTemplatePath(template);
+			locals = ViewLocals.objectLiteral(locals);
+			validateLocalsObject(template, locals);
+			validateLocalsType(template, locals, "MailerMacro.mailHtml");
+			var railsLocals = checkedMailRenderLocals(railsLocalsObject(locals));
+			return macro $mailer.mail($options, function(format) {
+				format.html(function() {
+					$mailer.render({template: $v{templatePath}, locals: $railsLocals});
+				});
 			});
 		});
 		#else
@@ -72,13 +97,16 @@ class MailerMacro {
 	public static macro function mailText<TLocals>(mailer:Expr, options:ExprOf<rails.action_mailer.MailOptions>,
 			template:ExprOf<rails.action_view.Template<TLocals>>, locals:ExprOf<TLocals>):Expr {
 		#if macro
-		var templatePath = formatBlockRenderPath(extractTemplatePath(template), "text");
-		validateLocalsObject(locals);
-		validateLocalsType(template, locals, "MailerMacro.mailText");
-		var railsLocals = checkedMailRenderLocals(railsLocalsObject(locals));
-		return macro $mailer.mail($options, function(format) {
-			format.text(function() {
-				$mailer.render({template: $v{templatePath}, locals: $railsLocals});
+		return UserCode.expand(() -> {
+			var templatePath = formatBlockRenderPath(extractTemplatePath(template), "text");
+			locals = ViewLocals.objectLiteral(locals);
+			validateLocalsObject(template, locals);
+			validateLocalsType(template, locals, "MailerMacro.mailText");
+			var railsLocals = checkedMailRenderLocals(railsLocalsObject(locals));
+			return macro $mailer.mail($options, function(format) {
+				format.text(function() {
+					$mailer.render({template: $v{templatePath}, locals: $railsLocals});
+				});
 			});
 		});
 		#else
@@ -90,20 +118,24 @@ class MailerMacro {
 			htmlTemplate:ExprOf<rails.action_view.Template<THtmlLocals>>, htmlLocals:ExprOf<THtmlLocals>,
 			textTemplate:ExprOf<rails.action_view.Template<TTextLocals>>, textLocals:ExprOf<TTextLocals>):Expr {
 		#if macro
-		var htmlTemplatePath = extractTemplatePath(htmlTemplate);
-		var textTemplatePath = formatBlockRenderPath(extractTemplatePath(textTemplate), "text");
-		validateLocalsObject(htmlLocals);
-		validateLocalsObject(textLocals);
-		validateLocalsType(htmlTemplate, htmlLocals, "MailerMacro.mailMultipart html");
-		validateLocalsType(textTemplate, textLocals, "MailerMacro.mailMultipart text");
-		var railsHtmlLocals = checkedMailRenderLocals(railsLocalsObject(htmlLocals));
-		var railsTextLocals = checkedMailRenderLocals(railsLocalsObject(textLocals));
-		return macro $mailer.mail($options, function(format) {
-			format.html(function() {
-				$mailer.render({template: $v{htmlTemplatePath}, locals: $railsHtmlLocals});
-			});
-			format.text(function() {
-				$mailer.render({template: $v{textTemplatePath}, locals: $railsTextLocals});
+		return UserCode.expand(() -> {
+			var htmlTemplatePath = extractTemplatePath(htmlTemplate);
+			var textTemplatePath = formatBlockRenderPath(extractTemplatePath(textTemplate), "text");
+			htmlLocals = ViewLocals.objectLiteral(htmlLocals);
+			textLocals = ViewLocals.objectLiteral(textLocals);
+			validateLocalsObject(htmlTemplate, htmlLocals);
+			validateLocalsObject(textTemplate, textLocals);
+			validateLocalsType(htmlTemplate, htmlLocals, "MailerMacro.mailMultipart html");
+			validateLocalsType(textTemplate, textLocals, "MailerMacro.mailMultipart text");
+			var railsHtmlLocals = checkedMailRenderLocals(railsLocalsObject(htmlLocals));
+			var railsTextLocals = checkedMailRenderLocals(railsLocalsObject(textLocals));
+			return macro $mailer.mail($options, function(format) {
+				format.html(function() {
+					$mailer.render({template: $v{htmlTemplatePath}, locals: $railsHtmlLocals});
+				});
+				format.text(function() {
+					$mailer.render({template: $v{textTemplatePath}, locals: $railsTextLocals});
+				});
 			});
 		});
 		#else
@@ -112,6 +144,139 @@ class MailerMacro {
 	}
 
 	#if macro
+	/**
+		The expansion of `MailerDsl.mailViews`. The locals of both parts are one
+		object, so a value such as `user.roleLabel()` is evaluated once.
+	**/
+	public static function mailViewClasses(options:Expr, views:Null<Expr>, locals:Null<Expr>):Expr {
+		var unfinished = EditorRequest.unfinishedCall(views, "views:Expr", [
+			macro @:pos(options.pos) ($options : rails.action_mailer.MailOptions),
+			macro(null : rails.action_mailer.MessageDelivery)
+		]);
+		if (unfinished != null) {
+			return unfinished;
+		}
+		if (EditorRequest.active()) {
+			return unfinishedMail(options, views, locals);
+		}
+		return UserCode.expand(() -> {
+			var given = locals == null || locals.expr.match(EConst(CIdent("null"))) ? macro {} : locals;
+			var values = switch (ViewLocals.objectLiteral(given)) {
+				case {expr: EObjectDecl(fields)}: fields;
+				case _: Context.error("mailViews locals must be an object literal, for example {name: user.name}.", given.pos);
+			}
+			var parts = switch (views.expr) {
+				case EObjectDecl(fields) if (fields.length > 0): [for (field in fields) mailPart(field)];
+				case _: Context.error("mailViews expects the view class of each part, for example {html: WelcomeHtmlView, text: WelcomeTextView}.", views.pos);
+			}
+			var unused = [
+				for (value in values)
+					if (!Lambda.exists(parts, part -> part.declares(value.field))) value.field
+			];
+			if (unused.length > 0) {
+				Context.error(TemplateDiagnostics.undeclaredLocals("mailViews", unused), given.pos);
+			}
+			// One part reads the literal itself. Two parts share one object, which the
+			// block of `mail` makes first. A local of the author can have the name `format`.
+			var shared = parts.length > 1 && values.length > 0;
+			var formatName = UserCode.mentions(given, "format") ? "mailFormat" : "format";
+			var all:Expr = {expr: EObjectDecl(values), pos: given.pos};
+			var body = shared ? [macro var viewLocals = $all] : [];
+			for (part in parts) {
+				var passed = values.filter(value -> part.declares(value.field));
+				var literal:Expr = {expr: EObjectDecl(passed), pos: given.pos};
+				validateLocalsType(part.template, literal, "mailViews " + part.format);
+				var railsLocals = checkedMailRenderLocals(railsLocalsObject(!shared ? literal : {
+					expr: EObjectDecl([
+						for (value in passed)
+							{field: value.field, quotes: value.quotes, expr: {expr: EField(macro viewLocals, value.field), pos: value.expr.pos}}
+					]),
+					pos: given.pos
+				}));
+				var format = part.format;
+				body.push(macro $i{formatName}.$format(function() {
+					this.render({template: $v{part.path}, locals: $railsLocals});
+				}));
+			}
+			return macro this.mail($options, function($formatName) $b{body});
+		});
+	}
+
+	/**
+		`mailViews` for an editor: each argument with its type, and no rule. The
+		locals of the views that are there have the names that the user can write.
+	**/
+	static function unfinishedMail(options:Expr, views:Expr, locals:Null<Expr>):Expr {
+		var typed:Array<Expr> = [macro @:pos(options.pos) ($options : rails.action_mailer.MailOptions)];
+		var declared:Array<ClassField> = [];
+		switch (views.expr) {
+			case EObjectDecl(fields):
+				for (field in fields) {
+					typed.push(field.expr);
+					declared = declared.concat(viewLocals(field.expr).filter(local -> !Lambda.exists(declared, known -> known.name == local.name)));
+				}
+			case _:
+				typed.push(macro @:pos(views.pos) ($views : rails.macros.MailerMacro.MailViews));
+		}
+		if (locals != null) {
+			var names = EditorRequest.unfinishedObject(declared);
+			typed.push(macro @:pos(locals.pos) ($locals : $names));
+		}
+		typed.push(macro(null : rails.action_mailer.MessageDelivery));
+		return macro $b{typed};
+	}
+
+	/** The locals of the view class that `view` names. Empty while the user is writing the name. **/
+	static function viewLocals(view:Expr):Array<ClassField> {
+		if (EditorRequest.atCursor(view)) {
+			return [];
+		}
+		var template = try Context.follow(Context.typeof(macro rails.action_view.Template.of($view))) catch (_:haxe.macro.Expr.Error) null;
+		return switch (template) {
+			case TInst(_, [Context.follow(_) => TAnonymous(_.get().fields => fields)]): fields;
+			case _: [];
+		}
+	}
+
+	/** One entry of the `views` of `mailViews`: `html: WelcomeHtmlView`. **/
+	static function mailPart(field:ObjectField):MailPart {
+		var format = field.field;
+		if (format != "html" && format != "text") {
+			Context.error("mailViews has no part \"" + format + "\". Use html or text.", field.expr.pos);
+		}
+		var view = ViewMacro.viewClass(field.expr);
+		var template = view == null ? field.expr : macro @:pos(field.expr.pos) rails.action_view.Template.of($e{field.expr});
+		var path = extractTemplatePath(template);
+		if (view != null) {
+			// Rails looks for the file of the part: `welcome.text.erb` for a text part.
+			var file = metaStringParam(view.meta, ":railsTemplate", 0);
+			var isText = StringTools.endsWith(file, ".text.erb");
+			if (isText != (format == "text")) {
+				Context.error("mailViews "
+					+ format
+					+ " part: "
+					+ view.name
+					+ " has @:railsTemplate(\""
+					+ file
+					+ "\"), which is "
+					+ (isText ? "a text" : "an HTML")
+					+ " template. Rails finds no template for this part when it builds the mail. "
+					+ (isText ? "Pass this view as text." : "Give the view a path that ends with .text.erb."),
+					field.expr.pos);
+			}
+		}
+		var declared = switch (Context.follow(UserCode.typeof(template))) {
+			case TInst(_, [Context.follow(_) => TAnonymous(_.get().fields => fields)]): [for (local in fields) local.name];
+			case _: null;
+		}
+		return {
+			format: format,
+			template: template,
+			path: format == "text" ? formatBlockRenderPath(path, "text") : path,
+			declares: name -> declared == null || declared.contains(name)
+		};
+	}
+
 	static function addWithParamsStub(fields:Array<Field>, paramsType:ComplexType, selfType:ComplexType, pos:Position):Void {
 		if (hasField(fields, "withParams")) {
 			return;
@@ -139,7 +304,7 @@ class MailerMacro {
 		}
 		var paramsFields = typedParamsFields(paramsType, pos);
 		if (paramsFields.length == 0) {
-			Context.error("@:railsMailerParams typedef must declare at least one params field.", pos);
+			UserCode.fail("@:railsMailerParams typedef must declare at least one params field.", pos);
 			return;
 		}
 		var objectFields:Array<Field> = [];
@@ -155,7 +320,7 @@ class MailerMacro {
 					params: [TPType(valueType)],
 					sub: null
 				}), null),
-				pos: pos
+				pos: field.pos
 			});
 			values.push({
 				field: field.name,
@@ -186,7 +351,7 @@ class MailerMacro {
 			case TAnonymous(anonRef):
 				anonRef.get().fields;
 			case _:
-				Context.error("@:railsMailerParams expects a typedef or anonymous object type.", pos);
+				UserCode.fail("@:railsMailerParams expects a typedef or anonymous object type.", pos);
 				[];
 		}
 	}
@@ -194,23 +359,24 @@ class MailerMacro {
 	static function resolveParamsTypedef(expr:Expr, owner:ClassType):Type {
 		var candidates = typeNameCandidates(expr, owner);
 		for (candidate in candidates) {
-			try {
-				return Context.getType(candidate);
-			} catch (_:Dynamic) {}
+			var type = TypeNames.find(candidate);
+			if (type != null) {
+				return type;
+			}
 		}
-		Context.error("@:railsMailerParams could not resolve params typedef `" + typeNameForError(expr) + "`.", expr.pos);
+		UserCode.fail("@:railsMailerParams could not resolve params typedef `" + typeNameForError(expr) + "`.", expr.pos);
 		return Context.getType("Dynamic");
 	}
 
 	static function paramsComplexType(expr:Expr, owner:ClassType):ComplexType {
 		return switch (typePathParts(expr)) {
 			case null:
-				Context.error("@:railsMailerParams expects a type path, not an arbitrary expression.", expr.pos);
+				UserCode.fail("@:railsMailerParams expects a type path, not an arbitrary expression.", expr.pos);
 				macro :Dynamic;
 			case parts:
 				var name = parts.pop();
 				if (name == null) {
-					Context.error("@:railsMailerParams expects a non-empty type path.", expr.pos);
+					UserCode.fail("@:railsMailerParams expects a non-empty type path.", expr.pos);
 					macro :Dynamic;
 				} else if (parts.length == 0) {
 					TPath({
@@ -324,14 +490,14 @@ class MailerMacro {
 		return normalizeRenderPath(path);
 	}
 
-	static function validateLocalsObject(locals:Expr):Void {
-		if (localsFields(locals).length == 0) {
+	static function validateLocalsObject(template:Expr, locals:Expr):Void {
+		if (localsFields(locals).length == 0 && !ViewLocals.acceptsNoLocals(template)) {
 			Context.error("MailerMacro locals must include at least one typed field. Pass an object literal such as {user: user}.", locals.pos);
 		}
 	}
 
 	static function validateLocalsType(template:Expr, locals:Expr, context:String):Void {
-		var expected = switch (Context.typeof(template)) {
+		var expected = switch (UserCode.typeof(template)) {
 			case TInst(classRef, [localsType]) if (classRef.get().pack.join(".") == "rails.action_view"
 				&& classRef.get().name == "Template"):
 				localsType;
@@ -339,10 +505,11 @@ class MailerMacro {
 				Context.error(context + " template argument must be rails.action_view.Template<TLocals>.", template.pos);
 				return;
 		}
-		var actual = Context.typeof(locals);
+		var actual = UserCode.typeof(locals);
 		if (!Context.unify(actual, expected)) {
 			Context.error(TemplateDiagnostics.localsMismatch(context, expected, actual), locals.pos);
 		}
+		ViewLocals.checkUndeclaredLocals(context, expected, actual, locals.pos);
 	}
 
 	/**
@@ -403,7 +570,7 @@ class MailerMacro {
 			case EObjectDecl(fields):
 				[for (field in fields) field.field];
 			case _:
-				switch (TypeTools.follow(Context.typeof(locals))) {
+				switch (TypeTools.follow(UserCode.typeof(locals))) {
 					case TAnonymous(anonRef):
 						[for (field in anonRef.get().fields) field.name];
 					case _:
@@ -493,4 +660,10 @@ class MailerMacro {
 		return StringTools.replace(path == null ? "" : StringTools.trim(path), "\\", "/");
 	}
 	#end
+}
+
+/** The names that an editor offers for the views of `mailViews`. The macro checks the values. **/
+typedef MailViews = {
+	?html:Class<{}>,
+	?text:Class<{}>
 }

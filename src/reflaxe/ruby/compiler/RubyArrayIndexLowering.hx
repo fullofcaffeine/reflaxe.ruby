@@ -11,6 +11,18 @@ import reflaxe.data.ClassVarData;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 
+/**
+	What the conditions on the way to an expression say about locals. An entry is
+	a local id for "this local is >= 0", or `~id` for "this local is not -1".
+**/
+private typedef IndexChecks = {
+	/** Every check on the way. One holds only for a local that keeps its value. **/
+	final all:Array<Int>;
+
+	/** The checks without a write to the local since then. **/
+	final live:Array<Int>;
+}
+
 /** Builds a compiler-selected hxruby call and records its runtime use. **/
 typedef RubyArrayIndexRuntime = (helper:RubyRuntimeHelper, args:Array<RubyExpr>) -> RubyExpr;
 
@@ -28,8 +40,10 @@ typedef RubyArrayIndexRuntime = (helper:RubyRuntimeHelper, args:Array<RubyExpr>)
 
 	- a literal, a length, or sums and products of non-negative values,
 	- a local that only ever holds such values, for example a loop counter, and
-	- a local that is never reassigned and that the code already compared with
-	  a constant on the way to the access (`if (i < 0) return;`, `if (i >= 0)`).
+	- a local that the code compared with a constant on the way to the access
+	  (`if (i < 0) return;`, `while (i >= 0)`), when no write to the local is
+	  between the two, or
+	- the result of `indexOf` that the code compared with -1 on the way.
 
 	Otherwise a read becomes `index < 0 ? nil : array[index]` when both parts
 	are plain names, or `HXRuby.array_get(array, index)`; a write guards its
@@ -54,11 +68,23 @@ class RubyArrayIndexLowering {
 	static final nonNegativeLocals:Map<Int, Bool> = [];
 
 	/**
-		Index node to the locals that a condition on the way to that node found
-		to be >= 0. The node identity is the key, so only the typed tree that was
+		Index node to the checks on the way to that node. The node identity is the key, so only the typed tree that was
 		observed gets the benefit.
 	**/
-	static var checkedLocals:ObjectMap<TypedExpr, Array<Int>> = new ObjectMap();
+	static var checkedLocals:ObjectMap<TypedExpr, IndexChecks> = new ObjectMap();
+
+	/** How many functions of the class body are around the declaration of a local. **/
+	static final declaredIn:Map<Int, Int> = [];
+
+	/** Locals that a closure writes. Any call can run it, so no check of such a local lasts. **/
+	static final writtenByClosure:Map<Int, Bool> = [];
+
+	/** Locals with an `op=` write. `-1 + -1` is below -1, so `isSearchResult` does not accept them. **/
+	static final combined:Map<Int, Bool> = [];
+
+	static var functionDepth = 0;
+
+	static final NO_CHECKS:IndexChecks = {all: [], live: []};
 
 	/**
 		The target and index of a guarded write when it was the last access
@@ -91,13 +117,13 @@ class RubyArrayIndexLowering {
 		#end
 		for (field in funcFields) {
 			if (field.expr != null) {
-				observe(field.expr, []);
+				observe(field.expr, NO_CHECKS);
 			}
 		}
 		for (field in varFields) {
 			var initial = field.field.expr();
 			if (initial != null) {
-				observe(initial, []);
+				observe(initial, NO_CHECKS);
 			}
 		}
 	}
@@ -159,6 +185,10 @@ class RubyArrayIndexLowering {
 	static function reset():Void {
 		writes.clear();
 		reassigned.clear();
+		declaredIn.clear();
+		writtenByClosure.clear();
+		combined.clear();
+		functionDepth = 0;
 		nonNegativeLocals.clear();
 		pending = [];
 		checkedLocals = new ObjectMap();
@@ -167,48 +197,125 @@ class RubyArrayIndexLowering {
 		resetRegistered = false;
 	}
 
-	/**
-		Walks one typed body. `checked` holds the locals that a condition found
-		to be >= 0 on every path to `expr`.
-	**/
-	static function observe(expr:TypedExpr, checked:Array<Int>):Void {
+	/** Walks one typed body in the order in which it runs. **/
+	static function observe(expr:TypedExpr, checks:IndexChecks):Void {
 		observeWrite(expr);
 		switch (expr.expr) {
 			case TArray(target, index):
+				var here = without(checks, expr);
 				// The typer can reuse one index node in two accesses; keep only
 				// the checks that hold at both.
 				var known = checkedLocals.get(index);
-				checkedLocals.set(index, known == null ? checked : [for (id in known) if (checked.contains(id)) id]);
-				observe(target, checked);
-				observe(index, checked);
+				checkedLocals.set(index, known == null ? here : {all: common(known.all, here.all), live: common(known.live, here.live)});
+				observe(target, here);
+				observe(index, here);
 			case TBlock(statements):
 				// `if (i < 0) return;` checks `i` for the rest of the block.
-				var current = checked;
+				var current = checks;
 				for (statement in statements) {
 					observe(statement, current);
-					current = current.concat(checksAfter(statement));
+					current = with(without(current, statement), checksAfter(statement), statement);
 				}
 			case TIf(condition, thenExpr, elseExpr):
-				observe(condition, checked);
-				observe(thenExpr, checked.concat(checksWhen(condition, true)));
+				observe(condition, checks);
+				observe(thenExpr, passing(checks, condition, true));
 				if (elseExpr != null) {
-					observe(elseExpr, checked.concat(checksWhen(condition, false)));
+					observe(elseExpr, passing(checks, condition, false));
 				}
 			case TWhile(condition, body, true):
-				observe(condition, checked);
-				observe(body, checked.concat(checksWhen(condition, true)));
+				// An earlier turn of the loop runs before the condition too.
+				var turn = without(checks, expr);
+				observe(condition, turn);
+				observe(body, passing(turn, condition, true));
 			case TBinop(OpBoolAnd, left, right):
-				observe(left, checked);
-				observe(right, checked.concat(checksWhen(left, true)));
+				observe(left, checks);
+				observe(right, passing(checks, left, true));
 			case TBinop(OpBoolOr, left, right):
-				observe(left, checked);
-				observe(right, checked.concat(checksWhen(left, false)));
+				observe(left, checks);
+				observe(right, passing(checks, left, false));
+			case TSwitch(subject, cases, fallback):
+				observe(subject, checks);
+				var chosen = without(checks, subject);
+				for (entry in cases) {
+					for (value in entry.values) {
+						observe(value, chosen);
+					}
+					observe(entry.expr, chosen);
+				}
+				if (fallback != null) {
+					observe(fallback, chosen);
+				}
+			case TFunction(fn):
+				// The function runs later, when a write can have come between.
+				functionDepth++;
+				observe(fn.expr, {all: checks.all, live: []});
+				functionDepth--;
+			case TParenthesis(_) | TMeta(_, _) | TCast(_, _) | TVar(_, _) | TReturn(_):
+				TypedExprTools.iter(expr, child -> observe(child, checks));
 			case _:
-				TypedExprTools.iter(expr, child -> observe(child, checked));
+				// Not in order here: a check ends for all parts when one part writes the local.
+				var here = without(checks, expr);
+				TypedExprTools.iter(expr, child -> observe(child, here));
 		}
 	}
 
+	/** The checks behind `condition` when it has the value `outcome`. **/
+	static function passing(checks:IndexChecks, condition:TypedExpr, outcome:Bool):IndexChecks {
+		return with(without(checks, condition), checksWhen(condition, outcome), condition);
+	}
+
+	/** Adds the checks that `source` made. One is not live when `source` also writes the local, except in `i-- > 0`. **/
+	static function with(checks:IndexChecks, added:Array<Int>, source:TypedExpr):IndexChecks {
+		if (added.length == 0) {
+			return checks;
+		}
+		var counted = switch (unwrap(source).expr) {
+			case TBinop(_, left, _): decremented(left) != null;
+			case _: false;
+		}
+		return {all: checks.all.concat(added), live: checks.live.concat(counted ? added : unwritten(added, source))};
+	}
+
+	/** Ends the checks of the locals that `expr` writes. **/
+	static function without(checks:IndexChecks, expr:TypedExpr):IndexChecks {
+		var live = unwritten(checks.live, expr);
+		return live.length == checks.live.length ? checks : {all: checks.all, live: live};
+	}
+
+	static function unwritten(checks:Array<Int>, expr:TypedExpr):Array<Int> {
+		if (checks.length == 0) {
+			return checks;
+		}
+		var written:Map<Int, Bool> = [];
+		function visit(part:TypedExpr):Void {
+			switch (part.expr) {
+				case TBinop(OpAssign | OpAssignOp(_), {expr: TLocal(v)}, _) | TUnop(OpIncrement | OpDecrement, _, {expr: TLocal(v)}):
+					written.set(v.id, true);
+				case _:
+			}
+			TypedExprTools.iter(part, visit);
+		}
+		visit(expr);
+		return checks.filter(check -> !written.exists(check < 0 ? ~check : check));
+	}
+
+	static function common(left:Array<Int>, right:Array<Int>):Array<Int> {
+		return left.filter(check -> right.contains(check));
+	}
+
 	static function observeWrite(expr:TypedExpr):Void {
+		switch (expr.expr) {
+			case TVar(v, _):
+				declaredIn.set(v.id, functionDepth);
+			case TBinop(OpAssign | OpAssignOp(_), {expr: TLocal(v)}, _) | TUnop(OpIncrement | OpDecrement, _, {expr: TLocal(v)}):
+				if (functionDepth > (declaredIn.get(v.id) ?? 0)) {
+					writtenByClosure.set(v.id, true);
+				}
+				if (expr.expr.match(TBinop(OpAssignOp(_), _, _))) {
+					combined.set(v.id, true);
+				}
+			case _:
+		}
 		switch (expr.expr) {
 			// A declaration without a value holds null, which is not a negative
 			// index: Ruby raises for `array[nil]`. Its value comes later.
@@ -232,6 +339,7 @@ class RubyArrayIndexLowering {
 				reassigned.set(v.id, true);
 			case TFunction(fn):
 				for (arg in fn.args) {
+					declaredIn.set(arg.v.id, functionDepth + 1);
 					record(arg.v, null);
 				}
 			case TFor(v, {expr: TBinop(OpInterval, first, _)}, _):
@@ -260,7 +368,7 @@ class RubyArrayIndexLowering {
 		return known;
 	}
 
-	/** Locals that are >= 0 after `statement` because its other path left the block. **/
+	/** The checks after `statement` because its other path left the block. **/
 	static function checksAfter(statement:TypedExpr):Array<Int> {
 		return switch (unwrap(statement).expr) {
 			case TIf(condition, thenExpr, elseExpr): var checks = alwaysExits(thenExpr) ? checksWhen(condition,
@@ -277,7 +385,7 @@ class RubyArrayIndexLowering {
 		}
 	}
 
-	/** Locals that are >= 0 when `condition` has the value `outcome`. **/
+	/** The checks of `condition` when it has the value `outcome`. **/
 	static function checksWhen(condition:TypedExpr, outcome:Bool):Array<Int> {
 		return switch (unwrap(condition).expr) {
 			case TUnop(OpNot, _, inner): checksWhen(inner, !outcome);
@@ -285,11 +393,29 @@ class RubyArrayIndexLowering {
 			case TBinop(OpBoolOr, left, right) if (!outcome): checksWhen(left, false).concat(checksWhen(right, false));
 			case TBinop(op, left, right):
 				switch [unwrap(left).expr, unwrap(right).expr] {
-					case [TLocal(v), TConst(TInt(bound))]: provesNonNegative(op, bound, outcome) ? [v.id] : [];
-					case [TConst(TInt(bound)), TLocal(v)]: provesNonNegative(mirrored(op), bound, outcome) ? [v.id] : [];
+					case [TLocal(v), TConst(TInt(bound))]: comparison(v, op, bound, outcome);
+					case [TConst(TInt(bound)), TLocal(v)]: comparison(v, mirrored(op), bound, outcome);
+					case [_, TConst(TInt(bound))]:
+						var counter = decremented(left);
+						counter == null ? [] : provesNonNegative(op, bound - counter.lag, outcome) ? [counter.v.id] : [];
 					case _: [];
 				}
 			case _: [];
+		}
+	}
+
+	static function comparison(v:TVar, op:Binop, bound:Int, outcome:Bool):Array<Int> {
+		if (provesNonNegative(op, bound, outcome)) {
+			return [v.id];
+		}
+		return bound == -1 && ((op == OpNotEq && outcome) || (op == OpEq && !outcome)) ? [~v.id] : [];
+	}
+
+	/** The local of `--i`, or of `i--` with a `lag` of 1: the comparison reads the value before the write. **/
+	static function decremented(expr:TypedExpr):Null<{v:TVar, lag:Int}> {
+		return switch (unwrap(expr).expr) {
+			case TUnop(OpDecrement, postFix, {expr: TLocal(v)}): {v: v, lag: postFix ? 1 : 0};
+			case _: null;
 		}
 	}
 
@@ -345,7 +471,7 @@ class RubyArrayIndexLowering {
 
 	static function allWritesNonNegative(id:Int):Bool {
 		for (value in writes.get(id)) {
-			if (value == null || !isNonNegativeValue(value, [])) {
+			if (value == null || !isNonNegativeValue(value, NO_CHECKS)) {
 				return false;
 			}
 		}
@@ -354,14 +480,13 @@ class RubyArrayIndexLowering {
 
 	static function isNonNegative(index:TypedExpr):Bool {
 		prove();
-		return isNonNegativeValue(index, checkedLocals.get(index) ?? []);
+		return isNonNegativeValue(index, checkedLocals.get(index) ?? NO_CHECKS);
 	}
 
-	static function isNonNegativeValue(expr:TypedExpr, checked:Array<Int>):Bool {
+	static function isNonNegativeValue(expr:TypedExpr, checked:IndexChecks):Bool {
 		return switch (expr.expr) {
 			case TConst(TInt(value)): value >= 0;
-			// A check holds for good only when the local keeps its value.
-			case TLocal(v): nonNegativeLocals.get(v.id) == true || (checked.contains(v.id) && reassigned.get(v.id) != true);
+			case TLocal(v): nonNegativeLocals.get(v.id) == true || holds(v.id, checked) || (holds(~v.id, checked) && isSearchResult(v.id));
 			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, null): isNonNegativeValue(inner, checked);
 			case TField(owner, access): isLengthRead(owner, access);
 			case TEnumIndex(_): true;
@@ -376,6 +501,25 @@ class RubyArrayIndexLowering {
 			case TIf(_, thenExpr, elseExpr) if (elseExpr != null): isNonNegativeValue(thenExpr, checked) && isNonNegativeValue(elseExpr, checked);
 			case _: false;
 		}
+	}
+
+	static function holds(check:Int, checks:IndexChecks):Bool {
+		var id = check < 0 ? ~check : check;
+		return reassigned.get(id) == true ? checks.live.contains(check) && !writtenByClosure.exists(id) : checks.all.contains(check);
+	}
+
+	/** True when each value of the local is -1 or more: the result of `indexOf` or `lastIndexOf`. **/
+	static function isSearchResult(id:Int):Bool {
+		var values = writes.get(id);
+		return values != null
+			&& values.length > 0
+			&& !combined.exists(id)
+			&& !Lambda.exists(values, value -> value == null || !(switch (unwrap(value).expr) {
+				case TCall({expr: TField(_, FInstance(classRef, _, _.get().name => "indexOf" | "lastIndexOf"))}, _): isCoreClass(classRef.get(),
+						"Array") || isCoreClass(classRef.get(), "String");
+				case TConst(TInt(number)): number >= -1;
+				case _: isNonNegativeValue(value, NO_CHECKS);
+			}));
 	}
 
 	/**

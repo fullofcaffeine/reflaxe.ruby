@@ -1,0 +1,2 @@
+compile fails
+Main.hx:9: characters 18-38 : @:railsMigration externalTables entries must be safe Rails table identifiers such as "legacy_events".

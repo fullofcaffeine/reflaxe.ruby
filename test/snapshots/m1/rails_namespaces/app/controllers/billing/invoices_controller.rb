@@ -23,6 +23,12 @@ class Billing::InvoicesController < ApplicationController
     Billing::SettleInvoiceJob.perform_later(invoice.id)
     self.redirect_to(self.billing_invoices_path(), status: :see_other)
   end
+  def replace_number()
+    invoice = Billing::Invoice.find(self.param_id())
+    invoice.update(self.params().require("billing_invoice").permit([:number]))
+    media_type = self.request().media_type()
+    self.render(plain: ((media_type == nil) ? "no body" : media_type))
+  end
   private
   def param_id()
     raw = self.params()[:id]

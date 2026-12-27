@@ -3,6 +3,7 @@
 # Do not edit directly unless you intend to take RailsHx ownership.
 
 Rails.application.routes.draw do
+  post "exports", to: "reporting/exports#create"
   namespace :admin do
     resources :reports, only: [:index]
   end
@@ -10,6 +11,7 @@ Rails.application.routes.draw do
     resources :invoices, only: [:index, :new, :create] do
       member do
         patch "settle", to: "invoices#settle", as: :settle
+        put "number", to: "invoices#replace_number", as: :number
       end
     end
   end

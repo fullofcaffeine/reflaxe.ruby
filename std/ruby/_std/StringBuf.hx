@@ -47,8 +47,9 @@ class StringBuf {
 		untyped __ruby__("{0} << {1}", buffer, Std.string(x));
 	}
 
+	/** Ruby appends an Integer as a code point. `Integer` also takes the 65.0 of a JSON text, and raises for null. **/
 	public function addChar(c:Int):Void {
-		untyped __ruby__("{0} << {1}", buffer, String.fromCharCode(c));
+		untyped __ruby__("{0} << Integer({1})", buffer, c);
 	}
 
 	public function addSub(s:String, pos:Int, ?len:Int):Void {

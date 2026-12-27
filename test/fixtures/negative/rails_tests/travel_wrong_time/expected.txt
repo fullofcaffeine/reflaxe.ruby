@@ -1,0 +1,27 @@
+compile fails
+Main.hx:11: characters 4-24 : Could not find a suitable overload, reasons follow
+Main.hx:11: characters 4-24 : Overload resolution failed for (time : rails.active_support.TimeWithZone, ?body : Null<() -> Void>) -> Void
+Main.hx:11: characters 13-23 : Date should be rails.active_support.TimeWithZone
+Main.hx:11: characters 13-23 : ... For function argument 'time'
+Main.hx:11: characters 4-24 : Overload resolution failed for (date : ruby.Date, ?body : Null<() -> Void>) -> Void
+Main.hx:11: characters 13-23 : Date should be ruby.Date
+Main.hx:11: characters 13-23 : ... For function argument 'date'
+Main.hx:11: characters 4-24 : Overload resolution failed for (time : ruby.Time, ?body : Null<() -> Void>) -> Void
+Main.hx:11: characters 13-23 : Date should be ruby.Time
+Main.hx:11: characters 13-23 : ... For function argument 'time'
+Main.hx:11: characters 4-24 : End of overload failure reasons
+Main.hx:12: characters 4-26 : Could not find a suitable overload, reasons follow
+Main.hx:12: characters 4-26 : Overload resolution failed for (time : rails.active_support.TimeWithZone, ?body : Null<() -> Void>) -> Void
+Main.hx:12: characters 13-25 : String should be rails.active_support.TimeWithZone
+Main.hx:12: characters 13-25 : ... For function argument 'time'
+Main.hx:12: characters 4-26 : Overload resolution failed for (date : ruby.Date, ?body : Null<() -> Void>) -> Void
+Main.hx:12: characters 13-25 : String should be ruby.Date
+Main.hx:12: characters 13-25 : ... For function argument 'date'
+Main.hx:12: characters 4-26 : Overload resolution failed for (time : ruby.Time, ?body : Null<() -> Void>) -> Void
+Main.hx:12: characters 13-25 : String should be ruby.Time
+Main.hx:12: characters 13-25 : ... For function argument 'time'
+Main.hx:12: characters 4-26 : End of overload failure reasons
+Main.hx:13: characters 11-15 : Int should be rails.active_support.Duration
+Main.hx:13: characters 11-15 : ... For function argument 'duration'
+Main.hx:14: characters 15-16 : Int should be Null<() -> Void>
+Main.hx:14: characters 15-16 : ... For optional function argument 'body'

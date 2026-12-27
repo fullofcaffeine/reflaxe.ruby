@@ -39,7 +39,9 @@ class RailsTemplateStatementPolicy {
 	public static function returnedMarkup(expr:TypedExpr):Null<TypedExpr> {
 		var unwrapped = unwrap(expr);
 		return switch (unwrapped.expr) {
-			case TReturn(value): value == null ? null : unwrap(value);
+			case TReturn(value):
+				// Haxe types `x -> { return node; }` as a `return` inside a `return`.
+				value == null ? null : isReturn(value) ? returnedMarkup(value) : unwrap(value);
 			case TBlock(exprs):
 				if (exprs == null || exprs.length == 0) {
 					null;
@@ -48,6 +50,14 @@ class RailsTemplateStatementPolicy {
 					returnedMarkup(exprs[exprs.length - 1]);
 				}
 			case _: unwrapped;
+		}
+	}
+
+	static function isReturn(expr:TypedExpr):Bool {
+		return switch (unwrap(expr).expr) {
+			case TReturn(_): true;
+			case TBlock(exprs): exprs.length > 0 && isReturn(exprs[exprs.length - 1]);
+			case _: false;
 		}
 	}
 

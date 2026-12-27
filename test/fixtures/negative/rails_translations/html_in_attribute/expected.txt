@@ -1,0 +1,2 @@
+compile fails
+views/IndexView.hx:10: characters 21-63 : [RHX2066] The attribute `title` cannot hold SafeHtml: Rails prints it without escaping, so a quote in the text ends the attribute. Use a text whose key does not end with `_html`.

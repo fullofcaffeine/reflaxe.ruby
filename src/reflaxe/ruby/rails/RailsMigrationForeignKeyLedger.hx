@@ -348,7 +348,7 @@ class RailsMigrationForeignKeyLedger {
 	}
 
 	/** True when the reference options make the lowering emit a foreign key; see `referenceEvent`. **/
-	static function hasForeignKey(options:TypedExpr):Bool {
+	public static function hasForeignKey(options:TypedExpr):Bool {
 		switch (unwrap(options).expr) {
 			case TObjectDecl(fields):
 				for (field in fields) {
@@ -374,9 +374,11 @@ class RailsMigrationForeignKeyLedger {
 
 		Call it once, when every migration of the compilation is known: Reflaxe
 		gives the classes in no fixed order, and a removal in a migration that
-		arrives late must still count.
+		arrives late must still count. Returns the places that it reports, so
+		that `RailsMigrationSqliteExistence` does not report them again.
 	**/
-	public static function check(migrations:Array<RailsForeignKeyHistory>):Void {
+	public static function check(migrations:Array<RailsForeignKeyHistory>):Array<Position> {
+		var reported:Array<Position> = [];
 		var ordered = migrations.copy();
 		ordered.sort((a, b) -> a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0);
 		var live:Array<LiveForeignKey> = [];
@@ -399,10 +401,12 @@ class RailsMigrationForeignKeyLedger {
 			for (first in live.slice(0, index)) {
 				if (sameForeignKey(first.key, second.key)) {
 					report(first, second);
+					reported.push(second.key.pos);
 					break;
 				}
 			}
 		}
+		return reported;
 	}
 
 	static function sameForeignKey(a:RailsForeignKeyAddition, b:RailsForeignKeyAddition):Bool {
@@ -421,12 +425,9 @@ class RailsMigrationForeignKeyLedger {
 		return columnA != null && columnA == columnB;
 	}
 
-	/** The column that Rails derives from a regular plural table name, or null. **/
+	/** The column that Rails derives from the table name, or null. **/
 	static function defaultColumn(toTable:Null<String>):Null<String> {
-		if (toTable == null || toTable.length < 2 || !StringTools.endsWith(toTable, "s")) {
-			return null;
-		}
-		return toTable.substr(0, toTable.length - 1) + "_id";
+		return toTable == null ? null : RailsMigrationModelKeys.derivedColumn(toTable);
 	}
 
 	static function report(first:LiveForeignKey, second:LiveForeignKey):Void {

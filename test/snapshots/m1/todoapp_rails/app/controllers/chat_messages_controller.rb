@@ -11,13 +11,12 @@ class ChatMessagesController < ApplicationController
     end
   end
   def create()
-    user = current_user()
-    attrs = self.params().require("chat_message").permit([:body])
-    attrs = attrs.merge(user_id: user.id)
-    message = ChatMessage.create(attrs)
-    Turbo::StreamsChannel.broadcast_prepend_to("todoapp:chat", target: "railshx-chat-list", partial: "todos/chat_message", locals: {message: message})
+    message = current_user().chat_messages.create(self.params().require("chat_message").permit([:body]))
+    if message.persisted?()
+      Turbo::StreamsChannel.broadcast_prepend_to("todoapp:chat", target: "railshx-chat-list", partial: "todos/chat_message", locals: {message: message})
+    end
     self.respond_to do |format|
-      format.turbo_stream { self.head(:no_content) }
+      format.turbo_stream { self.head((message.persisted?() ? "no_content" : "unprocessable_entity").to_sym()) }
       format.html { self.redirect_to(self.todos_path(), status: :see_other) }
     end
   end

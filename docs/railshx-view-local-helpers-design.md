@@ -127,6 +127,22 @@ Inlining is the public contract for this slice. It keeps the output close to the
 template, avoids generated helper modules or `__hx*` runtime scaffolding, and is
 covered by committed component snapshots.
 
+### Default Arguments
+
+A default argument works as in other Haxe code. A call can leave the argument
+out, and `null` gets the default value too:
+
+```haxe
+static function label(count:Null<Int> = 5):String {
+	return "L" + count;
+}
+```
+
+`label()` and `label(null)` print `L5`. `label(locals.count)` prints
+`<%= ("L#{((count == nil ? 5 : count))}") %>`. An argument that cannot be null,
+such as a literal or a local of type `Int`, gets no check. An argument that is
+more than a read of a local runs once.
+
 ### Markup Helpers
 
 A helper that returns `HtmlNode` can keep repeated HHX fragments close to the
@@ -211,6 +227,7 @@ helper method associated with the generated template support, not as a random
 
 Good beginner diagnostics matter more than clever lowering. Examples:
 
+<!-- unchecked: the design proposes these texts; the compiler has other messages for these cases -->
 - `TodoCardView.cardClass returns Dynamic; view-local helpers must return a known display type such as String or HtmlNode.`
 - `TodoCardView.loadTodos calls Todo.where(...). View-local helpers must not query the database; load data in the controller and pass it through typed locals.`
 - `TodoCardView.saveLabel mutates locals.todo. View-local helpers must be pure presentation logic.`

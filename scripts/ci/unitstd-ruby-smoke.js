@@ -113,8 +113,8 @@ for (const expectedShape of [
 // object is a Hash-backed field carrier, so its callable field must be looked
 // up before either invocation's arguments are evaluated.
 for (const expectedShape of [
-  /HXRuby\.reflect_field\(d(?:__hx\d+)?, "f1"\)\.call\(\)\.call\(f3(?:__hx\d+)?\.call\(\)\)/,
-  /HXRuby\.reflect_field\(d(?:__hx\d+)?, "f1"\)\.call\(f2(?:__hx\d+)?\.call\(\)\)/,
+  /HXRuby\.callable\(HXRuby\.called_field\(d(?:__hx\d+)?, "f1", 0\)\.call\(\), 1\)\.call\(f3(?:__hx\d+)?\.call\(\)\)/,
+  /HXRuby\.called_field\(d(?:__hx\d+)?, "f1", 1\)\.call\(f2(?:__hx\d+)?\.call\(\)\)/,
 ]) {
   if (!expectedShape.test(mainRuby)) {
     console.error(`Expected reflective Dynamic callable-field shape missing: ${expectedShape}`);
@@ -126,9 +126,9 @@ if (/d(?:__hx\d+)?\.f1\(/.test(mainRuby)) {
   process.exit(1);
 }
 // A Dynamic receiver can hold a structure with a `filter` or `map` field, so
-// the value decides at run time (haxe_ruby-jlqg.37). `HXRuby.reflect_field`
+// the value decides at run time (haxe_ruby-jlqg.37). `HXRuby.called_field`
 // gives the Haxe Array method for an Array; typed Arrays keep native blocks.
-if (!/HXRuby\.reflect_field\(HXRuby\.reflect_field\(a(?:__hx\d+)?, "filter"\)\.call\(->\(x\) \{ \(\(x & 1\) == 0\) \}\), "map"\)\.call\(/.test(mainRuby)) {
+if (!/HXRuby\.called_field\(HXRuby\.called_field\(a(?:__hx\d+)?, "filter", 1\)\.call\(->\(x\) \{ \(\(x & 1\) == 0\) \}\), "map", 1\)\.call\(/.test(mainRuby)) {
   console.error("Expected provenance-locked Dynamic Array map/filter fixture to look up filter and map on the value at run time.");
   process.exit(1);
 }
@@ -198,11 +198,12 @@ for (const expectedShape of ["h = Haxe::Ds::StringMap.new()", "doc = ::Xml.creat
     process.exit(1);
   }
 }
-for (const [label, source] of [
-  ["StringMap", stringMapRuby],
-  ["IntMap", intMapRuby],
+// An Int map gives a whole Float key its Integer: Ruby keeps 1.0 and 1 apart.
+for (const [label, source, write] of [
+  ["StringMap", stringMapRuby, "hash[key] = value"],
+  ["IntMap", intMapRuby, "self.data[key.is_a?(Float) ? HXRuby.int_key(key) : key] = value"],
 ]) {
-  for (const expectedShape of ["self.data = {}", "hash[key] = value"]) {
+  for (const expectedShape of ["self.data = {}", write]) {
     if (!source.includes(expectedShape)) {
       console.error(`Expected direct Ruby Hash ${label} shape missing: ${expectedShape}`);
       process.exit(1);
@@ -288,7 +289,7 @@ for (const expectedShape of ["module FileSeek", "def self.seek_begin()", 'SeekBe
 }
 for (const expectedShape of [
   "Regexp.new(source, flags)",
-  "def self.string_anchors(pattern)",
+  "HXRuby.regexp_source(pattern, ",
   "def self.expand_replacement(by, match)",
   "def match_sub(s, pos, len = -1)",
 ]) {
@@ -332,8 +333,6 @@ function compileWithFirstAvailableReflaxe() {
       "reflaxe_ruby_profile=portable",
       "-D",
       "reflaxe_runtime",
-      "-D",
-      "no-utf16",
       "-cp",
       join(root, "src"),
       "-cp",

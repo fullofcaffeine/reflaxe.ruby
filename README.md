@@ -1,4 +1,9 @@
-<h1 align="center">RubyHx and RailsHx</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+    <img alt="RubyHx and RailsHx" src="docs/images/logo-light.svg" width="420">
+  </picture>
+</h1>
 
 <p align="center">
   <strong>Write typed Haxe. Ship ordinary Ruby.</strong><br>
@@ -22,6 +27,12 @@
   <a href="docs/README.md">Docs</a>
 </p>
 
+<p align="center">
+  <img alt="An editor and a terminal. The permit list has the typo titel. The compiler reports that Todo has no attribute titel and asks: did you mean title? After the correction, it writes the Rails controller." src="docs/images/typo-to-ruby.gif" width="800">
+</p>
+
+<p align="center"><sub>A typo in a Rails permit list, found before Rails starts. The messages and the Ruby are from the compiler, shortened. The waiting time is cut.</sub></p>
+
 > **Status:** stable `1.x` for the documented and tested surface. Every green `main` build can publish a
 > release: see [GitHub Releases](https://github.com/fullofcaffeine/reflaxe.ruby/releases) and the
 > [compatibility matrix](docs/compatibility-matrix.md).
@@ -44,7 +55,7 @@ dependency, not a second production runtime.
 
 ## See It: One Mistake, Four Views
 
-**1. Plain Rails** (general Rails behaviour, not a test in this repository). The permit list has a typo:
+**1. Plain Rails** (`npm run test:plain-rails-claims` checks this behaviour). The permit list has a typo:
 
 ```ruby
 attrs = params.require(:todo).permit(:titel, :notes)
@@ -52,26 +63,47 @@ Todo.create(attrs) # Rails filters out the real :title key. Nothing fails on thi
 ```
 
 **2. RailsHx source**, from [`TodosController.hx`](examples/todoapp_rails/src/controllers/TodosController.hx),
-with the same typo. The permit list uses field references that the `Todo` model generates:
+with the same typo. `permit` accepts only names that the `Todo` model declares:
 
+<!-- error: permit-attribute-typo -->
 ```haxe
-var attrs = ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.titel, Todo.f.notes]);
+var todo = user.todos.build(permit(Todo, [titel, priority, notes]));
 ```
 
-**3. The compile error.** The compiler prints every `Todo` field; the list is shortened to `…` here:
+**3. The compile error.** The Rails test suite does not have to run:
 
+<!-- error: permit-attribute-typo -->
 ```text
-examples/todoapp_rails/src/controllers/TodosController.hx:72: characters 84-89 : { userId : …, title : …, notes : …, isCompleted : …, id : … } has no field titel
+examples/todoapp_rails/src/controllers/TodosController.hx:42: characters 45-50 : permit: Todo has no attribute "titel". Did you mean "title"? Declare it with @:railsColumn, or with @:railsExternalAttribute when it is not a column.
 ```
 
 **4. The emitted Ruby**, after the fix ([snapshot](test/snapshots/m1/todoapp_rails/app/controllers/todos_controller.rb)):
 
 ```ruby
-attrs = self.params().require("todo").permit([:title, :notes])
+todo = user.todos.build(self.params().require("todo").permit([:title, :priority, :notes]))
 ```
 
 The form in [`TodoFormView.hx`](examples/todoapp_rails/src/views/TodoFormView.hx) and the Haxe request
 test use the same `Todo.f.title`. Rename the column once, and all three places compile again or fail.
+
+## A Real Rails App, Written In Haxe
+
+[`examples/todoapp_rails`](examples/todoapp_rails) has sign-in with Devise, tasks, user management, jobs,
+mail, and a live chat. The models, controllers, routes, migrations, views, and browser code are Haxe.
+Rails runs the generated files. Start it with `rake todoapp:start`.
+
+<p align="center">
+  <img alt="The sample app: a form to add a task, and a list of four open tasks with their priority and notes." src="docs/images/todo-board.png" width="800">
+</p>
+
+The chat uses Turbo Streams. A note that one person posts appears in the other browser at once:
+
+<p align="center">
+  <img alt="Two browsers show the same chat room. The person in the first browser posts a note, and it appears in both." src="docs/images/live-chat.gif" width="800">
+</p>
+
+The view, the broadcast, and the browser test share one Haxe name for the stream and the list. A
+misspelled name does not compile.
 
 ## Rails Over Rails
 
@@ -119,7 +151,7 @@ classic ES modules with no bundler. See [Client JavaScript](docs/railshx-client-
 - **Hypothesis.** A coding agent writes Rails names from memory. We expect faster, safer agent work when
   a wrong name fails in seconds instead of in a later request. This is not measured yet.
 - **Costs.** Models know less Haxe than Ruby. Diagnostics are text only, and some are plain Haxe type
-  errors without a Rails hint. Server backtraces point to generated Ruby, not to Haxe.
+  errors without a Rails hint.
 
 ## Start Where It Pays
 
@@ -182,7 +214,7 @@ instrumentation, and DeviseHx (a typed layer over Devise). See the
 - **Generated shape.** Ruby, ERB, routes, and migrations are compared with committed snapshots, and two
   full compiler runs must match: `npm run test:snapshots`.
 - **Compile-time checks.** Negative fixtures must fail with the expected message:
-  `npm run test:todoapp-rails`, `test:routes-dsl`, `test:hotwire-contract`, `test:rails-literal-escaping`.
+  `npm run test:negative`, `test:routes-dsl`, `test:hotwire-contract`, `test:rails-literal-escaping`.
 - **Rails runs the output.** `npm run test:rails-integration` builds the reference app and runs its Rails
   tests. `npm run test:todoapp-playwright` drives it in Chromium.
 - **Production build.** `npm run test:todoapp-production` precompiles assets and checks the release
@@ -193,8 +225,8 @@ instrumentation, and DeviseHx (a typed layer over Devise). See the
 - **Versions.** Haxe `4.3.7`; Node.js `>= 22.14.0` (Node 22 and 24 are tested); MRI Ruby `3.3`, `3.4`,
   and `4.0`; Rails `8.1` (CI locks `8.1.4.1`). CI runs on Ubuntu 24.04 x86_64 with SQLite.
 
-**Not yet:** Haxe positions in server backtraces (`haxe_ruby-5ef1.5`); stable codes for every diagnostic
-(`haxe_ruby-z3lb.10`; `hxruby:check FORMAT=json` has a first set); macOS in CI (`haxe_ruby-99t1.15`);
+**Not yet:** stable codes for every diagnostic
+(there is a first set, with [checked examples](docs/diagnostic-examples.md)); macOS in CI (`haxe_ruby-99t1.15`);
 PostgreSQL and MySQL at run time, except migrations (`haxe_ruby-99t1.25`). Windows is unverified, and no bead tracks it.
 
 **Costs:** a build step (6 to 10 s for a direct compile of the reference app in one local sample); a second language;

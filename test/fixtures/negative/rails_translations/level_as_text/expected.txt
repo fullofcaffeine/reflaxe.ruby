@@ -1,0 +1,2 @@
+compile fails
+Main.hx:5: characters 9-29 : [RHX2059] "notes.statuses" of the locale file has no value here. It holds other keys and is no text. Call one of its texts. For a key that comes from data, write this level as the first argument of I18n.lookup.

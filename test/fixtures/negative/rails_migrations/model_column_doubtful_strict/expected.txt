@@ -1,0 +1,2 @@
+compile fails
+test/fixtures/negative/rails_migrations/model_column_doubtful/Main.hx : [RHX2055] @:railsColumn Visit.part names no dbType, so the name of its type Time makes it a "time" column. Write @:railsColumn({dbType: "string"}), which holds the value of Time, or dbType: "time" to keep this column.

@@ -58,12 +58,12 @@ that error at that file.
 
 | Example | What it shows | Try it |
 |---|---|---|
-| [`hello_world`](hello_world/Main.hx) | The smallest program. | Misspell `puts` as `putz`: `Unknown identifier : putz`. |
-| [`enum_adt`](enum_adt/Main.hx) | Enums whose constructors carry typed values, read through a `switch` with no catch-all case. | `Some("41")`: `String should be Int`. Delete `case None:`: `Unmatched patterns: None`. |
-| [`switch_cases`](switch_cases/Main.hx) | A `switch` must handle every enum constructor. | Delete `case Blue:`: `Unmatched patterns: Blue`. |
-| [`lambda_values`](lambda_values/Main.hx) | Function values whose types the compiler infers. | `addOne("2")`: `String should be Int`. |
-| [`null_safety`](null_safety/Main.hx) | `@:nullSafety(Strict)`: a value that can be null must be checked before use. | Add `Sys.println(name.length);`: `Null safety: Cannot access "length" of a nullable value.` |
-| [`exception_flow`](exception_flow/Main.hx) | A typed error class, `FlowError`, with its own field. | `error.kode`: `FlowError has no field kode (Suggestion: code)`. |
+| [`hello_world`](hello_world/Main.hx) | The smallest program. | Misspell `puts` as `putz`: `Unknown identifier : putz`<!-- error: puts-typo -->. |
+| [`enum_adt`](enum_adt/Main.hx) | Enums whose constructors carry typed values, read through a `switch` with no catch-all case. | `Some("41")`: `String should be Int`<!-- error: enum-payload-type -->. Delete `case None:`: `Unmatched patterns: None`<!-- error: switch-none -->. |
+| [`switch_cases`](switch_cases/Main.hx) | A `switch` must handle every enum constructor. | Delete `case Blue:`: `Unmatched patterns: Blue`<!-- error: switch-blue -->. |
+| [`lambda_values`](lambda_values/Main.hx) | Function values whose types the compiler infers. | `addOne("2")`: `String should be Int`<!-- error: lambda-argument -->. |
+| [`null_safety`](null_safety/Main.hx) | `@:nullSafety(Strict)`: a value that can be null must be checked before use. | Add `Sys.println(name.length);`: `Null safety: Cannot access "length" of a nullable value.`<!-- error: null-access --> |
+| [`exception_flow`](exception_flow/Main.hx) | A typed error class, `FlowError`, with its own field. | `error.kode`: `FlowError has no field kode (Suggestion: code)`<!-- error: error-field-typo -->. |
 
 Each tour test (`npm run test:hello-world`, `test:enum-adt`,
 `test:switch-cases`, `test:lambda-values`, `test:null-safety`,
@@ -95,21 +95,24 @@ and `npm run test:require-registry` runs it.
 The canonical application is [`todoapp_rails`](todoapp_rails/README.md). Start
 there for a full app with a developer loop, Rails tests and browser tests.
 
-Each example below shows one Rails feature. The "Rails behavior" column is
-general Rails knowledge. This repository does not test it. It says what
-happens in a plain Rails app, where the same mistake is found only when the
-code runs.
+Each example below shows one Rails feature. The "Rails behavior" column says
+what happens in a plain Rails app, where the same mistake is found only when
+the code runs. `npm run test:plain-rails-claims` checks that column with the
+verified Rails version, except these claims: a misspelled column in a permit
+list, and what a browser does with a bad payload, with a wrong Turbo target id,
+and with a badge or a card that has no style.
 
 | Example | What it shows | Mistake caught at compile time | Rails behavior without the check |
 |---|---|---|---|
 | [`active_record_model`](active_record_model/README.md) | Typed queries, scopes and associations. | An unknown column, or a value of the wrong type, in `where`. | An unknown column raises when the query runs. Rails casts a wrong-typed value without an error. |
-| [`action_controller_params`](action_controller_params/README.md) | A controller: filters, strong params, responses. | A `beforeAction` that names a method that does not exist. | `NoMethodError` on the first request. |
+| [`action_controller_params`](action_controller_params/README.md) | A controller: filters, strong params, responses. | A `beforeAction` that names a method that does not exist. A misspelled column in the permit list. | `NoMethodError` on the first request. Rails drops the value of the misspelled column. |
 | [`rails_routes_dsl`](rails_routes_dsl/README.md) | Routes written in Haxe. | A route to an action that the controller does not have. | `ActionNotFound` when the route is requested. |
 | [`action_mailer`](action_mailer/README.md) | A mailer with HHX templates. | A local that the mail template needs is missing. | The error is raised when the mail renders, often in a job. |
 | [`active_job`](active_job/README.md) | Jobs with typed `performLater`. | `performLater("42", ...)` when `perform` takes an `Int`. | The job is enqueued. Any failure comes later, in the worker. |
 | [`action_cable`](action_cable/README.md) | A channel with a typed broadcast payload. | A payload field of the wrong type. | The browser receives the bad payload. Nothing fails on the server. |
+| [`action_cable_browser`](action_cable_browser/README.md) | The browser side of a channel, and a browser test written in Haxe. | A param, an action, or a payload field that the channel does not have. | The browser shows `undefined`, or the subscription gets no message. |
 | [`turbo_streams`](turbo_streams/README.md) | Turbo Stream renders and broadcasts. | A missing partial local. A target id repeated as a loose String. | The partial raises when it renders. A misspelled target id matches no element, and nothing reports it. |
-| [`components`](components/README.md) | A partial used as a component with a slot. | A missing component local. | The error is raised when the partial renders. |
+| [`components`](components/README.md) | A partial used as a component with a slot. | A missing component local. A misspelled card style. | The missing local raises when the partial renders. Nothing reports the style. |
 | [`active_storage`](active_storage/Main.hx) | Attachment refs generated from the model. | A misspelled attachment name. | `NoMethodError` when the line runs. |
 | [`active_support_facades`](active_support_facades/Main.hx) | ActiveSupport receiver methods through `using`. | `squish()` on a value that is not a String. | `NoMethodError` when the line runs. |
 | [`instrumentation`](instrumentation/Main.hx) | `ActiveSupport::Notifications` with a typed payload. | A payload field of the wrong type. | A subscriber reads a wrong or missing value. |
@@ -122,11 +125,11 @@ These do not use Rails.
 
 | Example | What it shows | Mistake caught at compile time |
 |---|---|---|
-| [`ruby_interop`](ruby_interop/Main.hx) | A std facade (`ruby.Json`), an extern for a Ruby library (`Shellwords`), and an extern for app-owned Ruby with keywords, optional keywords, blocks, symbols and method values. | A misspelled keyword: `Object requires field name`. A misspelled Ruby method: `Class<ShellWords> has no field splitt (Suggestion: split)` (`negative/`). |
-| [`ruby_callable_abi`](ruby_callable_abi/README.md) | Haxe functions that become Ruby `yield` and `&block`. | A block that returns the wrong type: `String should be Int`. |
-| [`ruby_extensions`](ruby_extensions/README.md) | `include`, `extend` and monkey patches as typed contracts. | A misspelled mixed-in method: `LegacyPost has no field slugg (Suggestion: slug)`. |
+| [`ruby_interop`](ruby_interop/Main.hx) | A std facade (`ruby.Json`), an extern for a Ruby library (`Shellwords`), and an extern for app-owned Ruby with keywords, optional keywords, blocks, symbols and method values. | A misspelled keyword: `Object requires field name`<!-- error: extern-keyword-typo -->. A misspelled Ruby method: `Class<ShellWords> has no field splitt (Suggestion: split)`<!-- error: extern-method-typo --> (`negative/`). |
+| [`ruby_callable_abi`](ruby_callable_abi/README.md) | Haxe functions that become Ruby `yield` and `&block`. | A block that returns the wrong type: `String should be Int`<!-- error: block-result-type -->. |
+| [`ruby_extensions`](ruby_extensions/README.md) | `include`, `extend` and monkey patches as typed contracts. | A misspelled mixed-in method: `LegacyPost has no field slugg (Suggestion: slug)`<!-- error: mixin-method-typo -->. |
 | [`rubyhx_cli`](rubyhx_cli/README.md) | A library and a command-line tool with no Rails. | A wrong argument to the library API. |
-| [`shared_domain`](shared_domain/README.md) | One validation contract compiled to Ruby and JavaScript. | A `switch` that omits an error constructor: `Unmatched patterns: PriorityOutOfRange`, on both targets (`negative/`). |
+| [`shared_domain`](shared_domain/README.md) | One validation contract compiled to Ruby and JavaScript. | A `switch` that omits an error constructor: `Unmatched patterns: PriorityOutOfRange`<!-- error: shared-error-case -->, on both targets (`negative/`). |
 
 ## Limits To Know
 

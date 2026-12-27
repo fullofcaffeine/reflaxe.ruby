@@ -93,6 +93,12 @@ module imports such as `./shared/Hooks.js` to bare importmap specifiers such as
 their imports. Generated apps pin the entry module and module tree from
 `app/javascript/railshx` in `config/importmap.rb`.
 
+The rewrite covers `import`, `export ... from` and `import("./Name.js")`. It
+reads the file as JavaScript, so text in a comment or a string does not change,
+and it keeps the line numbers of the source maps. An `import()` whose name the
+code computes, and a file outside the module tree, keep their text. The code is
+`lib/hxruby/importmap_imports.rb`. The todoapp build uses the same file.
+
 Direct `haxe build-client.hxml` compilation emits the Genes graph but does not
 perform the RailsHx importmap rewrite. Use the Rake task for a deployable Rails
 asset tree unless an app deliberately owns an equivalent post-process.
@@ -107,9 +113,9 @@ asset tree unless an app deliberately owns an equivalent post-process.
   calls remain easier to inspect and diagnose than a monolithic compiler blob.
 - **Typed Haxe authoring.** Haxe still owns type checking, completion, macros,
   target guards, a typed event and handler surface, and dead-code elimination
-  before Genes emits. Parts of the Turbo facade still use raw JavaScript
-  escapes and `Dynamic` event details inside, so the typed surface is the
-  public one, not every internal line.
+  before Genes emits. The Turbo and ActionCable facades use typed externs. The
+  raw JavaScript that remains is `await` in `reflaxe.js.Async` and the fixture
+  argument of `rails.test.playwright.PW`, which Haxe has no syntax for.
 - **Native async/await.** Genes consumes `@:async`; RailsHx's typed
   `reflaxe.js.Async` helper lowers `@:await` or `await(...)` to normal JavaScript
   `await` without a RailsHx async runtime.
@@ -210,13 +216,15 @@ rake todoapp:production
 What these prove, and what they do not:
 
 - `rake todoapp:playwright` runs `npm run test:todoapp-playwright`: Chromium
-  against the reference app in development mode.
+  against the reference app in development mode. Then
+  `npm run test:todoapp-production-browser` starts the same app in production
+  mode, and Chromium loads its digested modules from the importmap.
 - `rake todoapp:production` precompiles the assets in production mode and
   checks the file list of the release archive. It does not run a browser.
-- `npm run test:full-stack-shared-behavior` uses the stock Haxe JavaScript
-  emitter under Node, not Genes.
-- The typed ActionCable client is compile-checked by `npm run test:action-cable`.
-  No browser test runs it.
+- `npm run test:full-stack-shared-behavior` runs shared code under Node, from the
+  stock Haxe JavaScript emitter and from Genes. It does not run a browser.
+- The typed ActionCable client is compile-checked by `npm run test:action-cable`, and
+  `npm run test:action-cable-browser` runs it against its channel in Chromium.
 
 See [RailsHx Turbo](railshx-turbo-guide.md) for the app-facing Hotwire APIs and
 [RailsHx Full-Stack Hotwire](railshx-full-stack-hotwire-design.md) for shared

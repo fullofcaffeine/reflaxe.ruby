@@ -69,6 +69,8 @@ for (const remoteOwner of [
 // own the same two lanes and claim nothing about Rails or the examples.
 for (const path of [
   "scripts/ci/warm-server-parity.js",
+  "scripts/ci/editor-requests-smoke.js",
+  "scripts/ci/no-output-smoke.js",
   "test/warm_server_parity/pure/Main.hx",
   "test/compile_server_test.rb",
 ]) {
@@ -83,7 +85,8 @@ const documentation = selectForPaths(manifest, ["docs/development.md"]);
 assert(!documentation.fullFallback, "ordinary documentation unexpectedly selected full");
 assert(ids(documentation).has("agent-canary") && ids(documentation).has("selector-contract"), "central sentinels were omitted");
 assert(ids(documentation).has("release-contracts"), "documentation omitted the release-contracts check that reads it");
-assert(ids(documentation).size === 3, "documentation selected unrelated behavior evidence");
+assert(ids(documentation).has("docs-diagnostics"), "a document can change a quoted message but did not select its check");
+assert(ids(documentation).size === 4, "documentation selected unrelated behavior evidence");
 
 // scripts/ci/release-contracts-check.js reads current prose: the safety prose
 // pins (README.md, SECURITY.md, SUPPORT.md, files under docs/, and
@@ -183,6 +186,40 @@ for (const path of [
 ]) {
   const databases = selectForPaths(manifest, [path]);
   assert(!databases.fullFallback && ids(databases).has("migration-databases"), `${path} lost its database owner`);
+}
+
+// `test:rails-runtime` runs the model contract smokes, so a change to one of
+// them needs no full fallback.
+const railsModelContracts = selectForPaths(manifest, [
+  "scripts/ci/rails-owned-model-smoke.js",
+  "test/fixtures/rails_owned_model/src_haxe/models/Post.hx",
+  "test/fixtures/rails_association_options/cases.json",
+  "scripts/ci/rails-typed-queries-smoke.js",
+  "test/fixtures/rails_typed_queries/cases.json",
+  "scripts/ci/rails-migration-keys-smoke.js",
+  "scripts/ci/lib/active-record-sqlite.js",
+  "test/fixtures/rails_migration_keys/runtime.rb",
+  "scripts/ci/rails-migration-models-smoke.js",
+  "test/fixtures/rails_migration_models/runtime.rb",
+]);
+assert(!railsModelContracts.fullFallback && ids(railsModelContracts).has("rails-runtime"), "Rails-owned model smoke lost its Rails owner");
+
+// A fixture or a generator test selects the lanes that read it, not the full suite.
+for (const [path, ...shards] of [
+  ["test/fixtures/negative/rails_tests/params_wrong_type/Main.hx", "compile-output"],
+  ["test/fixtures/rails_view_values/src_haxe/Main.hx", "compile-output", "rails-runtime"],
+  ["test/fixtures/rails_model_columns/runtime.rb", "compile-output", "rails-runtime"],
+  ["test/fixtures/rails_test_helpers/src_haxe/Main.hx", "compile-output", "rails-runtime"],
+  ["test/fixtures/rails_form_choices/runtime.rb", "examples", "compile-output", "scaffold-generators", "rails-generators", "rails-runtime", "docs-diagnostics"],
+  ["test/generators/field_test.rb", "scaffold-generators"],
+  ["scripts/ci/scaffold-cli-smoke.js", "scaffold-generators"],
+  ["scripts/ci/scaffold-browser.js", "examples", "rails-runtime", "rails-browser"],
+  ["scripts/ci/todoapp-production-browser.js", "examples", "rails-runtime", "rails-browser"],
+]) {
+  const selection = selectForPaths(manifest, [path]);
+  assert(!selection.fullFallback, `${path} has no owner`);
+  const focused = [...ids(selection)].filter((id) => !manifest.alwaysRun.includes(id)).sort();
+  assert(focused.join() === shards.sort().join(), `${path} selected ${focused.join(", ")}, expected ${shards.join(", ")}`);
 }
 
 const browser = selectForPaths(manifest, ["examples/todoapp_rails/src/client/Main.hx"]);

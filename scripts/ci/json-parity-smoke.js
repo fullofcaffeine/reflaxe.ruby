@@ -74,8 +74,6 @@ function compileWithFirstAvailableReflaxe() {
       "reflaxe_ruby_profile=portable",
       "-D",
       "reflaxe_runtime",
-      "-D",
-      "no-utf16",
       "-cp",
       join(root, "src"),
       "-cp",

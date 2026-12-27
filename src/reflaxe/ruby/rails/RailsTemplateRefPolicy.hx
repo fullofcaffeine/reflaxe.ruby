@@ -71,14 +71,15 @@ class RailsTemplateRefPolicy {
 	}
 
 	/**
-		Reports a model registry ref that the template printer is about to
-		write as Ruby, and returns true so the caller can stop printing.
-		Returns false for every other expression.
+		Reports a model registry ref, or a text of a locale file without its
+		call, that the template printer is about to write as Ruby, and returns
+		true so the caller can stop printing. Returns false for every other
+		expression.
 	**/
 	public static function rejectPrinted(expr:TypedExpr):Bool {
 		var ref = modelRef(expr);
 		if (ref == null) {
-			return false;
+			return RailsTranslationCalls.rejectValue(expr);
 		}
 		Context.error("Rails HHX cannot print "
 			+ describe(ref)

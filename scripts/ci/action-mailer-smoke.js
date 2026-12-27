@@ -14,9 +14,12 @@ const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-c
 const { requireRailsRanTests, writeRailsCommandFiles } = require("./lib/rails-test-evidence");
 const { expectArtifactConstructorRules } = require("./lib/rails-artifact-constructors");
 const { compilePrivateStateFixture, copyPrivateStateArtifacts, expectPublicWriterRule } = require("./lib/rails-private-state");
+const { expectUserCodeErrors, userCodeModels, wrongColumn } = require("./lib/user-code-errors");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "action_mailer");
+const generatedMinitestMailerDir = join(root, "test", ".generated", "action_mailer_generator_minitest");
+const generatedMinitestMailerOutputDir = join(root, "test", ".generated", "action_mailer_generator_minitest_out");
 const generatedMailerDir = join(root, "test", ".generated", "action_mailer_generator_rspec");
 const runtimeAppDir = join(root, "test", ".generated", "action_mailer_runtime");
 const invalidSourceDir = join(root, "test", ".generated", "action_mailer_invalid_src");
@@ -24,6 +27,9 @@ const invalidOutputDir = join(root, "test", ".generated", "action_mailer_invalid
 // test/fixtures/rails_private_state: a mailer whose private Haxe variable has
 // private Ruby accessors (haxe_ruby-fj0j.43).
 const privateStateOutputDir = join(root, "test", ".generated", "action_mailer_private_state");
+// test/fixtures/rails_mailer_lifecycle: the delivery callbacks, `rescueFrom`,
+// computed defaults, and `mailViews` (haxe_ruby-5ef1.50).
+const deliveryOutputDir = join(root, "test", ".generated", "action_mailer_delivery");
 const requireRails = process.env.REQUIRE_RAILS === "1" || process.env.CI_REQUIRE_RAILS === "1";
 let currentStage = "startup";
 
@@ -45,6 +51,8 @@ function run(command, args, options = {}) {
 
 rmSync(outputDir, { force: true, recursive: true });
 rmSync(generatedMailerDir, { force: true, recursive: true });
+rmSync(generatedMinitestMailerDir, { force: true, recursive: true });
+rmSync(generatedMinitestMailerOutputDir, { force: true, recursive: true });
 rmSync(runtimeAppDir, { force: true, recursive: true });
 rmSync(invalidSourceDir, { force: true, recursive: true });
 rmSync(invalidOutputDir, { force: true, recursive: true });
@@ -73,7 +81,10 @@ assertGeneratedMailerFile("test_haxe/mailers/UserMailerHaxeSpec.hx", [
   '@:railsTest("mailers/user_mailer_haxe_spec")',
   "class UserMailerHaxeSpec extends ModelTestCase",
   "var mail = UserMailer.withParams({",
-  "notNil(mail);",
+  'equal("Welcome from typed RailsHx", mail.subject());',
+  'equal(["reader@example.test"], mail.to());',
+  "var html = mail.htmlPart().body().decoded();",
+  "var text = mail.textPart().body().decoded();",
 ]);
 const generatedMailerTest = readFileSync(join(generatedMailerDir, "test_haxe", "mailers", "UserMailerHaxeSpec.hx"), "utf8");
 if (generatedMailerTest.includes("Dynamic")) {
@@ -304,14 +315,17 @@ for (const [main, expectedError] of [
 
 stage("mail render locals", checkMailRenderLocals);
 stage("mailer lifecycle declarations", checkMailerLifecycle);
+stage("errors of user code in mailer macros", checkUserCodeErrors);
 // A constructor of a mailer that Rails creates itself never ran, so its code
 // and an instance variable's initial value are refused (RHX2029,
 // haxe_ruby-5ef1.48); a constructor that only calls super keeps its output.
 stage("mailer constructor rules", () => expectArtifactConstructorRules("mailer", { workRoot: invalidOutputDir, label: "action-mailer" }));
 
+stage("delivery fixture", compileDeliveryFixture);
 stage("private state fixture", () => compilePrivateStateFixture(privateStateOutputDir, "action-mailer"));
 // A public mailer variable keeps its public accessor and warns (RHX2033).
 stage("public mailer variable rule", () => expectPublicWriterRule("mailer", { workRoot: invalidOutputDir, label: "action-mailer" }));
+stage("generated mailer compile", compileGeneratedMailer);
 stage("runtime materialization", materializeRuntimeRailsApp);
 stage("runtime ruby syntax", () => syntaxCheck([
   "app/mailers/user_mailer.rb",
@@ -347,7 +361,81 @@ const railsTests = stage("runtime mailer tests", () => run("bundle", ["exec", "r
   allowFailure: true,
   env: { ...process.env, RAILS_ENV: "test" },
 }));
-requireRailsRanTests({ label: "action-mailer", appDir: runtimeAppDir, output: `${railsTests.stdout}${railsTests.stderr}` });
+requireRailsRanTests({
+  label: "action-mailer",
+  appDir: runtimeAppDir,
+  requiredFiles: ["account_mailer", "admin/notice_mailer", "news_mailer"].map((name) => `test/generated/mailers/${name}_haxe_test.rb`).concat("test/generated/mailers/alert_mailer_haxe_test.rb"),
+  output: `${railsTests.stdout}${railsTests.stderr}`,
+});
+stage("generated mailer test needs its templates", checkGeneratedMailerTestNeedsTemplates);
+
+// Compiles the mailer, the views and the test that `hxruby:mailer` writes. The
+// runtime app then runs that test as the user of the generator would.
+function compileGeneratedMailer() {
+  for (const args of [["AccountMailer"], ["Admin::Notice"], ["News", "--rails-views"]]) {
+    run("ruby", ["-I", join(root, "lib"), join(root, "scripts", "rails", "mailer.rb"), ...args, "--output", generatedMinitestMailerDir]);
+  }
+  const main = "GeneratedMailerMain";
+  writeFileSync(join(generatedMinitestMailerDir, `${main}.hx`), [
+    "@:rubyNoEmit",
+    `class ${main} {`,
+    "\tstatic function main():Void {",
+    "\t\tvar test:Class<test_haxe.mailers.AccountMailerHaxeTest> = null;",
+    "\t\tvar namespaced:Class<test_haxe.mailers.admin.NoticeMailerHaxeTest> = null;",
+    "\t\tvar railsViews:Class<test_haxe.mailers.NewsMailerHaxeTest> = null;",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  run("haxe", [
+    "-D", `ruby_output=${generatedMinitestMailerOutputDir}`,
+    "-D", "reflaxe_runtime",
+    "-D", "reflaxe_ruby_rails",
+    "-cp", join(root, "src"),
+    "-cp", generatedMinitestMailerDir,
+    "-cp", join(generatedMinitestMailerDir, "src_haxe"),
+    "-cp", reflaxeSrc,
+    "--macro", "reflaxe.ruby.CompilerBootstrap.Start()",
+    "--macro", "reflaxe.ruby.CompilerInit.Start()",
+    "--macro", 'include("previews")',
+    "-main", main,
+  ]);
+  for (const file of [
+    // The location that Rails looks up, and the one of earlier releases.
+    "app/views/admin/notice_mailer/welcome.html.erb",
+    "app/views/news_mailer/welcome.text.erb",
+    "app/views/mailers/account_mailer/welcome.html.erb",
+    "test/mailers/previews/admin/notice_mailer_preview.rb",
+  ]) {
+    if (!existsSync(join(generatedMinitestMailerOutputDir, file))) {
+      console.error(`The compile of the generated mailers did not write ${file}.`);
+      process.exit(1);
+    }
+  }
+}
+
+// Rails builds a mail lazily. The generated test once checked only that the
+// lazy object exists, so it passed with no template at all. Each missing
+// template must now fail it.
+function checkGeneratedMailerTestNeedsTemplates() {
+  for (const format of ["html", "text"]) {
+    const template = join(runtimeAppDir, "app", "views", "mailers", "account_mailer", `welcome.${format}.erb`);
+    const source = readFileSync(template, "utf8");
+    rmSync(template);
+    const result = run("bundle", ["exec", "rails", "test", "test/generated/mailers/account_mailer_haxe_test.rb"], {
+      cwd: runtimeAppDir,
+      allowFailure: true,
+      env: { ...process.env, RAILS_ENV: "test" },
+    });
+    writeFileSync(template, source);
+    const output = result.stdout + result.stderr;
+    if (result.status === 0 || !output.includes("Missing template mailers/account_mailer/welcome")) {
+      process.stderr.write(output);
+      console.error(`The generated mailer test should fail when its ${format} template is missing.`);
+      process.exit(1);
+    }
+  }
+}
 
 function compileActionMailer(targetDir, options = {}) {
   const args = [
@@ -610,6 +698,42 @@ function checkMailerLifecycle() {
   }
 }
 
+/** Code of the user that the mailer macros type: a callback body, a default header, and the locals of a mail. */
+function checkUserCodeErrors() {
+  const file = "mailers/EntryMailer.hx";
+  expectUserCodeErrors({
+    label: "action-mailer",
+    dir: join(root, "test", ".generated", "action_mailer_user_code"),
+    sources: {
+      ...userCodeModels,
+      "UserCodeMain.hx": ["class UserCodeMain {", "\tstatic function main():Void { var used:Class<mailers.EntryMailer> = null; }", "}"],
+      [file]: [
+        "package mailers;",
+        "import models.Entry;",
+        "import rails.action_mailer.MessageDelivery;",
+        "import rails.action_view.Template;",
+        "import rails.macros.MailerDsl.*;",
+        "import rails.macros.MailerMacro;",
+        "import views.EntryView;",
+        "@:railsMailer",
+        "class EntryMailer extends rails.action_mailer.Base {",
+        "\tstatic final lifecycle = {",
+        "\t\tdefaults({from: sender()});",
+        "\t\tbeforeAction(prepare);",
+        "\t};",
+        '\tstatic function sender():String { return Entry.where({inDefault: "x"}).first().title; }',
+        '\tfunction prepare():Void { Entry.where({inFilter: "x"}); }',
+        "\tpublic function show():MessageDelivery {",
+        '\t\treturn MailerMacro.mailHtml(this, {to: "a@example.test"}, Template.of(EntryView), {name: Entry.where({inLocals: "x"}).first().title});',
+        "\t}",
+        "}",
+      ],
+    },
+    expected: [wrongColumn(file, "inDefault"), wrongColumn(file, "inFilter"), wrongColumn(file, "inLocals")],
+    compile: (classPath) => compileActionMailer(invalidOutputDir, { classPath, main: "UserCodeMain", allowFailure: true }),
+  });
+}
+
 function assertGeneratedMailerFile(relativePath, snippets) {
   const path = join(generatedMailerDir, relativePath);
   if (!existsSync(path)) {
@@ -798,11 +922,32 @@ function writeInvalidFixture() {
   );
 }
 
+function compileDeliveryFixture() {
+  rmSync(deliveryOutputDir, { force: true, recursive: true });
+  // The fixture has a `Main` of its own, so it compiles without the class path of the example.
+  run("haxe", [
+    "-D", `ruby_output=${deliveryOutputDir}`,
+    "-D", "reflaxe_runtime",
+    "-D", "reflaxe_ruby_rails",
+    "-cp", join(root, "src"),
+    "-cp", join(root, "test", "fixtures", "rails_mailer_lifecycle", "src_haxe"),
+    "-cp", reflaxeSrc,
+    "--macro", "reflaxe.ruby.CompilerBootstrap.Start()",
+    "--macro", "reflaxe.ruby.CompilerInit.Start()",
+    "-main", "Main",
+  ]);
+}
+
 function materializeRuntimeRailsApp() {
   mkdirSync(runtimeAppDir, { recursive: true });
   copyTree(join(outputDir, "app"), join(runtimeAppDir, "app"));
   copyTree(join(outputDir, "test", "mailers", "previews"), join(runtimeAppDir, "test", "mailers", "previews"));
   copyPrivateStateArtifacts("mailer", privateStateOutputDir, runtimeAppDir);
+  for (const directory of ["app", "config", "test"]) {
+    copyTree(join(deliveryOutputDir, directory), join(runtimeAppDir, directory));
+  }
+  copyTree(join(generatedMinitestMailerOutputDir, "app"), join(runtimeAppDir, "app"));
+  copyTree(join(generatedMinitestMailerOutputDir, "test", "generated"), join(runtimeAppDir, "test", "generated"));
 
   // `bundle exec rails ...` finds the app through bin/rails. Without it the
   // command prints the `rails new` usage text, exits with 0, and does nothing.
@@ -811,9 +956,17 @@ function materializeRuntimeRailsApp() {
   writeFile("Gemfile", `source "https://rubygems.org"
 
 gem "rails", "8.1.4.1"
+gem "sqlite3", "~> 2.10", ">= 2.10.2"
 `);
 
+  // AlertMailer names ActiveRecord::RecordNotFound, and Rails tests need a
+  // database when Active Record is loaded.
+  writeFile("config/database.yml", `test:
+  adapter: sqlite3
+  database: ":memory:"
+`);
   writeFile("config/application.rb", `require "rails"
+require "active_record/railtie"
 require "action_mailer/railtie"
 
 module HXRubyActionMailer
@@ -823,6 +976,8 @@ module HXRubyActionMailer
     config.root = File.expand_path("..", __dir__)
     config.action_mailer.delivery_method = :test
     config.action_mailer.perform_deliveries = true
+    # The exception class of AlertMailer is in the generated directory.
+    config.autoload_paths << config.root.join("app/lib/railshx/generated").to_s
   end
 end
 `);
@@ -951,6 +1106,70 @@ class UserMailerTest < ActiveSupport::TestCase
     assert_not UserMailer.respond_to?(:attach_welcome_files)
     assert_raises(NoMethodError) { UserMailer.attach_welcome_files("Ada", "Typed") }
     assert_equal %w[welcome], UserMailerPreview.emails
+  end
+end
+`);
+
+  writeFile("test/mailers/alert_mailer_test.rb", `require "test_helper"
+
+# Delivery callbacks, rescue_from, computed defaults, and mailViews of
+# AlertMailer (haxe_ruby-5ef1.50).
+class AlertMailerTest < ActiveSupport::TestCase
+  setup do
+    ActionMailer::Base.deliveries.clear
+    AlertMailer.events.clear
+  end
+
+  def alert(email: "reader@example.test", account: "acme")
+    AlertMailer.with(email: email, account: account)
+  end
+
+  test "Rails computes a default for each message" do
+    assert_equal ["acme@example.test"], alert.warn.from
+    assert_equal ["other@example.test"], alert(account: "other").warn.from
+    assert_equal ["support@example.test"], alert.warn.reply_to
+    # A value of the action wins.
+    assert_equal ["plain@example.test"], alert.plain.from
+  end
+
+  test "mailViews gives each part its own locals" do
+    mail = alert.warn
+    assert_includes mail.html_part.body.decoded, "<p>acme warn</p>"
+    assert_includes mail.text_part.body.decoded, "Alert: acme"
+    assert_equal "text/plain", alert.plain.mime_type
+  end
+
+  test "delivery callbacks run in the order of Rails" do
+    alert.warn.deliver_now
+    assert_equal ["start", "end", "sent warn"], AlertMailer.events
+    assert_equal 1, ActionMailer::Base.deliveries.size
+  end
+
+  test "Callbacks.abort stops the delivery" do
+    alert(email: "blocked@example.test").warn.deliver_now
+    assert_equal ["blocked"], AlertMailer.events
+    assert_empty ActionMailer::Base.deliveries
+  end
+
+  test "rescue_from handles an exception of the action and of the delivery" do
+    alert.refused.deliver_now
+    assert_includes AlertMailer.events, "refused no alerts for acme"
+    assert_empty ActionMailer::Base.deliveries
+
+    AlertMailer.events.clear
+    mail = alert.warn
+    mail.message.define_singleton_method(:deliver) { raise Net::ReadTimeout }
+    mail.deliver_now
+    assert_includes AlertMailer.events, "timeout"
+
+    mail = alert.warn
+    mail.message.define_singleton_method(:deliver) { raise ActiveRecord::RecordNotFound, "no account" }
+    mail.deliver_now
+    assert_includes AlertMailer.events, "missing no account"
+  end
+
+  test "the callbacks and handlers are not mail actions" do
+    assert_equal %w[plain refused warn], AlertMailer.action_methods.to_a.sort
   end
 end
 `);

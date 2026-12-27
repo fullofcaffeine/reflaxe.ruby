@@ -1,0 +1,8 @@
+compile fails
+Main.hx:16: characters 46-52 : [RHX2069] The value has the class Note. A class instance comes back without the changes that the class got since, and a model comes back with old columns. Cache a structure of the fields that you need, or the id.
+Main.hx:17: characters 51-56 : [RHX2069] The field `open` is a function. Ruby cannot store it.
+Main.hx:18: characters 46-52 : [RHX2069] `Named(by)` has the class Note. A class instance comes back without the changes that the class got since, and a model comes back with old columns. Cache a structure of the fields that you need, or the id.
+Main.hx:19: characters 48-53 : [RHX2069] The value is Dynamic, so nothing proves that Ruby can store it. Give it a type.
+Main.hx:20: characters 54-63 : [RHX2069] A cached value cannot be null: Rails would store the null, and `read` could not tell it from a missing entry. Use a structure with a nullable field.
+Main.hx:21: characters 37-46 : Declare the type of the value: `final count:CacheKey<Int> = CacheKey.named("untyped")`.
+Main.hx:22: characters 50-62 : CacheKey.named needs a literal name of lowercase letters, digits, `_` and `/`, for example "board/open_count".

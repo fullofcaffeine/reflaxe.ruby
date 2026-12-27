@@ -1,0 +1,7 @@
+compile fails
+Main.hx:12: characters 22-23 : [RHX2053] The value has the type Int, and the collection has String values. This check cannot pass.
+Main.hx:13: characters 20-24 : [RHX2053] The value has the type Bool, and the collection has String values. This check cannot pass.
+Main.hx:14: characters 21-24 : [RHX2053] The value has the type String, and the collection has Int values. This check cannot pass.
+Main.hx:15: characters 28-35 : [RHX2053] The value has the type Array<String>, and the collection has String values. This check cannot pass.
+Main.hx:16: characters 62-68 : Identifier 'Closed' is not part of models.CardState
+Main.hx:16: characters 62-68 : ... For function argument 'value'

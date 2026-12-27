@@ -1,0 +1,19 @@
+compile fails
+Main.hx:6: characters 16-18 : Int should be String
+Main.hx:6: characters 16-18 : ... For function argument 'source'
+Main.hx:7: characters 20-22 : Int should be String
+Main.hx:7: characters 20-22 : ... For function argument 'source'
+Main.hx:8: characters 20-22 : Int should be String
+Main.hx:8: characters 20-22 : ... For function argument 'source'
+Main.hx:9: characters 26-28 : Int should be String
+Main.hx:9: characters 26-28 : ... For function argument 'source'
+Main.hx:10: characters 33-35 : Int should be String
+Main.hx:10: characters 33-35 : ... For function argument 'url'
+Main.hx:11: characters 14-16 : Int should be String
+Main.hx:11: characters 14-16 : ... For function argument 'source'
+Main.hx:12: characters 14-16 : Int should be String
+Main.hx:12: characters 14-16 : ... For function argument 'source'
+Main.hx:13: characters 13-15 : Int should be String
+Main.hx:13: characters 13-15 : ... For function argument 'phone'
+Main.hx:14: characters 11-13 : Int should be String
+Main.hx:14: characters 11-13 : ... For function argument 'phone'

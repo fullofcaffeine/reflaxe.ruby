@@ -28,7 +28,7 @@ if defined?(Rails::Generators::Base)
         args += ["--description", hxruby_option(:description)] if hxruby_option(:description)
         args += ["--adapter", hxruby_option(:adapter, "minitest")]
         args << "--force" if hxruby_flag?(:force)
-        HXRuby::Generators::Test.run(args)
+        hxruby_generate { HXRuby::Generators::Test.run(args) }
       end
     end
   end

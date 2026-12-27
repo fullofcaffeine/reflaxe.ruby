@@ -45,12 +45,16 @@ typedef RailsRoutesArtifactPlan = {
 	The root calls `reset` and `prepare` and keeps the owned-file write.
 **/
 class RailsRoutesCompiler {
+	/** The check of `params().route(...)` calls against the routes that `prepare` reads. **/
+	public var params(default, null):RailsRouteParams = new RailsRouteParams();
+
 	var emittedRailsRoutePaths:Map<String, String> = [];
 
 	public function new() {}
 
-	/** Clears the duplicate-file registry before Reflaxe starts a new run. **/
+	/** Clears the state of the last run before Reflaxe starts a new one. **/
 	public function reset():Void {
+		params = new RailsRouteParams();
 		emittedRailsRoutePaths = [];
 	}
 
@@ -80,6 +84,7 @@ class RailsRoutesCompiler {
 		}
 		var decls = railsRouteDecls(routes);
 		RailsRoutesExtractor.validateAliases(decls);
+		params.routes(decls);
 		var body = RailsRoutesEmitter.renderBody(decls);
 		if (body.length == 0) {
 			Context.error(RailsDiagnosticText.routesBlockEmpty(), routes.field.pos);
@@ -147,6 +152,7 @@ class RailsRoutesCompiler {
 		for (entry in entries) {
 			decls.push(railsRouteDecl(entry, ""));
 		}
+		RailsRoutesExtractor.resolveConcerns(decls);
 		RailsRoutesExtractor.validateTopLevel(decls);
 		return decls;
 	}
@@ -216,7 +222,26 @@ class RailsRoutesCompiler {
 								children: [],
 								pos: expr.pos
 							};
-						case "resources" if (params.length == 6 || params.length == 7):
+						case "redirect" if (params.length == 4):
+							var decl = invalidRailsRouteDecl(expr.pos);
+							decl.kind = "redirect";
+							decl.path = railsRouteString(params[0], "redirect path");
+							decl.destination = railsRouteString(params[1], "redirect destination");
+							decl.status = railsRouteInt(params[2], "redirect status");
+							decl.name = railsRouteStringAllowEmpty(params[3], "redirect name");
+							decl;
+						case "concern" if (params.length == 2):
+							var decl = invalidRailsRouteDecl(expr.pos);
+							decl.kind = "concern";
+							decl.name = railsRouteString(params[0], "concern name");
+							decl.children = railsRouteChildren(params[1], "concern children", "");
+							decl;
+						case "concerns" if (params.length == 1):
+							var decl = invalidRailsRouteDecl(expr.pos);
+							decl.kind = "concerns";
+							decl.name = railsRouteString(params[0], "concerns name");
+							decl;
+						case "resources" if (params.length >= 6 && params.length <= 8):
 							{
 								kind: "resources",
 								target: null,
@@ -232,6 +257,7 @@ class RailsRoutesCompiler {
 								param: railsRouteStringAllowEmpty(params[4], "resources param"),
 								options: [],
 								children: railsRouteChildren(params[5], "resources children", scopeAs),
+								shallow: params.length > 7 && railsRouteOptionalBool(params[7], "resources shallow"),
 								pos: expr.pos
 							};
 						case "resource" if (params.length == 6 || params.length == 7):
@@ -542,6 +568,23 @@ class RailsRoutesCompiler {
 	/** Rails' `merge_as_scope`: nested `as:` names join with `_`. **/
 	static function joinScopeAs(parent:String, child:String):String {
 		return child == "" ? parent : (parent == "" ? child : parent + "_" + child);
+	}
+
+	static function railsRouteInt(expr:TypedExpr, label:String):Int {
+		return switch (unwrapTypedExpr(expr).expr) {
+			case TConst(TInt(value)): value;
+			case _:
+				Context.error('@:railsRoutes $label must be an Int literal marker value.', expr.pos);
+				0;
+		}
+	}
+
+	/** An older marker call has no such argument, and Haxe passes null for it. **/
+	static function railsRouteOptionalBool(expr:TypedExpr, label:String):Bool {
+		return switch (unwrapTypedExpr(expr).expr) {
+			case TConst(TNull): false;
+			case _: railsRouteBool(expr, label);
+		}
 	}
 
 	static function railsRouteString(expr:TypedExpr, label:String):String {

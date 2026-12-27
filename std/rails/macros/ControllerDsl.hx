@@ -4,6 +4,7 @@ package rails.macros;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
+import reflaxe.macros.EditorRequest;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsDiagnosticText;
 import rails.macros.RailsDiagnosticCodes;
@@ -108,6 +109,61 @@ class ControllerDsl {
 		#end
 	}
 
+	/**
+		Renders a view class from a controller method:
+		`renderView(TodoIndexView, {todos: todos})`.
+
+		`locals` must have exactly the locals of the view; leave it out for a view
+		without locals. `options` has `status` and `layout`. Without `layout`,
+		Rails uses the layout of the controller, as in `render :index`. `layout`
+		is a view class (`{layout: AdminLayoutView}`), a `Layout`, or `false`.
+
+		`view` can also be a `Template`, such as `Template.existing("legacy/page")`.
+		`ViewMacro.renderTemplate` has the same checks for a controller other than `this`.
+	**/
+	public static macro function renderView(view:Expr, ?locals:Expr, ?options:Expr):Expr {
+		return ViewMacro.renderView(view, locals, options);
+	}
+
+	/**
+		The strong params of one model: `permit(Todo, [title, notes])` emits
+		`params.require("todo").permit([:title, :notes])`.
+
+		Each name must be a column or a `@:railsExternalAttribute` of the model. In
+		Rails a misspelled name compiles, and the value never reaches the record.
+		`ParamsMacro.requirePermit` has the form for nested params.
+	**/
+	public static macro function permit(model:Expr, ?attributes:Expr):Expr {
+		return ParamsMacro.permit(model, attributes);
+	}
+
+	/**
+		The fields of a record that a JSON client gets, as a value of `type`:
+		`render({json: asJson(todo, TodoJson)})`, where `TodoJson` is
+		`{id:Int, title:String, user:{name:String}}`.
+
+		Each field of the structure is a column, an association, or a method
+		without arguments of the model, with the same name. A wrong name or type
+		does not compile. `source` can also be a relation, which gives an array.
+		RailsHx then loads the associations of all records with one query each.
+	**/
+	public static macro function asJson(source:Expr, ?type:Expr):Expr {
+		return RecordJson.asJson(source, type);
+	}
+
+	/**
+		The JSON body of the request as a value of a structure type:
+		`var order = jsonBody(OrderRequest)`, where `OrderRequest` is
+		`{customer:String, lines:Array<{sku:String, count:Int}>, ?note:String}`.
+
+		A missing field or a wrong type throws `BadRequest`, and Rails answers with
+		the status 400. A key that the type does not have is ignored. For the columns
+		of a model, use `permit`.
+	**/
+	public static macro function jsonBody(?type:Expr):Expr {
+		return RequestJson.read(type);
+	}
+
 	#if macro
 	static function filter(kind:String, handler:Expr, options:Null<Expr>):Expr {
 		var method = authFilterReference(handler);
@@ -125,6 +181,11 @@ class ControllerDsl {
 					// remains ergonomic while still validating non-empty options.
 				case EObjectDecl(fields):
 					for (field in fields) {
+						switch (field.expr.expr) {
+							case EArrayDecl(Lambda.find(_, EditorRequest.atCursor) => action) if (action != null):
+								return EditorRequest.nameAtCursor(action, Context.toComplexType(Context.getLocalType()));
+							case _:
+						}
 						switch (field.field) {
 							case "only":
 								only = actionList(field.expr, kind + " only");
@@ -164,7 +225,14 @@ class ControllerDsl {
 			case FMethod(_):
 				var max = allowOneArg ? maxArgs : 0;
 				var argCount = methodArgCount(field);
-				if (argCount != null && argCount > max) {
+				if (StringTools.endsWith(context, "around_action") && argCount != null && argCount > 0) {
+					if (!MailerDsl.takesOnlyBlock(field)) {
+						Context.error(context
+							+ ' method "$name" must take the action as its block: declare it as `@:rubyBlockArg function '
+							+ '$name(action:() -> Void):Void` and call action() where the action runs.',
+							expr.pos);
+					}
+				} else if (argCount != null && argCount > max) {
 					Context.error(context + ' method "$name" has too many arguments for Rails lifecycle dispatch.', expr.pos);
 				}
 			case _:
@@ -208,21 +276,16 @@ class ControllerDsl {
 		return method;
 	}
 
+	/**
+		The type of a method is known when its body is typed. `follow` types the
+		body as the ordinary compile does, with every error message in it;
+		`field.expr()` would print only the first one and end the compile.
+	**/
 	static function methodArgCount(field:ClassField):Null<Int> {
-		switch (field.type) {
-			case TFun(args, _):
-				return args.length;
-			case _:
+		return switch (Context.follow(field.type)) {
+			case TFun(args, _): args.length;
+			case _: null;
 		}
-		var expr = field.expr();
-		if (expr != null) {
-			switch (expr.expr) {
-				case TFunction(fn):
-					return fn.args.length;
-				case _:
-			}
-		}
-		return null;
 	}
 
 	static function actionList(expr:Expr, context:String):Array<String> {
@@ -337,9 +400,12 @@ class ControllerDsl {
 		}
 	}
 
-	static function rubyClassConstant(classType:ClassType):String {
+	/** The Ruby constant of an exception class. `MailerDsl` uses it too. **/
+	public static function rubyClassConstant(classType:ClassType):String {
 		var native = metaString(classType.meta, ":native");
 		if (native != null) {
+			// The dotted form of `RubyNativePath`.
+			native = native.split(".").join("::");
 			if (!isSafeRubyConstantPath(native)) {
 				Context.error('@:native("$native") is not a safe Ruby constant path for rescueFrom.', classType.pos);
 			}
@@ -363,7 +429,7 @@ class ControllerDsl {
 		}
 	}
 
-	static function isSafeRubyConstantPath(value:String):Bool {
+	public static function isSafeRubyConstantPath(value:String):Bool {
 		return ~/^[A-Z][A-Za-z0-9_]*(::[A-Z][A-Za-z0-9_]*)*$/.match(value);
 	}
 

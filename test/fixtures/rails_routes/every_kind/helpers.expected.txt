@@ -1,0 +1,44 @@
+default_url_options {}
+/notes
+/notes/5
+/
+/articles/6
+/docs/a/b
+/files/a/b/edit
+/tree/a/b/node/5
+/kw/k
+/kw2/n/1/2
+/dup/5
+/dup2
+/digit
+/digit2
+/_1x
+/trace
+/prop
+/same
+/blog
+/fmt/5.json
+/a/b/5
+/n/c/5
+default_url_options {"theme":"dark"}
+/notes?theme=dark
+/notes/5?theme=dark
+/?theme=dark
+/articles/6?theme=dark
+/docs/a/b?theme=dark
+/files/a/b/edit?theme=dark
+/tree/a/b/node/5?theme=dark
+/kw/k?theme=dark
+/kw2/n/1/2?theme=dark
+/dup/5?theme=dark
+/dup2?theme=dark
+/digit?theme=dark
+/digit2?theme=dark
+/_1x?theme=dark
+/trace?theme=dark
+/prop?theme=dark
+/same?theme=dark
+/blog?theme=dark
+/fmt/5.json?theme=dark
+middle_segments: UrlGenerationError
+http://app.test/notes/a%20b

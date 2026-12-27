@@ -361,11 +361,16 @@ class H {
 	// Record-bound form (`form_with model: record, url: ..., scope: ...`).
 	// See `HtmlNode.FormWithModel` for the typing contract.
 	public static macro function formWithModel(model:Expr, url:Expr, scope:Expr, attrs:Expr, children:Expr):Expr {
-		return macro rails.action_view.HtmlNode.FormWithModel($model, $url, $scope, $attrs, $children);
+		return macro rails.action_view.HtmlNode.FormWithModel($model, $url, rails.macros.FormScopeMacro.checked($model, $scope), $attrs, $children);
 	}
 
-	public static macro function hiddenField(name:Expr, value:Expr):Expr {
-		return macro rails.action_view.HtmlNode.FormHiddenField($name, $value);
+	/** The inputs of an association of the record of the form. `record` can be `null`. See `HtmlNode.FormFieldsFor`. **/
+	public static macro function fieldsFor(association:Expr, record:Expr, children:Expr):Expr {
+		return macro rails.action_view.HtmlNode.FormFieldsFor($association, $record, $children);
+	}
+
+	public static macro function hiddenField(name:Expr, value:Expr, ?attrs:Expr):Expr {
+		return macro rails.action_view.HtmlNode.FormHiddenField($name, $value, $attrs);
 	}
 
 	public static macro function label(name:Expr, text:Expr):Expr {
@@ -386,6 +391,22 @@ class H {
 
 	public static macro function passwordField(name:Expr, attrs:Expr):Expr {
 		return macro rails.action_view.HtmlNode.FormPasswordField($name, $attrs);
+	}
+
+	public static macro function numberField(name:Expr, attrs:Expr):Expr {
+		return macro rails.action_view.HtmlNode.FormNumberField($name, $attrs);
+	}
+
+	public static macro function dateField(name:Expr, attrs:Expr):Expr {
+		return macro rails.action_view.HtmlNode.FormDateField($name, $attrs);
+	}
+
+	public static macro function datetimeField(name:Expr, attrs:Expr):Expr {
+		return macro rails.action_view.HtmlNode.FormDatetimeField($name, $attrs);
+	}
+
+	public static macro function timeField(name:Expr, attrs:Expr):Expr {
+		return macro rails.action_view.HtmlNode.FormTimeField($name, $attrs);
 	}
 
 	public static macro function fileField(name:Expr, attrs:Expr):Expr {

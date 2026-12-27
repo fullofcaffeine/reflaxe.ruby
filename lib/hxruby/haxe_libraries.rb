@@ -35,6 +35,7 @@ module HXRuby
     LIX_SHIM_FAILURE_STATUS = 244
     # Resolver files that `hxruby:install` writes.
     INSTALLED_BY_GENERATOR = %w[reflaxe.ruby railshx.client genes helder.set].freeze
+    SOURCE_VERSION = "0.0.0"
     INSTALL_GENERATOR = "bin/rails generate hxruby:install"
 
     module_function
@@ -73,6 +74,31 @@ module HXRuby
           "Check .haxerc and the files in #{RESOLVER_DIRECTORY}/, then run `lix download`."
       end
       help
+    end
+
+    # A message when the build uses another reflaxe.ruby than this gem, or nil.
+    # The two are one release: the compiler writes Ruby for the runtime in the
+    # gem. A source checkout has the version 0.0.0, which says nothing.
+    def version_mismatch_help(hxml, root:, environment:, gem_version: HXRuby::VERSION)
+      haxe = find_executable("haxe", environment)
+      path = File.expand_path(hxml, root)
+      return nil if haxe.nil? || !File.file?(path) || !library_names(hxml_lines(File.read(path))).include?("reflaxe.ruby")
+
+      lix = lix_shim?(haxe) && scoped?(root)
+      version = lix ? resolver_version("reflaxe.ruby", root) : haxelib_version("reflaxe.ruby", root, environment)
+      return nil if [version, gem_version].any? { |value| value.nil? || value == SOURCE_VERSION } || version == gem_version
+
+      message = "The build uses the Haxe library reflaxe.ruby #{version}, and the gem hxruby is #{gem_version}. Use the same version of both. " \
+        "#{release_zip_install(gem_version, local_repository: lix && !File.directory?(File.join(root, '.haxelib')))}"
+      lix ? "#{message} && #{INSTALL_GENERATOR}" : message
+    end
+
+    # The version in the `-D name=version` line of `haxelib path name`.
+    def haxelib_version(name, root, environment)
+      output, status = Open3.capture2e(environment, "haxelib", "path", name, chdir: root)
+      status.success? ? output[/^-D #{Regexp.escape(name)}=(\S+)/, 1] : nil
+    rescue SystemCallError
+      nil
     end
 
     # lix installs `haxe` as a script (or a link to `haxeshim.js`) that reads

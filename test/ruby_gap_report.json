@@ -2,29 +2,29 @@
   "schemaVersion": 1,
   "generatedFrom": "docs/stdlib-inventory.json",
   "summary": {
-    "total": 280,
-    "implemented": 280,
+    "total": 357,
+    "implemented": 357,
     "missing": 0,
     "planned": 0,
     "deferred": 0,
     "byOwner": {
       "runtime/hxruby": {
-        "total": 4,
-        "implemented": 4,
+        "total": 5,
+        "implemented": 5,
         "missing": 0,
         "planned": 0,
         "deferred": 0
       },
       "std/ruby/_std": {
-        "total": 26,
-        "implemented": 26,
+        "total": 29,
+        "implemented": 29,
         "missing": 0,
         "planned": 0,
         "deferred": 0
       },
       "std": {
-        "total": 250,
-        "implemented": 250,
+        "total": 323,
+        "implemented": 323,
         "missing": 0,
         "planned": 0,
         "deferred": 0

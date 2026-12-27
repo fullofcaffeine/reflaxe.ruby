@@ -108,18 +108,29 @@ enum HtmlNode {
 	// `TModel` ties the record to the scope key: Haxe rejects a `User` record
 	// with a `Todo` scope before any ERB is emitted.
 	FormWithModel<TModel, TUrl>(model:TModel, url:TUrl, scope:rails.active_record.ModelKey<TModel>, attrs:Array<HtmlAttr>, children:Array<HtmlNode>);
-	FormHiddenField<TValue>(name:String, value:TValue);
+	// `<fields_for name=${Board.a.cards}>`: the inputs of the records of an
+	// association. `record` is null, or the one record that Rails shows instead.
+	FormFieldsFor<TOwner, TModel>(association:rails.active_record.Association<TOwner, TModel>, record:Null<TModel>, children:Array<HtmlNode>);
+	FormHiddenField<TValue>(name:String, value:TValue, ?attrs:Array<HtmlAttr>);
 	FormLabel<TText>(name:String, text:TText, attrs:Array<HtmlAttr>);
 	FormTextField(name:String, attrs:Array<HtmlAttr>);
 	FormSearchField(name:String, attrs:Array<HtmlAttr>);
 	FormEmailField(name:String, attrs:Array<HtmlAttr>);
 	FormPasswordField(name:String, attrs:Array<HtmlAttr>);
+	FormNumberField(name:String, attrs:Array<HtmlAttr>);
+	FormDateField(name:String, attrs:Array<HtmlAttr>);
+	FormDatetimeField(name:String, attrs:Array<HtmlAttr>);
+	FormTimeField(name:String, attrs:Array<HtmlAttr>);
 	FormFileField(name:String, attrs:Array<HtmlAttr>);
 	FormTextArea(name:String, attrs:Array<HtmlAttr>);
 	FormCheckBox(name:String, attrs:Array<HtmlAttr>);
 	FormSelect(name:String, options:Array<{label:String, value:String}>, attrs:Array<HtmlAttr>);
+	// Choices from rows, an enum, or a list: see `ChoiceSource`.
+	FormChoices<TValue>(control:ChoiceSource.ChoiceControl, name:String, source:ChoiceSource<TValue>, attrs:Array<HtmlAttr>);
 	FormFieldErrors(name:String, attrs:Array<HtmlAttr>);
 	FormSubmit<TText>(text:TText, attrs:Array<HtmlAttr>);
+	// `<cache key=${todo}>`: Rails keeps the output until the key or the template changes.
+	Cache(key:rails.cache.KeyPart, options:Null<rails.cache.CacheOptions>, children:Array<HtmlNode>);
 	ContentFor(name:String, children:Array<HtmlNode>);
 	YieldContent(name:String);
 	Component<TLocals>(template:Template<TLocals>, locals:TLocals, slotName:String, children:Array<HtmlNode>);

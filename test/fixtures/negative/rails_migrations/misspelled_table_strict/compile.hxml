@@ -1,0 +1,2 @@
+-cp test/fixtures/negative/rails_migrations/misspelled_table
+-D reflaxe_ruby_strict_migration_tables

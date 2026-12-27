@@ -1,0 +1,2 @@
+compile fails
+Main.hx:11: characters 72-81 : @:railsMigration AddColumn table must be a non-empty String literal.

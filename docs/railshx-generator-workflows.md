@@ -55,6 +55,7 @@ as `zeitwerk:check` and `assets:precompile`.
 | --- | --- | --- | --- |
 | `hxruby:install` | `src_haxe/**` (server and `client/`), route skeleton where Haxe owns the routes | Rails-native files (`app/controllers`, `app/models`, `app/views`), support code under `app/lib/railshx/**` with its Zeitwerk initializer, the client pins in `config/importmap.rb`. Existing Rails-owned files are kept | Rails boot/server |
 | `hxruby:routes` | Rails-owned `config/routes.rb` or Haxe-owned `@:railsRoutes` | `src_haxe/routes/Routes.hx` externs | Haxe compile |
+| `hxruby:translations` | Rails-owned YAML in `config/locales` | `src_haxe/i18n/Texts.hx` externs; see the [Translations Guide](railshx-translations-guide.md) | Haxe compile |
 | `hxruby:model` | `src_haxe/models/*.hx` plus migration snapshot | model Ruby and `db/migrate/*.rb` | ActiveRecord, `db:migrate` |
 | `hxruby:migration` | `src_haxe/migrations/*.hx` operation snapshot | timestamped ActiveRecord migration | `db:migrate` |
 | `hxruby:controller` | `src_haxe/controllers/*.hx`, optional HHX views | Rails controller Ruby and `.html.erb` views | Rails request/render |
@@ -64,6 +65,19 @@ as `zeitwerk:check` and `assets:precompile`.
 All generators follow manifest/header-backed ownership. They refuse to overwrite
 Rails-owned files unless the file is already RailsHx-owned or the command uses
 an explicit documented force/repair path.
+
+The scaffold replaces a controller or a view that `hxruby:controller` wrote and
+nobody edited. The other direction needs `--force`: `hxruby:controller` and
+`hxruby:test` stop at a file of the scaffold, because they write only a starting
+point. With `--skip`, `bin/rails generate` keeps each file that exists.
+
+- Each command lists its files, as Rails does: `create`, `identical` for a file
+  that is already the same, and `force` for a RailsHx file that it replaces.
+- `--pretend` makes the same checks and prints the same list, and changes no file.
+  `hxruby:model` and `hxruby:migration` print the source.
+- `bin/rails destroy hxruby:scaffold` stops with an error and changes nothing. To
+  remove a scaffold, delete its Haxe sources and its route. The next compile
+  removes the Ruby files.
 
 ## Install
 
@@ -83,7 +97,6 @@ build.hxml
 build-client.hxml
 .haxerc
 haxe_libraries/*.hxml
-src_haxe/Main.hx
 src_haxe/controllers/HomeController.hx
 src_haxe/views/HomeIndexView.hx
 src_haxe/client/Boot.hx
@@ -120,6 +133,7 @@ already has:
 | `config/application.rb` | Not written. | Never changed. The initializer above does the autoload wiring. |
 | `AGENTS.md` | Written. | Kept. The rules go to `docs/railshx/agent_rules.md`, and the install prints the line to add. |
 | `CLAUDE.md` | Written. It imports `AGENTS.md`. | Kept. The install prints the line to add. |
+| `hxformat.json` | Written. The Haxe formatter then leaves out the HHX views, because it breaks `<>...</>`. | Kept. The install prints the pattern to add. |
 
 An "existing Rails app" is a directory that has `config/application.rb`.
 
@@ -136,8 +150,8 @@ keeps your file and prints `Kept the existing ...`.
 `--force` replaces the RailsHx-owned files in the first list and the starter
 Haxe sources, including ones that you wrote by hand or edited. It also
 replaces a Rails-shared file that RailsHx generated and you changed later. It
-never replaces a Rails-owned `AGENTS.md`, `CLAUDE.md`, `application.js`,
-`application.css`, or `config/importmap.rb`.
+never replaces a Rails-owned `AGENTS.md`, `CLAUDE.md`, `hxformat.json`,
+`application.js`, `application.css`, or `config/importmap.rb`.
 
 Compile with:
 
@@ -187,6 +201,26 @@ RailsHx emits normal `config/routes.rb`, boots Rails, reads `rails routes`, and
 generates typed `Routes.hx` externs from the actual Rails route table. Rails is
 always the helper-name oracle.
 
+`Routes.hx` holds a helper for each route that has a name. The arguments are the
+required segments, in the order of the path. An optional segment, such as
+`(/:locale)`, is no argument: Rails fills it from the current request and from
+`default_url_options`. When the path starts with an optional segment, the
+compiler passes the arguments by name (`note_path(id: id)`), because Rails would
+give a positional one to the optional segment.
+
+The task prints one line for each route that gets no helper, or whose helper
+needs care:
+
+| Route | What the task does |
+| --- | --- |
+| No name | Names the path. Rails has no helper; add `as:`. |
+| `direct :name` | Names it. `rails routes` does not list it, so declare the helper in an extern class of your own. `resolve` has no helper at all. |
+| A name that starts with `rails_` | Names it, except for the routes of Rails itself. |
+| A route of a mounted engine | Writes the helper and says that only the engine has it. The application calls it through the engine (`blorgh.list_path`). |
+| An optional segment before a required one, not at the start | Writes the helper and says when Rails raises `UrlGenerationError`. Write two routes instead. |
+| Two names with one Haxe name (`v_1` and `v1`) | The second one keeps its Ruby name: `Routes.v1_path()`. |
+| A glob before another segment (`/tree/*path/node/:id`) | Writes the arguments in the order of the path. Earlier releases wrote the glob last. When your `Routes.hx` changes, the task names each helper: check its calls, because Haxe accepts both orders. |
+
 Failure example: a typed route target such as `to(TodosController, missing)`
 fails at Haxe compile time because the controller action does not exist.
 
@@ -227,6 +261,86 @@ bundle exec rake hxruby:test
 
 Failure example: rerunning over a non-owned model file fails unless ownership is
 explicit, preventing a generator from rewriting a hand-written app model.
+
+### Names
+
+The generators take their names from Rails, so `hxruby:scaffold Category` gives
+the same table, routes, and files as `rails generate scaffold Category`:
+
+| You write | Model | Table | Route |
+| --- | --- | --- | --- |
+| `Category` | `Category` | `categories` | `/categories` |
+| `Person` | `Person` | `people` | `/people` |
+| `News` | `News` | `news` | `/news` |
+| `order_item` | `OrderItem` | `order_items` | `/order_items` |
+| `Admin::Category` | `Admin::Category` | `admin_categories` | `/admin/categories` |
+
+- The rules of your app count: the generators read
+  `config/initializers/inflections.rb`. Without Rails they use the default rules
+  of Rails.
+- The model writes its table name, for example `@:railsModel("categories")`,
+  because the compiler does not read the rules of your app.
+- A plural model name becomes singular, with a message. `--force-plural` keeps
+  it.
+- A model in a namespace is in a package: `models.admin.Category`.
+
+RailsHx 1.x used to add an `s` to each name. An app with a table `categorys`
+keeps it: when the model exists, the generators read its table name and use it.
+They do not rename a table or a file.
+
+### Names With A Namespace
+
+`admin/posts` and `Admin::Posts` are the same name, as in Rails:
+
+| Command | Haxe | Rails |
+| --- | --- | --- |
+| `hxruby:scaffold admin/post title` | `models.admin.Post`, `controllers.admin.PostsController`, `views.admin.posts` | `Admin::Post`, the table `admin_posts`, `Admin::PostsController`, `namespace :admin` in the routes |
+| `hxruby:controller admin/posts index` | `controllers.admin.PostsController` | `Admin::PostsController` |
+| `hxruby:mailer admin/notice` | `mailers.admin.NoticeMailer`, `previews.admin.NoticeMailerPreview` | `Admin::NoticeMailer`, its views in `app/views/admin/notice_mailer/`, and the preview `/rails/mailers/admin/notice_mailer` |
+| `hxruby:adopt --schema --models Admin::Post` | `models.admin.Post` | Your `app/models/admin/post.rb` stays |
+
+- Each part becomes a Haxe package, so it cannot be a Haxe keyword such as
+  `class`, and it cannot have `..` or a sign such as a quote.
+- The Rake tasks read only `Admin::Posts` as a namespace. For them `admin/posts`
+  is the name `AdminPosts`, as in earlier releases.
+
+### Field Types
+
+`hxruby:model`, `hxruby:scaffold`, and `hxruby:migration` read `name:type` in the
+same way:
+
+| Rails spelling | Haxe spelling | Field type | Column |
+| --- | --- | --- | --- |
+| `string`, `string{80}`, or no type | `String` | `String` | `string` |
+| `text` | | `String` | `text` |
+| `integer`, `integer{8}` | `Int` | `Int` | `integer` |
+| `bigint` | | `Int` | `bigint` |
+| `float` | `Float` | `Float` | `float` |
+| `decimal`, `decimal{10,2}` | | `Float` | `decimal` |
+| `boolean` | `Bool` | `Bool` | `boolean` |
+| `date` | `Date` | `ruby.Date` | `date` |
+| `datetime`, `time` | | `rails.active_support.TimeWithZone` | `datetime`, `time` |
+| `json`, `jsonb` | `Dynamic` | A typedef that you complete, for example `TodoMeta` | `json`, `jsonb` |
+| `'enum{draft,published}'` | | An `enum abstract`, for example `TodoStatus` | `string` |
+| `references`, `belongs_to` | | `userId:Int` and `user:BelongsTo<User>` | `user_id` |
+
+- A Rails spelling accepts NULL, and `!` after the type gives `NOT NULL`:
+  `title:string!`.
+- A Haxe spelling is `NOT NULL`, because a `String` field always has a value.
+  `title:Null<String>` accepts NULL.
+- `:index` adds an index, and `:uniq` adds a unique one: `email:string!:uniq`.
+- `subject:references{polymorphic}` writes `subjectId`, `subjectType`, and the
+  polymorphic association. Its type is an interface that the generator also
+  writes. Let each model that can be the target implement it.
+- The model of a `references` field must exist before you compile. The generator
+  names the ones that it does not find.
+
+An unknown type, a name that the model cannot have, and a column that is there
+twice stop the generator before it writes a file:
+
+```text
+Field "title" has the unknown type "strng". Did you mean string? Accepted types: string, text, ...
+```
 
 ## Migration
 
@@ -309,6 +423,7 @@ The compiler replays the foreign keys of all `@:railsMigration` classes in
 timestamp order and reports such a rebuild as warning `RHX2014`, at the
 operation that rebuilds the table:
 
+<!-- error: sqlite-cascade-todoapp -->
 ```text
 [RHX2014] @:railsMigration ChangeNull rebuilds table "users" on SQLite when it runs and when it is rolled back, and the foreign key todos.user_id (ON DELETE CASCADE, added by migrations.UpdateTodos) deletes every row of todos. ...
 ```
@@ -330,8 +445,239 @@ migrations on SQLite can turn the check off with
 `-D reflaxe_ruby_no_sqlite_migrations`.
 
 The check prefers silence to a false report: a removal clears every matching
-key of the table, `ExecuteSql` clears all keys, and a `Reference` whose target
-table Rails derives is matched only for a regular plural (`user` to `users`).
+key of the table, and `ExecuteSql` clears all keys. For a `Reference` without
+`foreignKeyToTable`, the check uses the plural that Rails derives (`user` to
+`users`).
+
+### Tables From Models
+
+`@:railsMigration({models: ["models.Todo"]})` creates the table from the model of
+today. Rails runs a migration only one time in each database, so a later change
+of the model needs a migration of its own.
+
+**A new column.** Add the field to the model, and write
+`AddColumn("todos", "status", StringColumn({}))` in a new migration. The compiler
+sees the `AddColumn` and leaves the column out of the create migration, which
+then has the text that it had when it ran. The same is true for `AddIndex`,
+`AddReference`, `AddTimestamps`, and `ChangeTable`. A comment in the create
+migration says which migration adds what:
+
+```ruby
+# AddStatusToTodos adds status later.
+create_table :todos do |t|
+```
+
+Earlier releases wrote the column in both migrations. A new database, for example
+in CI, then stopped with "duplicate column name".
+
+**A column that you remove or rename.** The model of today does not have it, so a
+new database never gets it, and the later migration fails there. The compiler
+warns:
+
+<!-- error: migration-model-column-missing -->
+```text
+[RHX2061] @:railsMigration RemoveColumnWithType of tags.label in migrations.UpdateTags fails in a new database. ...
+```
+
+Write `RemoveColumnIfExistsWithType`, or replace `models` with a `CreateTable`
+that lists the columns of that time. `hxruby:migration` and `hxruby:scaffold`
+write a `CreateTable`, so they do not have this problem.
+
+**A unique column.** `@:railsColumn({unique: true})` says that the values are
+unique. `index: true` makes the index that enforces it, so write both:
+`@:railsColumn({index: true, unique: true})`. `unique: true` alone makes no index,
+and the compiler warns with `RHX2060`. If the create migration has run, do not
+change the column: add a migration with
+`AddIndex("todos", "code", {unique: true})`. The index fails if the table has rows
+with equal values, so remove these first.
+
+`-D reflaxe_ruby_strict_migration_models` makes both warnings errors. The
+compiler reads Haxe migrations only. It leaves a column alone when an earlier
+`ExecuteSql` names it.
+
+### Foreign Keys
+
+A migration with `models` writes the foreign key of each `@:belongsTo` from the
+model: the column is the `foreignKey` option or `<field>Id`, and the table is the
+table of the associated model.
+
+<!-- unchecked: lines from test/fixtures/rails_migration_keys/src_haxe/models/Post.hx, without the other fields -->
+```haxe
+@:railsColumn({index: true})
+public var ownerId:Int;
+
+@:railsColumn
+public var parentId:Null<Int>;
+
+@:belongsTo({foreignKey: "ownerId"})
+public var user:BelongsTo<User>;
+
+@:belongsTo({optional: true, className: "Post"})
+public var parent:BelongsTo<Post>;
+```
+
+```ruby
+t.references :owner, null: false, foreign_key: { to_table: :users }
+t.references :parent, foreign_key: { to_table: :posts }
+```
+
+- `foreign_key: true` stays when Rails derives the same table from the name.
+- A key column without the end `_id` becomes a `t.bigint` column and a
+  `t.foreign_key` line.
+- When the migration creates the other table later, `add_foreign_key` comes after
+  the tables.
+- A model with a `String` `id` gets `id: :uuid` or `id: :string`. A key to it needs
+  `primaryKey: "id"` and gets the same type.
+- A polymorphic association has no foreign key. An association with another
+  `primaryKey` than `id` gets a plain column: add its key with `AddForeignKey`.
+
+In `operations`, name what Rails cannot derive. `AddForeignKey("posts", "users",
+{})` uses the column `user_id`, and `Reference("parent", {foreignKey: true})` uses
+the table `parents`. Write `column: "owner_id"` or `foreignKeyToTable: "posts"`.
+Warning `RHX2047` reports a derived name that does not fit the model:
+
+<!-- error: foreign-key-derived-column -->
+```text
+[RHX2047] @:railsMigration AddForeignKey from "todos" to "users" has no column option, so Rails uses the column "user_id", which "todos" does not have. Name the key column: column: "owner_id". ...
+```
+
+`-D reflaxe_ruby_strict_migration_keys` makes the report an error.
+`externalTables` turns the check off for a table.
+
+**After an upgrade.** Earlier releases wrote no foreign key for a `foreignKey`
+option with another name, and a key to `parents` or to `accounts` for the two
+other cases. Rails does not run a migration again, so your database does not
+change when the Ruby of an old migration changes. A new database gets the right
+key. To make both equal, add a migration:
+
+<!-- unchecked: the names are an example; test:rails-model-contracts compiles these operations -->
+```haxe
+@:railsMigration({
+	timestamp: "20261224000000",
+	className: "RepairPostForeignKeys",
+	knownModels: ["models.Post", "models.User"],
+	externalTables: ["parents"]
+})
+class RepairPostForeignKeys extends Migration {
+	static final operations:Array<MigrationOperation> = [
+		Reversible([RemoveForeignKeyIfExists("posts", "parents")], []),
+		AddForeignKey("posts", "posts", {column: "parent_id"}),
+		AddForeignKey("posts", "users", {column: "owner_id"})
+	];
+}
+```
+
+`externalTables` lists `parents` because that table never existed. Before you add
+a key, make sure that each row points at a row that exists. On SQLite, a key to a
+missing table stops every insert into `posts`, so there the table can have no
+rows.
+
+The compiler sees that this migration adds the two keys, so it leaves them out of
+the create migration. A new database then runs all migrations and gets each key
+once. It also sees a migration that you wrote for an earlier release, and keeps
+the old text of the create migration for it. It cannot see a repair that you wrote
+in Ruby: remove the key with `if_exists: true` there before you add it.
+
+Do not use `ifNotExists` for this. The SQLite adapter of Rails before 8.2 ignores
+`if_not_exists` for a foreign key and for a check constraint, and adds a second
+one without an error. The compiler warns about `AddForeignKey` and
+`AddCheckConstraint` with `ifNotExists`, and about `AddReferenceIfNotExists` with
+a foreign key (`RHX2062`). Remove the constraint first, which is the same on each
+database:
+
+<!-- source: test/fixtures/negative/rails_migrations/sqlite_existence/Main.hx -->
+```haxe
+Reversible([
+	RemoveForeignKeyIfExists("posts", "users"),
+	RemoveCheckConstraintIfExists("posts", "posts_title")
+], []),
+```
+
+`-D reflaxe_ruby_strict_sqlite_existence` makes the report an error, and
+`-D reflaxe_ruby_no_sqlite_migrations` turns it off.
+
+An old migration that created an `integer` key column keeps that type.
+
+To give a foreign key a name, replace it. Rails can roll this back, and
+`db/schema.rb` lists one key:
+
+<!-- source: test/fixtures/rails_migration_keys/src_haxe/migrations/NameOwnerForeignKey.hx -->
+```haxe
+RemoveForeignKeyExactly("posts", "users", {column: "owner_id"}, {}),
+AddForeignKey("posts", "users", {column: "owner_id", name: "fk_posts_owner"})
+```
+
+A second `AddForeignKey` on the same column does not replace the first one. The
+database then has two keys, and the compiler warns.
+
+### Fill A New Column
+
+`Backfill` gives a value to each row where a column is null. Use it to add a
+required column to a table with rows:
+
+```haxe
+AddColumn("users", "email", StringColumn({})),
+Backfill("users", "email", [TextPart("user-"), ColumnPart("id"), TextPart("@example.invalid")], {}),
+ChangeNull("users", "email", false),
+AddIndex("users", "email", {unique: true})
+```
+
+```ruby
+BackfillUsers.where(email: nil).find_each do |row|
+  row.update_columns(email: "user-#{row[:id]}@example.invalid")
+end
+```
+
+- The compiler checks the table, the column, and each `ColumnPart`.
+- One `ColumnPart` alone copies the value with its type. In a longer value, a
+  null column gives no text.
+- `BackfillUsers` is a small class inside the migration. The migration does not
+  use the app model, so a later change of the model does not break it, and
+  callbacks and validations do not run. `updated_at` does not change.
+- Rails reads the rows in batches of 1000 by primary key, or `{batchSize: 200}`,
+  and writes each row with one `UPDATE`. The table must have a primary key.
+- A rollback does nothing: the values stay. In the example, the rollback of
+  `AddColumn` removes the column. To do more, use `Reversible`.
+- For a large table, put `Backfill` alone in a migration with
+  `disableDdlTransaction: true`. Each row is then committed at once, so the
+  migration does not lock all rows until its end. If it stops, run it again: it
+  continues with the rows that have no value.
+- For one constant value, `ChangeNullWithDefault` is enough. For a value that
+  needs a calculation in the database, use `DataMigration`.
+
+### Defaults
+
+Rails never runs the text of a default as SQL, and never reads it as JSON. Write
+the kind of default that you mean:
+
+| Default | New column | Existing column |
+| --- | --- | --- |
+| A date or a time | `DateColumn({defaultValue: "2026-01-31"})` | `ChangeDefault("visits", "seen_on", NullDefault, StringDefault("2026-01-31"))` |
+| The time or date of the insert | `DateTimeColumn({defaultSql: CurrentTimestamp})`, `DateColumn({defaultSql: CurrentDate})` | `ChangeDefault("visits", "seen_at", NullDefault, SqlDefault(CurrentTimestamp))` |
+| A JSON value | `JsonColumn({defaultValue: "{}"})` | `ChangeDefault("visits", "data", NullDefault, JsonDefault("{}"))` |
+
+- `CurrentTimestamp` and `CurrentDate` are the only SQL expressions. They run on
+  SQLite, PostgreSQL, and MySQL. For another one, and for the current time of a
+  `time` column, use `ExecuteSql(up, down)`.
+- SQLite cannot add a column with an SQL default to a table that exists. Add the
+  column without a default, and give it one with `ChangeDefault`. A `NOT NULL`
+  column of a table with rows needs values first.
+- MySQL accepts no JSON default in this form.
+- A column of `models` has no SQL default in `@:railsColumn`. Add a
+  `ChangeDefault` with `SqlDefault` to the `operations` of the migration.
+- `ChangeNullWithDefault` writes its value to the rows that have none. It takes
+  no `JsonDefault` or `SqlDefault`. Fill the rows with `Backfill` or
+  `DataMigration` first.
+
+The compiler reports a default that does not fit its column. For a new column it
+is an error (`RHX2036`). For `ChangeDefault`, the compiler takes the column type
+from the Haxe migrations, in timestamp order, and then from `knownModels`.
+`StringDefault("CURRENT_TIMESTAMP")` on a date column (`RHX2036`) and
+`StringDefault("{}")` on a JSON column (`RHX2042`) are warnings, because such a
+migration compiled in earlier releases and can have run. Keep a migration that
+has run, and set the right default in a new one: the new one ends the warning.
+`-D reflaxe_ruby_strict_migration_defaults` makes the warnings errors.
+`externalTables` turns the check off for a table.
 
 ### PostgreSQL, MySQL, and SQLite
 
@@ -381,16 +727,9 @@ Limits to know:
   options stops with an `ArgumentError`. `RemoveColumnWithDdl` and
   `RemoveIndexWithDdl` are worse on some databases: Rails removes the object,
   ignores the option, and then stops the rollback with an `ArgumentError`.
-- The default of a `JsonColumn` or `JsonbColumn` is JSON text: `{}` is an empty
-  object.
-- A date or time default must be a value. Rails does not run it as SQL and
-  would drop it, so the compiler stops text such as `CURRENT_TIMESTAMP` with
-  `RHX2036`. Use `ExecuteSql(up, down)` for a database expression.
-- The compiler does not know the column type in `ChangeDefault`. There,
-  `StringDefault("CURRENT_TIMESTAMP")` still becomes `NULL` on a date column,
-  and `StringDefault("{}")` still becomes a JSON string on a JSON column.
-- The DSL has no partial or expression index, array column, generated column,
-  enum-typed column, or expression default. Use `ExecuteSql(up, down)`.
+- The DSL has no partial or expression index, array column, generated column, or
+  enum-typed column, and no SQL default other than `CurrentTimestamp` and
+  `CurrentDate`. Use `ExecuteSql(up, down)`.
 
 The run does not cover MariaDB, other database or Rails versions, large
 tables, locks, concurrent writes, or `structure.sql`. It does not prove models
@@ -419,22 +758,44 @@ Creates a typed controller:
 ```haxe
 package controllers;
 
+import rails.macros.ControllerDsl.*;
+import views.todos.IndexView;
+import views.todos.ShowView;
+
+// Add filters with `static final lifecycle = { beforeAction(requireLogin); };`.
 @:railsController
-class TodosController extends ApplicationController {
-	public function index():Void {
-		render(Template.of(views.todos.IndexView));
+class TodosController extends rails.action_controller.Base {
+	public function index() {
+		renderView(IndexView, {title: "TodosController#index"});
+	}
+
+	public function show() {
+		renderView(ShowView, {title: "TodosController#show"});
 	}
 }
 ```
+
+The generator does not change your routes. It prints the lines to add, for the
+route file that your app has:
+
+```text
+[hxruby:controller] Add the routes to config/routes.rb, then run `bundle exec rake hxruby:gen:routes`:
+  get "todos/index"
+  get "todos/show"
+```
+
+`--routes none` prints nothing.
 
 With `--templates`, it also creates typed HHX view classes:
 
 ```haxe
 @:railsTemplate("controllers/todos/index")
-@:railsTemplateAst("render")
 class IndexView {
-	public static function render(locals:IndexLocals):HtmlNode {
-		return <main><h1>Todos</h1></main>;
+	public static function render(title:String):HtmlNode {
+		return <main class="railshx-generated-view">
+			<h1>${title}</h1>
+			<p>This view is authored in typed Rails HHX and emitted as Rails ERB.</p>
+		</main>;
 	}
 }
 ```
@@ -446,12 +807,46 @@ paths.
 Failure example: missing template refs or wrong typed locals fail at Haxe compile
 time instead of becoming late ActionView errors.
 
+### Views Where Rails Looks For Them
+
+The generated views of a controller go to `app/views/controllers/todos/`, and
+those of a mailer to `app/views/mailers/user_mailer/`. This is the same in all 1.x
+releases. The generated code names each template, so the location has no effect on
+what runs. With `--rails-views`, new views go where Rails itself looks:
+
+```bash
+bin/rails generate hxruby:controller Todos index --templates --rails-views
+bin/rails generate hxruby:scaffold Post title --rails-views
+bin/rails generate hxruby:mailer User welcome --rails-views
+```
+
+| Generator | Without the option | With `--rails-views` |
+| --- | --- | --- |
+| Controller, scaffold | `app/views/controllers/todos/index.html.erb` | `app/views/todos/index.html.erb` |
+| Mailer | `app/views/mailers/user_mailer/welcome.html.erb` | `app/views/user_mailer/welcome.html.erb` |
+| Mailer in a namespace | `app/views/admin/notice_mailer/welcome.html.erb` | The same |
+
+To use it for each new file of an app, add this line to `config/application.rb`:
+
+```ruby
+config.generators { |g| g.hxruby rails_views: true }
+```
+
+- `--no-rails-views` turns it off for one command. A Rake task has
+  `RAILS_VIEWS=1`.
+- The generator stops when the app has its own view at that path.
+- To move a view of an earlier run, change the path in its `@:railsTemplate`. The
+  next compile writes the new file and removes the old one.
+
 For focused template work without generating a controller, use:
 
 ```bash
 bin/rails generate hxruby:template controllers/todos/_card \
   --locals title:String,count:Int
 ```
+
+The generated `CardView` has `render(title:String, count:Int)`. Each argument is
+one local of the template.
 
 This writes `src_haxe/views/controllers/todos/CardView.hx`, not ERB. The
 generated source uses `@:railsTemplate("controllers/todos/_card")` and
@@ -488,6 +883,10 @@ class TodoHaxeTest extends ModelTestCase {
 }
 ```
 
+The class name includes the namespace: `models/admin/post` gives
+`AdminPostHaxeTest`, as the scaffold does. Ruby has one class for each name, so two
+tests with the class `PostHaxeTest` would stop Rails.
+
 Minitest is the default adapter and emits `test/generated/**/*_test.rb`.
 `--adapter=rspec` emits `@:railsTestAdapter("rails.rspec")` and compiles to
 `spec/generated/**/*_spec.rb`. `--adapter=auto` chooses RSpec when the app has
@@ -520,71 +919,174 @@ clearer; the choice is per test, not per app.
 ## Scaffold
 
 ```bash
-bin/rails generate hxruby:scaffold Todo title:string! completed:boolean \
-  --controller --routes=haxe
+bin/rails generate hxruby:scaffold City 'name:string!'
+bin/rails generate hxruby:scaffold Trip 'title:string!' 'seats:integer!' 'city:references!'
+bundle exec rake hxruby:compile
+bin/rails db:migrate
+bin/rails server
 ```
 
-Composes model, migration snapshot, controller, HHX views, route declarations,
-and a Haxe-authored Rails test. The generated test compiles into ordinary
-Minitest output under `test/generated/**` by default. Pass
-`--test-adapter=rspec` or `TEST_ADAPTER=rspec` when generating to target
-RSpec output under `spec/generated/**`.
+The scaffold writes what `rails generate scaffold` writes, in Haxe: the model, the
+migration, a controller with the seven actions, the views, the routes, and tests.
 
-What runs: `REQUIRE_RAILS=1 npm run test:scaffold-cli` runs the generated test
-of a Minitest scaffold with `bin/rails test -v`, and the generated spec of an
+| File | Content |
+| --- | --- |
+| `src_haxe/models/Trip.hx` | The columns, the reference, and a presence validation for each `!` |
+| `src_haxe/migrations/CreateTrips.hx` | The table, with timestamps |
+| `src_haxe/controllers/TripsController.hx` | `index`, `show`, `new`, `create`, `edit`, `update`, `destroy` |
+| `src_haxe/views/trips/FormView.hx` | The form that the pages for a new trip and for a change share |
+| `src_haxe/views/trips/TripView.hx` | One trip, on the list and on its own page |
+| `src_haxe/views/trips/{Index,Show,New,Edit}View.hx` | The pages |
+| `test_haxe/models/**`, `test_haxe/controllers/**` | A test of the model, and a request test for each action |
+
+The create action redirects with a flash notice. When the trip is not valid, it
+shows the form again with status 422, the values, and the messages:
+
+<!-- scaffold: src_haxe/controllers/TripsController.hx -->
+```haxe
+	public function create() {
+		var trip = Trip.build(tripParams());
+		if (trip.save()) {
+			redirectToLocation(Routes.tripPath(trip.id), {notice: "Trip was successfully created."});
+		} else {
+			renderView(NewView, {trip: trip, cities: cities()}, {status: Status.unprocessableEntity});
+		}
+	}
+```
+
+The generated test covers that case:
+
+<!-- scaffold: test_haxe/controllers/TripsControllerHaxeTest.hx -->
+```haxe
+		test("shows why a trip is not saved", () -> {
+			assertNoDifference(() -> Trip.count(), () -> {
+				post(Routes.tripsPath(), {params: params(Trip, {title: ""})});
+			});
+			assertResponse(Status.unprocessableEntity);
+			assertSelect("p", {text: "can't be blank"});
+		});
+```
+
+### Inputs
+
+| Field | Input |
+| --- | --- |
+| `string` | `<text_field>` |
+| `text` | `<text_area>` |
+| `integer`, `bigint`, `float`, `decimal` | `<number_field>` |
+| `boolean` | `<check_box>` |
+| `date`, `datetime`, `time` | `<date_field>`, `<datetime_field>`, `<time_field>` |
+| `references` | `<select>` with the rows of the other model |
+| `'enum{draft,published}'` | `<select>` with the values of the enum |
+
+- The label of a row is its `name`, `title`, or `label` column, or else its first
+  text column.
+- The pages leave out a `json` column and a polymorphic reference, and the
+  scaffold prints how to add them. The permit list does not have them either.
+- A text area for a `json` column would save its text as one string, and nothing
+  would check the keys. Declare the keys in the typedef of the column, add an input
+  for each one, such as `<input name="trip[settings][color]" />`, and add the
+  column to the permit list. See
+  [JSON columns](railshx-controller-guide.md#json-columns).
+
+### Options
+
+- `--skip-controller` writes only the model, its migration, and its test. The
+  scaffold also does that, and prints the reason, when it has no fields, when the
+  app is API-only, or when the form has no input for a required field. With
+  `--controller` these cases are errors.
+- `--rails-views` writes the pages to `app/views/trips/`. See
+  [Views where Rails looks for them](#views-where-rails-looks-for-them).
+- `--hotwire` also sends each new record to the open list pages.
+- `--skip-tests` writes no tests. `--test-adapter=rspec` or `TEST_ADAPTER=rspec`
+  writes RSpec tests under `spec/generated/**`, not Minitest tests under
+  `test/generated/**`.
+- `--routes=haxe` is the default: the route goes into `AppRoutes.hx`. An app with
+  its own `config/routes.rb` gets it there, as with `--routes=rails`.
+  `--routes=snippet` writes instructions, and `--routes=none` only prints them.
+
+### A Second Run
+
+A second run of the same command changes nothing. When you changed a file of the
+scaffold, the run stops before it writes a file, and names each changed file.
+`--force` replaces them.
+
+A second run with new fields also stops, because Rails does not run a migration
+twice. The message has the command for the migration that adds the columns:
+
+```text
+src_haxe/migrations/CreateTrips.hx already makes the table trips with other columns, and Rails does not run a migration twice. Add the new columns with their own migration: bin/rails generate hxruby:migration AddPriceToTrips price:decimal. Then add the fields to the model. If no database has run it, use --force to write it again.
+```
+
+A scaffold of an earlier release had only `index` and `create`. If you did not
+change its files, a second run replaces them with the new ones. `CreateView.hx`
+stays, and you can delete it. A model without timestamps stays without them, and
+the scaffold prints how to add them.
+
+What runs: `REQUIRE_RAILS=1 npm run test:scaffold-cli` runs the generated tests of
+Minitest scaffolds with `bin/rails test -v`, and the generated specs of an
 RSpec scaffold with `bundle exec rspec` in an app with `rspec-rails` and the
 files of `rails generate rspec:install`. That is the command that
 `rake hxruby:test HXRUBY_TEST_ADAPTER=rspec` runs after its compile; the lane
-does not run the rake task itself.
+does not run the rake task itself. It also checks the code on this page.
+`npm run test:scaffold-browser` uses the pages of a plain, a `--hotwire`, and a
+namespaced scaffold in Chromium: it creates, corrects, edits, and deletes a record.
 
-Run:
+### Files Of The Whole App
 
-```bash
-bundle exec rake hxruby:db:migrate
-bundle exec rake hxruby:test
-```
-
-Route modes:
-
-- `--routes=haxe`: generate typed `@:railsRoutes` as source of truth.
-- `--routes=rails`: keep Rails-owned routes and regenerate externs.
-- `--routes=snippet`: write reviewable instructions, no mutation.
-- `--routes=none`: leave route files untouched.
-
-Failure example: `--routes=patch`-style silent mutation is intentionally not the
-default; unowned `config/routes.rb` files are not overwritten.
-
-### Scaffold In An App That Has A Build
-
-`build.hxml`, the main class, `src_haxe/routes/AppRoutes.hx`, and
-`src_haxe/routes/Routes.hx` are files of the whole app. `hxruby:install` or
-you wrote them. The scaffold writes one of them only when it is absent. It
-does not replace an existing one, and `--force` does not change that.
-
-The scaffold writes the new model, migration, controller, view, and test
-sources. Then it prints the lines that connect them:
+`build.hxml` and the route files belong to the whole app. The scaffold never
+replaces them, also with `--force`. It adds the lines of the new pages, and prints
+what it did:
 
 ```text
-[rails:scaffold] config/routes.rb is Rails-owned, so no Haxe route source was written. Add `resources :notes, only: [:index, :create]` to config/routes.rb, then run `bundle exec rake hxruby:gen:routes`.
-[rails:scaffold] Kept the existing build.hxml and src_haxe/Main.hx. The build does not compile these new classes yet. Add these lines to src_haxe/Main.hx:
-[rails:scaffold]   import controllers.NotesController;
-[rails:scaffold]   import migrations.CreateNotes;
-[rails:scaffold]   import models.Note;
-[rails:scaffold] Without them the compile passes, but it writes no Rails file for these classes.
+[rails:scaffold] Added `resources :trips` to config/routes.rb.
+[rails:scaffold] Added the helpers of the new routes to src_haxe/routes/Routes.hx.
+[rails:scaffold] Kept the existing build.hxml. The build already compiles the new classes.
 ```
 
-- Add the imports to the main class. Haxe compiles a class only when a source
-  refers to it or the build includes its package. A `--macro include("...")`
-  line in `build.hxml` for the package is an alternative to an import.
-- The test needs no import in an installed app: the installed `build.hxml`
-  has `--macro include("test_haxe")`. A build without that line gets an import
-  line for the test.
-- When `AppRoutes.hx` exists, the scaffold prints the `resources(...)` line to
-  add to its `routes` block. When `config/routes.rb` is Rails-owned, the
-  scaffold writes no Haxe route source and prints the Rails route to add.
+- `AppRoutes.hx` and `Routes.hx` get the lines only when RailsHx wrote the file and
+  you did not change it. After a change by hand the file stays as it is, and the
+  scaffold prints the line to add.
+- A `config/routes.rb` of Rails gets the route below the comment `# RailsHx pages
+  (added by hxruby:scaffold).` Your own lines stay. If the file has no
+  `Rails.application.routes.draw do` line, the scaffold prints the route to add.
+- The scaffold does not change `build.hxml`. A build from an older version can
+  have a main class that imports each class. The scaffold then prints the imports
+  to add. To need no more imports, put the `AppSources.include` line of
+  [App Sources Without A Main Class](#app-sources-without-a-main-class) in
+  `build.hxml` and delete the main class.
+- A build without the line `--macro include("test_haxe")` gets an import line
+  for each test.
 
-In an empty directory the scaffold still writes its own `build.hxml` and
-`src_haxe/Main.hx`.
+In an empty directory the scaffold writes its own `build.hxml`.
+
+### App Sources Without A Main Class
+
+Haxe compiles only the classes that something refers to. In a Rails app,
+nothing refers to a migration, a mailer preview, or a controller that only
+`config/routes.rb` names. This line of `build.hxml` compiles all of them:
+
+```hxml
+-cp src_haxe
+--macro reflaxe.ruby.AppSources.include("src_haxe", ["client", "tools"])
+```
+
+The first argument is a class path of the build. The second one lists the
+packages that this build does not compile: `client` is for the browser build,
+and `tools` is for programs that you run with Haxe. The macro compiles each
+file whose name starts with a capital letter, in the order of the names.
+
+- The compile stops when the directory does not exist or is not a class path.
+- Every file in the directory must compile, also a class that nothing uses. Put an unfinished file in an
+  excluded package, or delete it.
+- The cost is small. In an app with 160 classes, a cold build takes 3.6 seconds,
+  and 3.3 seconds with a list of the same classes. A build on the compile server
+  takes 1.3 and 1.2 seconds.
+- The line does not replace `-dce full`. It keeps the classes that it names,
+  and Haxe still removes unused code from libraries.
+- `bin/rails generate hxruby:install --main Boot` also writes an empty main
+  class and a `-main Boot` line, for a build that needs one.
+- An older app with a main class continues to work. You can use both.
 
 ## Adopt Existing Rails Code
 
@@ -603,6 +1105,10 @@ the owner of the Ruby model file:
 | --- | --- | --- |
 | Exists and is not RailsHx output | `@:railsModel("table") extern class Model` (Rails-owned model contract) | No model file. The Ruby file is not changed and not listed in `.railshx/manifest.json`. |
 | Missing, or RailsHx output (generated header or manifest entry) | `@:railsModel("table") class Model` | `app/models/<model>.rb` |
+
+A model in a namespace, such as `Admin::Post` for the table `admin_posts`, goes to
+`models.admin.Post`. A `json` or `jsonb` column gets a typedef without keys, for
+example `PostMeta`. Declare the keys that your code reads.
 
 See [Rails-owned models](railshx-gradual-adoption.md#rails-owned-models) for
 what the `extern` contract accepts and rejects.
@@ -665,7 +1171,7 @@ differs. It then writes `src_haxe/migrations/<Class>.hx`, replaces the Rails
 migration with the reviewed generated Ruby, and records both in
 `.railshx/manifest.json` as one journaled operation. `--recover` completes or
 rolls back a transfer that a crash interrupted. Add the printed
-`import migrations.<Class>;` to the main class so each compile emits the same
+`import migrations.<Class>;` to the main class, if the build has one, so each compile emits the same
 migration bytes. From then on, a compile that would change those bytes or no
 longer emit the migration stops with `RHX2025`, and `hxruby:clean` keeps the
 migration; see [Compiler drift](railshx-migration-adoption-authority.md#compiler-drift).
@@ -760,8 +1266,8 @@ bundle exec rake hxruby:check CLIENT=1 ROUTES=1 ZEITWERK=1
 ```
 
 `hxruby:check` accepts edits to the files that a generator wrote for you to
-edit: Haxe/HHX sources, `.hxml` files, `.haxerc`, `AGENTS.md`, `CLAUDE.md`, and
-docs. It prints one `INFO` line with the number of edited and removed files. It
+edit: Haxe/HHX sources, `.hxml` files, `.haxerc`, `hxformat.json`, `AGENTS.md`,
+`CLAUDE.md`, and docs. It prints one `INFO` line with the number of edited and removed files. It
 fails when a compiled Ruby, ERB, migration, or route file was edited by hand.
 
 Remove only the compiled output:
@@ -785,7 +1291,7 @@ npm run test:controller-generator
 npm run test:scaffold-cli
 npm run test:rails-adopt-generator
 npm run test:yard-adopt-generator
-npm run test:todoapp-rails
+npm run test:negative
 npm run test:todoapp-playwright
 ```
 

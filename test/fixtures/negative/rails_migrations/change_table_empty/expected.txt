@@ -1,0 +1,2 @@
+compile fails
+Main.hx:14: characters 83-85 : @:railsMigration ChangeTable requires at least one typed column/default/null change, column/index rename, constraint, column/reference/index item, typed removal, or timestamp operation.

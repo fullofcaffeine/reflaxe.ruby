@@ -53,7 +53,8 @@ class RubyPlaceLowering {
 	static final READERS = [
 		RubyRuntimeHelper.ReflectField,
 		RubyRuntimeHelper.ValueField,
-		RubyRuntimeHelper.AttributeField
+		RubyRuntimeHelper.AttributeField,
+		RubyRuntimeHelper.FunctionField
 	];
 
 	/** Reads the current value of a place. **/
@@ -67,16 +68,18 @@ class RubyPlaceLowering {
 	}
 
 	/**
-		The function value that `place(args)` calls, from the lowered callee.
+		The function that a call without a static function type calls with `count`
+		arguments, from the lowered callee.
 
 		A called field is looked up as a member, whatever its declared type is, so
 		`user.name()` on an untyped field of a Ruby object calls its `name` method.
 		The value readers would call the method first and then call its result.
 	**/
-	public static function calledValue(callee:RubyExpr, runtime:RubyPlaceRuntime):RubyExpr {
+	public static function calledValue(callee:RubyExpr, count:Int, runtime:RubyPlaceRuntime):RubyExpr {
+		var arguments = RubyInt(Std.string(count));
 		return switch (callee) {
-			case RubyRuntimeCall(use, args) if (READERS.contains(use.helper)): runtime(RubyRuntimeHelper.ReflectField, args);
-			case _: callee;
+			case RubyRuntimeCall(use, args) if (READERS.contains(use.helper)): runtime(RubyRuntimeHelper.CalledField, args.concat([arguments]));
+			case _: runtime(RubyRuntimeHelper.Callable, [callee, arguments]);
 		}
 	}
 
@@ -97,12 +100,13 @@ class RubyPlaceLowering {
 
 	/**
 		The value of an untyped member, from its lowered read, where the code needs
-		the value (RubyValueReads). Only a member that Ruby declares as data gives
-		one: a comparison must not run `destroy`.
+		the value (RubyValueReads gives the helper, or null for a plain read). Only
+		a member that Ruby declares as data gives one: a comparison must not run
+		`destroy`.
 	**/
-	public static function neededValue(read:RubyExpr, runtime:RubyPlaceRuntime):RubyExpr {
+	public static function neededValue(read:RubyExpr, reader:Null<RubyRuntimeHelper>, runtime:RubyPlaceRuntime):RubyExpr {
 		return switch (read) {
-			case RubyRuntimeCall(use, args) if (use.helper == RubyRuntimeHelper.ReflectField): runtime(RubyRuntimeHelper.AttributeField, args);
+			case RubyRuntimeCall(use, args) if (reader != null && use.helper == RubyRuntimeHelper.ReflectField): runtime(reader, args);
 			case _: read;
 		}
 	}

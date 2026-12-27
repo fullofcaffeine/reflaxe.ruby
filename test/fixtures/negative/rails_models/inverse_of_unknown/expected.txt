@@ -1,0 +1,2 @@
+compile fails
+Main.hx:7: characters 48-55 : @:belongsTo option inverseOf on BadTodo.user names "todoz", but User has no association with that name. Did you mean "todos"? User declares: todos, todoOwners. Use the name of the User association field that points back to BadTodo.

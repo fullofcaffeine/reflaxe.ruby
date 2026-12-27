@@ -52,16 +52,15 @@ abstract StringOrBytes(StringOrBytesImpl) {
 	}
 
 	/**
-		Saves the content using `sys.io.File.saveContent` or `sys.io.File.saveBytes`
-		depending on whether storing a `String` or `haxe.io.Bytes`.
+		Saves the content in one step (`AtomicFile`), so no reader sees half a file.
 	**/
 	public function save(path: String) {
 		switch(this) {
 			case String(s): {
-				File.saveContent(path, s);
+				AtomicFile.save(path, haxe.io.Bytes.ofString(s));
 			}
 			case Bytes(b): {
-				File.saveBytes(path, b);
+				AtomicFile.save(path, b);
 			}
 		}
 	}

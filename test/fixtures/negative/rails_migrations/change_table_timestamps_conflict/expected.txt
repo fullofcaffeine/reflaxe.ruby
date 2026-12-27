@@ -1,0 +1,2 @@
+compile fails
+Main.hx:14: characters 83-121 : @:railsMigration ChangeTable cannot include both timestamps and removeTimestamps.

@@ -1,0 +1,10 @@
+compile fails
+Main.hx:10: characters 48-59 : Projection.pluck field refs must belong to the same model as the source, or to a model that the source joins in this call. User is not joined: add `.joins(Todo.a.user)` to the source.
+Main.hx:11: characters 26-28 : Projection.pluck spec must be a non-empty object literal.
+Main.hx:12: characters 76-102 : Projection.group specs must belong to the same model as the source, or to a model that the source joins in this call. User is not joined: add `.joins(Todo.a.user)` to the source.
+Main.hx:13: characters 76-86 : Projection.group specs must use generated RailsHx field refs or typed aggregate expressions.
+Main.hx:14: characters 49-61 : Projection.group field specs must use the grouped field; use Aggregate.* for selected values.
+Main.hx:15: characters 21-32 : Group.count field refs must belong to the same model as the source, or to a model that the source joins in this call. User is not joined: add `.joins(Todo.a.user)` to the source.
+Main.hx:16: characters 21-37 : Group.count only supports String and Int fields in v1, and enum abstracts of them; unsupported field type: Bool. Use Projection.group, which returns typed rows and takes every key type.
+Main.hx:17: characters 42-74 : Group.countHaving predicate refs must belong to the same model as the source.
+Main.hx:18: characters 42-56 : Group.countHaving predicate must be a typed Predicate<TModel>, usually produced by Aggregate.count(...).gt(...).

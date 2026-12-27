@@ -202,18 +202,18 @@
     {
       "module": "UnicodeString",
       "source": "UnicodeString.unit.hx",
-      "classification": "ruby-override-needed",
-      "unitstdStatus": "not-tracked",
-      "next": "Audit with Unicode and String iterator fixtures.",
-      "notes": "The upstream UTF-16 branch follows the code point rule through the StringTools override (docs/string-index-units.md); test/differential/string_index_units covers length, charAt, charCodeAt, search, substr, and the iterators."
+      "classification": "covered-upstream-fallback",
+      "unitstdStatus": "adapted",
+      "next": "Keep covered by npm run test:unitstd-ruby and test/differential/string_index_units. Add haxe.io.Bytes.ofHex to run the UnicodeString.validate assertions.",
+      "notes": "The official expectations execute through generated Ruby, except those of UnicodeString.validate, which need haxe.io.Bytes.ofHex. The upstream UTF-16 branch follows the code point rule through the StringTools override (docs/string-index-units.md), and length lowers to the Ruby length."
     },
     {
       "module": "haxe.CallStack",
       "source": "haxe/CallStack.unit.hx",
       "classification": "ruby-override-needed",
       "unitstdStatus": "not-tracked",
-      "next": "Design a Ruby backtrace mapping before enabling upstream CallStack parity.",
-      "notes": "Ruby backtraces need target-specific normalization to look like Haxe stack items."
+      "next": "Keep covered by test/differential/call_stack_available. Map frames to Haxe lines before enabling upstream CallStack parity.",
+      "notes": "std/ruby/_std/haxe/NativeStackTrace.hx gives Ruby frames as Haxe stack items: the generated file, the line, and the Ruby method. They name no Haxe position."
     },
     {
       "module": "haxe.DynamicAccess",
@@ -455,16 +455,17 @@
       "classification": "covered-ruby-override",
       "unitstdStatus": "no-upstream-spec",
       "owner": "std/ruby/_std/haxe/io/Bytes.hx",
-      "next": "Keep covered through local runtime tests and adjacent upstream haxe.io fixtures.",
+      "next": "Keep covered by the differential fixtures bytes_api and bytes_streams and adjacent upstream haxe.io fixtures.",
       "notes": "No direct unitstd fixture exists, but Bytes is the base for BytesBuffer and future haxe.io parity."
     },
     {
       "module": "haxe.io.BytesBuffer",
       "source": "haxe/io/BytesBuffer.unit.hx",
-      "classification": "covered-upstream-fallback",
+      "classification": "covered-ruby-override",
       "unitstdStatus": "enabled",
+      "owner": "std/ruby/_std/haxe/io/BytesBuffer.hx",
       "next": "Keep covered by npm run test:unitstd-ruby.",
-      "notes": "The upstream BytesBuffer implementation runs over RubyHx Bytes."
+      "notes": "The override keeps the low eight bits of a byte and adds blocks with Array#concat. The differential fixture bytes_streams compares it with the interpreter."
     },
     {
       "module": "haxe.io.FPHelper",

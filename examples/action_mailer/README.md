@@ -25,11 +25,13 @@ A mail template that reads a local the mailer did not pass.
 
 In a plain Rails app, the template raises when the mail renders. With
 `deliver_later`, that happens inside a background job.
-(This is general Rails knowledge. This repository does not test it.)
+(`npm run test:plain-rails-claims` checks the missing local in a partial. The mail
+and its job are general Rails knowledge, which no test checks.)
 
 Try it: in `UserMailer.welcome`, delete `productName: "RailsHx"` from `locals`.
 The compile fails:
 
+<!-- error: mail-local-missing -->
 ```text
 Object requires field productName
 ```
@@ -41,6 +43,7 @@ action), an `only:` action that does not exist, or a misspelled header.
 Try it: in the `lifecycle` of `UserMailer`, change `replyTo` to `replyToo`.
 The compile fails:
 
+<!-- error: mail-header-typo -->
 ```text
 [RHX2032] defaults has no header option "replyToo".
 ```

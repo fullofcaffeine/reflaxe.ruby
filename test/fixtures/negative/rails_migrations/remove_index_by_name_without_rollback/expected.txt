@@ -1,0 +1,2 @@
+compile fails
+Main.hx:11: characters 62-112 : @:railsMigration RemoveIndexByName must be wrapped in Reversible(up, down) so RailsHx has an explicit rollback shape.

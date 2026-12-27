@@ -8,8 +8,12 @@ import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
 import reflaxe.data.ClassFuncData;
+import reflaxe.macros.TypeNames;
+import reflaxe.ruby.ast.RubyStringLiteral;
+import reflaxe.ruby.compiler.RubyTypeSnapshots;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsArtifactNamespace;
+import reflaxe.ruby.rails.RailsTestDeclarations.RailsTestDecl;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.metaStringParam as metadataStringParam;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
@@ -44,6 +48,19 @@ class RailsTestArtifacts {
 	/** Clears per-compilation duplicate tracking before Reflaxe starts a new run. **/
 	public function reset():Void {
 		emittedPaths = new Map<String, String>();
+	}
+
+	/** Writes one test, setup or teardown block of the adapter around its rendered body. **/
+	public static function block(decl:RailsTestDecl, body:Array<String>, adapter:RailsTestAdapter):String {
+		var name = RubyStringLiteral.quote(decl.description == null ? "unnamed test" : decl.description);
+		var head = switch [adapter, decl.kind] {
+			case [RailsMinitest, "test"]: "test " + name;
+			case [RailsRspec, "test"]: "it " + name;
+			case [RailsRspec, "setup"]: "before";
+			case [RailsRspec, "teardown"]: "after";
+			case [_, kind]: kind;
+		}
+		return [head + " do"].concat([for (line in body) "  " + line]).concat(["end"]).join("\n");
 	}
 
 	/** Validates one test declaration and returns its complete native artifact identity. **/
@@ -130,9 +147,10 @@ class RailsTestArtifacts {
 		defines it in the Rails test class. The caller passes the functions of
 		the test class and the inherited helpers that its tests reach
 		(`RailsTestHelpers`), so a helper of a Haxe base class can call such a
-		function too.
+		function too. The second parameter of the metadata is the only adapter
+		that needs the module, when the other one has it already.
 	**/
-	public static function includes(fields:Array<ClassFuncData>):Array<String> {
+	public static function includes(fields:Array<ClassFuncData>, adapter:RailsTestAdapter):Array<String> {
 		var modules:Array<String> = [];
 		function visit(expr:TypedExpr):Void {
 			switch (unwrapTypedExpr(expr).expr) {
@@ -141,7 +159,8 @@ class RailsTestArtifacts {
 						case TField(_, FStatic(_, fieldRef)):
 							var field = fieldRef.get();
 							var moduleName = metadataStringParam(field.meta, ":railsTestInclude", 0);
-							if (moduleName != null) {
+							var onlyAdapter = metadataStringParam(field.meta, ":railsTestInclude", 1);
+							if (moduleName != null && (onlyAdapter == null || (onlyAdapter == "rails.rspec") == (adapter == RailsRspec))) {
 								if (!~/^[A-Z][A-Za-z0-9_]*(::[A-Z][A-Za-z0-9_]*)*$/.match(moduleName)) {
 									Context.error("@:railsTestInclude must name a safe Ruby constant path.", field.pos);
 								}
@@ -186,14 +205,7 @@ class RailsTestArtifacts {
 			Context.error("@:railsChannelTest expects one @:railsChannel type, for example @:railsChannelTest(TodosChannel).", entries[0].pos);
 		}
 		var channelExpr = entries[0].params[0];
-		var channelClass = switch (typePath(channelExpr.expr)) {
-			case null: null;
-			case path:
-				switch (Context.getType(path)) {
-					case TInst(ref, _): ref.get();
-					case _: null;
-				}
-		}
+		var channelClass = metadataOwner(channelExpr, classType);
 		if (channelClass == null || !channelClass.meta.has(":railsChannel")) {
 			Context.error(RailsDiagnosticText.testOwnerNotAnnotated("@:railsChannelTest", "@:railsChannel", "@:railsChannelTest(TodosChannel)"),
 				channelExpr.pos);
@@ -225,14 +237,7 @@ class RailsTestArtifacts {
 				entries[0].pos);
 		}
 		var connectionExpr = entries[0].params[0];
-		var connectionClass = switch (typePath(connectionExpr.expr)) {
-			case null: null;
-			case path:
-				switch (Context.getType(path)) {
-					case TInst(ref, _): ref.get();
-					case _: null;
-				}
-		}
+		var connectionClass = metadataOwner(connectionExpr, classType);
 		if (connectionClass == null || !connectionClass.meta.has(":railsCableConnection")) {
 			Context.error(RailsDiagnosticText.testOwnerNotAnnotated("@:railsConnectionTest", "@:railsCableConnection",
 				"@:railsConnectionTest(ApplicationCableConnection)"),
@@ -264,7 +269,7 @@ class RailsTestArtifacts {
 	static function inheritedTypeArgs(classType:ClassType, expectedFullName:String):Null<Array<Type>> {
 		var cursor = classType.superClass;
 		while (cursor != null) {
-			var superClass = cursor.t.get();
+			var superClass = RubyTypeSnapshots.classOf(cursor.t);
 			var actualParams = cursor.params;
 			if (fullTypeName(superClass.pack, superClass.name) == expectedFullName) {
 				return actualParams;
@@ -284,14 +289,19 @@ class RailsTestArtifacts {
 		return null;
 	}
 
-	static function typePath(expr:ExprDef):Null<String> {
-		return switch (expr) {
-			case EConst(CIdent(name)): name;
-			case EField(owner, name):
-				var prefix = typePath(owner.expr);
-				prefix == null ? null : prefix + "." + name;
-			case _: null;
+	/**
+		The class that a test metadata parameter names. The build macro
+		`RubyExtensionMacro` already put the full path of an imported name there.
+	**/
+	static function metadataOwner(expr:Expr, testClass:ClassType):Null<ClassType> {
+		var path = TypeNames.pathOf(expr);
+		if (path == null) {
+			return null;
 		}
+		if (TypeNames.metadataType(path, testClass) == null) {
+			TypeNames.notFound(path, expr.pos);
+		}
+		return TypeNames.metadataClass(path, testClass);
 	}
 
 	static function adapterFor(classType:ClassType):RailsTestAdapter {
@@ -320,7 +330,7 @@ class RailsTestArtifacts {
 	static function extendsType(classType:ClassType, expectedFullName:String):Bool {
 		var cursor = classType.superClass;
 		while (cursor != null) {
-			var superClass = cursor.t.get();
+			var superClass = RubyTypeSnapshots.classOf(cursor.t);
 			if (fullTypeName(superClass.pack, superClass.name) == expectedFullName) {
 				return true;
 			}

@@ -29,6 +29,7 @@ class Main {
 		Sys.println(InventoryReport.average([4, 12, 7]));
 		Sys.println(Math.isNaN(InventoryReport.rootOfNegative()));
 		Sys.println(InventoryReport.countedYear());
+		Sys.println(InventoryReport.isCount(4) + " " + InventoryReport.isCount("bolt"));
 		var toUnits = StockUnits.fromDozens;
 		Sys.println(toUnits(3));
 	}

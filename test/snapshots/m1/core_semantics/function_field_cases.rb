@@ -16,11 +16,11 @@ class FunctionFieldCases
     end }}
   end
   def self.apply_to(ops, value)
-    return HXRuby.reflect_field(ops, "twice").call(value)
+    return HXRuby.function_field(ops, "twice").call(value)
   end
   def self.run()
     ops = FunctionFieldCases.make_ops()
-    puts(((("anonymous field call: " + HXRuby.stringify(HXRuby.reflect_field(ops, "inc").call())) + " ") + HXRuby.stringify(HXRuby.reflect_field(ops, "add").call(5))))
+    puts(((("anonymous field call: " + HXRuby.stringify(HXRuby.function_field(ops, "inc").call())) + " ") + HXRuby.stringify(HXRuby.function_field(ops, "add").call(5))))
     inferred_plus_one = ->(value) { (value + 1) }
     puts(((("inferred field call: " + HXRuby.stringify(inferred_plus_one.call(2))) + " ") + HXRuby.stringify(FunctionFieldCases.apply_to({"twice" => ->(value) { (value * 2) }}, 3))))
     nested_inner_label = ->() { "deep" }

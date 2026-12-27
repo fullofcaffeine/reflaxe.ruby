@@ -1,0 +1,4 @@
+compile fails
+Main.hx:11: characters 27-32 : { title : rails.active_record.Field<Post, String> } has no field titel
+Main.hx:12: characters 20-32 : errors(record).add: the record is a Post, but the field belongs to models.User.
+Main.hx:13: characters 20-27 : errors(record).add expects a field of the model, for example Todo.f.title.

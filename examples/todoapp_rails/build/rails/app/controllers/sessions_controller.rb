@@ -7,7 +7,7 @@ class SessionsController < ApplicationController
     if (guest == nil)
       guest = User.create(name: "Guest Workspace", email: "guest@example.test", role: "guest", password: "password123", password_confirmation: "password123")
     end
-    if ((guest == nil) || (!guest.persisted?()))
+    if (!guest.persisted?())
       self.flash()[:alert] = "The guest workspace could not be prepared. Please sign in with the seeded demo account."
       self.redirect_to(self.new_user_session_path(), status: :see_other)
       return

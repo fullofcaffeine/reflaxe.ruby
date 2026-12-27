@@ -15,6 +15,7 @@ import reflaxe.ruby.ast.RubyPrecedence;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fieldAccessRawName;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.isAbstract;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.staticCallInfo;
 import reflaxe.ruby.compiler.RubyStageTimes;
 
@@ -81,6 +82,9 @@ typedef RubySpecialCallHost = {
 	/** True under the `portable` profile. **/
 	var isPortable:() -> Bool;
 
+	/** True while a part of a view is lowered. **/
+	var inView:() -> Bool;
+
 	/** The `Kernel` names that the class being compiled shadows. **/
 	var shadowedKernelNames:() -> Array<String>;
 }
@@ -109,7 +113,6 @@ typedef RubySpecialCallMatchers = {
 	var actionMailer:RubyCallMatcher;
 	var railsTestAssertion:RubyStaticCallMatcher;
 	var railsTestRequest:RubyStaticCallMatcher;
-	var railsTestRequestParams:RubyStaticCallMatcher;
 	var railsTestDeclarationOutsideTests:(name:String, pos:Position) -> RubyExpr;
 	var actionCableStatic:RubyStaticCallMatcher;
 	var turboStreams:RubyStaticCallMatcher;
@@ -119,6 +122,7 @@ typedef RubySpecialCallMatchers = {
 	var actionMailerStatic:RubyStaticCallMatcher;
 	var railsPermitSpecField:Array<TypedExpr>->RubyExpr;
 	var railsPermitSpecNested:Array<TypedExpr>->RubyExpr;
+	var railsPermitSpecObject:Array<TypedExpr>->RubyExpr;
 }
 
 /**
@@ -305,6 +309,10 @@ class RubySpecialCalls {
 		"whereNotLte",
 		"whereNull",
 		"whereNotNull",
+		"whereAssociationIn",
+		"unscope",
+		"except",
+		"only",
 		"create",
 		"createBang",
 		"build",
@@ -325,6 +333,8 @@ class RubySpecialCalls {
 		"includes",
 		"preload",
 		"joins",
+		"leftJoins",
+		"left_joins",
 		"eagerLoad",
 		"eager_load",
 		"lock"
@@ -423,14 +433,34 @@ class RubySpecialCalls {
 		}
 	}
 
+	/**
+		`__resources__()` in `haxe.Resource`: the files of `--resource`, each as
+		`[name, data]` with the data in Base64. It is read when the call is
+		printed, so a compile server never writes the files of an earlier build.
+		The names are sorted: the same build must give the same file.
+	**/
+	static function embeddedResources():RubyExpr {
+		var resources = haxe.macro.Context.getResources();
+		var names = [for (name in resources.keys()) name];
+		names.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);
+		return RubyArray([
+			for (name in names)
+				RubyArray([RubyString(name), RubyString(haxe.crypto.Base64.encode(resources.get(name)))])
+		]);
+	}
+
 	/** The rows, in the order of the old matcher chain. **/
 	function table(m:RubySpecialCallMatchers):Array<RubySpecialCallEntry> {
 		return [
 			call([Identifier("__ruby__")], m.rubyInjection),
 			call([Unindexed], m.rubyExtensionExpr),
 			call([Unindexed], m.rubyPatch),
+			call([Unindexed], (callee, params) -> reflaxe.ruby.rails.RailsRoutePattern.call(callee, params, param -> host.compileParam([param], 0))),
+			call([Unindexed],
+				(callee, params) -> reflaxe.ruby.rails.RailsTranslationCalls.call(callee, params, param -> host.compileParam([param], 0), host.inView())),
 			call([Identifier("__is__")],
 				(_, params) -> host.hxrubyCall(RubyRuntimeHelper.IsOfType, [host.compileParam(params, 0), host.compileParam(params, 1)])),
+			call([Identifier("__resources__")], (_, _) -> embeddedResources()),
 			call(fields(ACTIVE_RECORD_RELATION_METHODS), m.activeRecordRelation),
 			call([StaticOwner("rails.active_record.ProjectionRuntime")], m.activeRecordProjection),
 			call([StaticOwner("rails.active_record.GroupRuntime")], m.activeRecordGroup),
@@ -438,16 +468,27 @@ class RubySpecialCalls {
 			call(fields(STRING_METHODS), compileStringCall),
 			call(fields(ARRAY_METHODS), compileArrayCall),
 			call(fields(["notice", "alert", "noticeNow", "alertNow", "get", "set", "delete"]), m.actionControllerStore),
-			call([Field("get")], m.actionControllerParams),
+			call(fields(["get", "route"]), m.actionControllerParams),
 			call([StaticOwner("rails.action_controller.ParamsRuntime")], m.actionControllerParamsRuntime),
 			call([Field("head")], m.actionControllerResponse),
 			call(fields(ACTIVE_STORAGE_ATTACHMENT_METHODS), m.activeStorage),
 			call([Unindexed], m.actionCable),
 			call(fields(["param", "add", "addUnchecked"]), m.actionMailer),
 			staticCall([StaticOwner("String")], compileStringStaticCall),
-			staticCall([StaticOwner("rails.test.Assert"), StaticOwner("rails.test.ActionCableAssert")], m.railsTestAssertion),
-			staticCall([StaticOwner("rails.test.Request")], m.railsTestRequest),
-			staticCall([StaticOwner("rails.test.RequestParams")], m.railsTestRequestParams),
+			// The length of a Ruby String is its number of characters, so the loop of the std is not necessary.
+			staticCall([StaticOwner("_UnicodeString.UnicodeString_Impl_")],
+				(info, params) -> info.name == "get_length"
+					&& params.length == 1 ? RubyCall(host.compileParam(params, 0), "length", []) : null),
+			staticCall([
+				StaticOwner("rails.test.Assert"),
+				StaticOwner("rails.test.MembershipAssert"),
+				StaticOwner("rails.test.TimeTravel"),
+				StaticOwner("rails.test.ActionCableAssert"),
+				StaticOwner("rails.test.ActiveJobAssert"),
+				StaticOwner("rails.test.ActionMailerAssert"),
+				StaticOwner("rails.test.Fixtures")
+			], m.railsTestAssertion),
+			staticCall([StaticOwner("rails.test.Request"), StaticOwner("rails.test.RequestParams")], m.railsTestRequest),
 			{
 				keys: [StaticOwner("rails.test.Dsl")],
 				lower: site -> switch (site.info.name) {
@@ -466,7 +507,9 @@ class RubySpecialCalls {
 				StaticOwnerName("Attachable_Impl_"),
 				StaticOwner("rails.active_storage.Attachables"),
 				StaticOwnerName("Attachables_Impl_")
-			].concat([for (name in ACTIVE_STORAGE_ATTACHMENT_METHODS) StaticField(name)]), m.activeStorageStatic),
+			].concat([for (name in ACTIVE_STORAGE_ATTACHMENT_METHODS) StaticField(name)]),
+				m.activeStorageStatic),
+			staticCall([StaticOwnerName("SignedId_Impl_")], m.activeStorageStatic),
 			staticCall([StaticField("raise")], m.activeJobStatic),
 			staticCall([
 				StaticOwner("rails.action_mailer.Attachments"),
@@ -480,6 +523,7 @@ class RubySpecialCalls {
 			staticCall([StaticOwner("rails.action_controller.PermitSpec")], (info, params) -> switch (info.name) {
 				case "field": m.railsPermitSpecField(params);
 				case "nested": m.railsPermitSpecNested(params);
+				case "object": m.railsPermitSpecObject(params);
 				case _: null;
 			}),
 			staticCall([
@@ -537,7 +581,7 @@ class RubySpecialCalls {
 		casts arrive here as the same calls as the explicit `Symbol.of(...)`/`toString()`.
 	**/
 	function compileRubySymbolStaticCall(info:RubyStaticCallInfo, params:Array<TypedExpr>):Null<RubyExpr> {
-		if (info.owner != "ruby.Symbol" && !StringTools.endsWith(info.owner, ".Symbol_Impl_")) {
+		if (!isAbstract(info.owner, "ruby.Symbol")) {
 			return null;
 		}
 		if (info.name == "of") {
@@ -859,7 +903,9 @@ class RubySpecialCalls {
 	function lowerStringStatic(name:String, params:Array<TypedExpr>, operands:RubyMemberOperands):Null<RubyExpr> {
 		return switch name {
 			case "fromCharCode" if (params.length == 1):
-				RubyRawExpr("(" + operands.print(params[0]) + ").chr(Encoding::UTF_8)");
+				// The 65.0 of a JSON text is an Int in Haxe. `to_i` would also accept nil.
+				var code = operands.print(params[0]);
+				RubyRawExpr((RubyDynamicValueSemantics.isDynamic(params[0]) ? "Integer(" + code + ")" : "(" + code + ")") + ".chr(Encoding::UTF_8)");
 			case _:
 				null;
 		}

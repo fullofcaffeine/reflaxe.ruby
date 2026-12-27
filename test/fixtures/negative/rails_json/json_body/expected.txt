@@ -1,0 +1,10 @@
+compile fails
+Main.hx:13: characters 12-20 : [RHX2073] jsonBody cannot read this type. The field `day` has the type Date, which JSON does not have. Use a structure, String, a number, Bool, an enum abstract, Array or haxe.DynamicAccess, and convert the value in the action.
+Main.hx:17: characters 12-19 : [RHX2073] jsonBody cannot read this type. The field `inner.counts` has the type haxe.ds.Map<String, Int>, which JSON does not have. Use a structure, String, a number, Bool, an enum abstract, Array or haxe.DynamicAccess, and convert the value in the action.
+Main.hx:21: characters 12-16 : [RHX2073] jsonBody cannot read this type. The field `children[]` contains Tree again, and a body has no fixed depth then. Read the inner part with a type of its own.
+Main.hx:25: characters 12-16 : [RHX2073] jsonBody cannot read this type. The field `values[]` can be null, and Rails removes each null from a list. Use a structure with an optional field for the element.
+Main.hx:29: characters 12-16 : [RHX2073] jsonBody cannot read this type. The field `data` is Dynamic, so nothing can check it. Give it a structure type.
+Main.hx:33: characters 12-22 : jsonBody takes the name of a structure type, for example jsonBody(OrderRequest).
+Main.hx:37: characters 12-19 : Type not found : Missing
+Main.hx:41: characters 18-21 : Good has no field nam (Suggestion: name)
+Main.hx:45: characters 3-39 : String should be Int

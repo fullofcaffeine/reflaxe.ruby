@@ -146,8 +146,8 @@ RailsHx build files, app-local Rake entrypoints, and a small typed app graph:
 - `src_haxe/views/ApplicationLayoutView.hx`: typed HHX layout that emits
   `app/views/layouts/application.html.erb` with Rails CSRF/CSP, stylesheet, and
   importmap helpers.
-- `src_haxe/views/HomeIndexView.hx`: typed HHX page with a `HomeIndexLocals`
-  object, proving locals/completion before Rails receives ERB.
+- `src_haxe/views/HomeIndexView.hx`: typed HHX page whose `render` parameters are its
+  locals, so Haxe checks them before Rails receives ERB.
 - `src_haxe/routes/AppRoutes.hx`: Haxe-owned `@:railsRoutes` root route that
   emits normal `config/routes.rb`.
 - `src_haxe/routes/Routes.hx`: placeholder typed route-helper extern file. It
@@ -249,7 +249,7 @@ class Todo extends rails.active_record.Base<Todo> {
 	@:railsColumn({index: true})
 	public var completed:Null<Bool>;
 
-	@:railsColumn({dbType: "decimal"})
+	@:railsColumn({dbType: "decimal", precision: 10, scale: 2})
 	public var price:Null<Float>;
 
 	@:railsColumn({nullable: false})
@@ -351,6 +351,41 @@ valid after `models.Todo` grows a `status` field because the current model is us
 to prove the table and follow-up references are real, not to rewrite migration
 history. RailsHx still rejects duplicate additions inside the same migration
 snapshot, so a generator cannot emit the same column twice by accident.
+
+#### Old Migrations And The Models Of Today
+
+`knownModels` gives the columns that a model has today. An old migration names the
+columns of its own time. When `Note.title` becomes `Note.heading`, an old
+`AddIndex("notes", "title", {})` is still right, because the column exists when the
+migration runs. Three rules were compared:
+
+| Rule | Finds a typo in an old migration | Work for the author | Problem |
+| --- | --- | --- | --- |
+| Save the columns of the model in the migration when it is made | Yes | Each migration carries a list, and hand-written ones need a generator run | A second copy of the schema that can be wrong. Existing migrations have none. |
+| Take the columns from the earlier migrations | Yes | None | It does not see a Rails-owned Ruby migration. |
+| Do not check old migrations | No | The author or a tool must mark a migration as old | A migration that has not run in production is unchecked too. |
+
+RailsHx uses the second rule, together with the models of today. A name is right if
+a known model has it, or if the earlier Haxe migrations give it. The compiler
+replays the migrations in timestamp order after it has read all of them
+(`RailsMigrationNameHistory`). The rule only accepts more than before: a name is
+reported if neither source has it. So a table from a Rails-owned Ruby migration
+needs `knownModels` or `externalTables`, as before.
+
+Limits:
+
+- A migration with `models` creates its tables from the models of today. A column
+  that you rename in the model also has the new name in that create migration, and
+  on a new database a later migration that uses the old name fails. The compiler
+  reports it. For an app with users, write `CreateTable` with explicit columns, as
+  `hxruby:migration` does, or replace `models` with those operations before you
+  rename.
+- For the same reason, the create migration gets a column that a later
+  `AddColumn` also adds. The compiler finds this and leaves the column out of the
+  create migration (`RailsMigrationModelTables`). The old text of that file could
+  not run on a new database, so no database needs it.
+- A new migration can still name a column that only an older schema has when a
+  known model of today has it under that name. Rails reports that when it runs.
 
 Example Haxe source:
 
@@ -496,6 +531,25 @@ bin/rails generate hxruby:adopt --template legacy/badge --locals label:String,to
 bin/rails generate hxruby:adopt --service LegacyPriceFormatter --rbs sig/legacy_price_formatter.rbs
 ```
 
+### Associations of a Rails-owned model
+
+`hxruby:adopt --schema --models` only tests that `app/models/<model>.rb`
+exists. It does not read the file. Devise adoption is the only path that reads a
+model file, and it reads one `devise` line.
+
+The task `hxruby:models` compares a contract with the running app
+([Check The Contracts](railshx-gradual-adoption.md#check-the-contracts)). It is a
+Rails task and not a compiler check, because a text search is not enough:
+`has_many` can be in a concern, in a loop, or behind a class macro of a gem, and
+a static check would then report correct contracts.
+
+1. The compiler writes `.railshx/models.haxe.json` (`RailsModelContracts`).
+2. `HXRuby::ModelContracts` runs in `rails runner` and reads
+   `reflect_on_association` and `columns_hash`, which Rails itself uses.
+3. It prints each difference and changes no file. What only Ruby declares is a
+   note. A wrong contract fails the task only with `STRICT=1`, as in
+   `hxruby:translations`.
+
 Explicit RBS service adoption is strict and fail-closed. It canonicalizes the
 signature file inside the app root and emits only fully supported positional
 scalar, nilable, `Symbol`, and `Array<T>` signatures. Unsupported/open types,
@@ -561,7 +615,8 @@ instead.
 
 Do not silently merge generated Haxe routes into a hand-written Rails route
 file. Use explicit source-of-truth modes, generated headers, manifest entries,
-or future marker blocks. The focused compiler fixture is
+or marker blocks. The scaffold adds its route below a marker comment and prints
+that it did. The focused compiler fixture is
 `examples/rails_routes_dsl`; the full app fixture is `examples/todoapp_rails`.
 
 Scaffold follows the same mode names:
@@ -600,12 +655,12 @@ runners; it gives app authors a typed Haxe source path for the same Rails
 workflow.
 
 ```bash
-bin/rails generate hxruby:scaffold Todo title:String --controller --routes=haxe
-bin/rails generate hxruby:scaffold Todo title:String --controller --routes=snippet
-bin/rails generate hxruby:scaffold Todo title:String --controller --routes=rails
-bin/rails generate hxruby:scaffold Todo title:String --controller --routes=none
-bin/rails generate hxruby:scaffold Todo title:String --controller --skip-tests
-bin/rails generate hxruby:scaffold Message body:String --controller --hotwire
+bin/rails generate hxruby:scaffold Todo title:string! --routes=haxe
+bin/rails generate hxruby:scaffold Todo title:string! --routes=snippet
+bin/rails generate hxruby:scaffold Todo title:string! --routes=rails
+bin/rails generate hxruby:scaffold Todo title:string! --routes=none
+bin/rails generate hxruby:scaffold Todo title:string! --skip-tests
+bin/rails generate hxruby:scaffold Message body:string! --hotwire
 ```
 
 The scaffold default is `haxe` for greenfield code and emits a typed
@@ -620,12 +675,12 @@ files under `test/generated/**` for Rails to run. `--skip-tests` is an explicit
 adoption option for apps that already have a different test source of truth,
 and target-native Ruby/Rails tests can still live beside the Haxe source.
 
-With `--controller`, scaffold composes the controller generator's typed HHX
-view path: the index action renders `Template.of(IndexView)` with typed locals,
-and Rails receives normal `app/views/**/*.html.erb` output from the compiler.
+The scaffold writes the seven actions of `rails generate scaffold`, one form view
+for new and edit, and a request test for each action. `--skip-controller` leaves
+them out. Rails receives normal `app/views/**/*.html.erb` output from the compiler.
 
-`--hotwire` is an explicit realtime-resource option and therefore requires
-`--controller`; ordinary CRUD scaffolds remain free of broadcasts. It emits
+`--hotwire` is an explicit realtime-resource option and requires the pages;
+ordinary CRUD scaffolds remain free of broadcasts. It emits
 separate browser-safe `@:hotwireHooks` and server-only `@:hotwireContract`
 classes, an HHX index subscription with a statically owned target, a typed row
 partial reused for the initial list and create broadcasts, and

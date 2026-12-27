@@ -35,45 +35,30 @@ package controllers;
 
 import models.Todo;
 import rails.action_controller.Status;
-import rails.action_view.Template;
-import rails.macros.ParamsMacro;
-import rails.macros.ViewMacro;
+import rails.macros.ControllerDsl.*;
 import routes.Routes;
 import views.TodoIndexView;
-import views.TodoIndexLocals;
 
 @:railsController
 class TodosController extends rails.action_controller.Base {
-	static final lifecycle = [];
-
 	public function index() {
 		var todos = Todo.incomplete()
 			.includes(Todo.a.user)
 			.order(Todo.f.title.asc())
 			.limit(10)
 			.toArray();
-
-		var locals:TodoIndexLocals = {
-			todos: todos,
-			todoCount: todos.length,
-			typedColumnCount: Todo.typedColumnCount(),
-			sampleUser: null
-		};
-
-		ViewMacro.renderTemplate(this, Template.of(TodoIndexView), locals);
+		renderView(TodoIndexView, {todos: todos, todoCount: todos.length});
 	}
 
 	public function create() {
-		var attrs = ParamsMacro.requirePermit(
-			this.params(),
-			Todo.railsParamKey,
-			[Todo.f.title, Todo.f.notes, Todo.f.userId],
-			{metadata: ["source"], tags: []}
-		);
-
-		Todo.create(attrs);
+		Todo.create(permit(Todo, [title, notes]));
 		flash.notice("Todo queued");
-		redirectToOptions({action: "index", status: Status.seeOther});
+		redirectToLocation(Routes.todosPath(), {status: Status.seeOther});
+	}
+
+	public function show() {
+		var todo = Todo.find(params().route("id"));
+		render({plain: todo.title});
 	}
 }
 ```
@@ -81,21 +66,45 @@ class TodosController extends rails.action_controller.Base {
 Generated Ruby is Rails-shaped:
 
 ```ruby
-class TodosController < ActionController::Base
+class TodosController < ApplicationController
   def index()
-    todos__hx0 = Models::Todo.incomplete().includes(:user).order(title: :asc).limit(10).to_a()
-    locals__hx0 = {todos: todos__hx0, todo_count: todos__hx0.length, typed_column_count: 5, sample_user: nil}
-    self.render(template: "controllers/todos/index", locals: locals__hx0)
+    todos = Todo.incomplete().includes(:user).order(title: :asc).limit(10).to_a()
+    self.render(template: "controllers/todos/index", locals: {todos: todos, todo_count: todos.length})
   end
-
   def create()
-    attrs__hx0 = self.params().require("todo").permit([:title, :notes, :user_id, {metadata: [:source]}, {tags: []}])
-    Models::Todo.create(attrs__hx0)
+    Todo.create(self.params().require("todo").permit([:title, :notes]))
     self.flash()[:notice] = "Todo queued"
-    self.redirect_to(action: "index", status: :see_other)
+    self.redirect_to(self.todos_path(), status: :see_other)
+  end
+  def show()
+    todo = Todo.find(self.params()[:id])
+    self.render(plain: todo.title)
   end
 end
 ```
+
+### Route Params
+
+`params().route("id")` reads a segment of the route. Its type is `PathParam`:
+the text of the URL, which is never null. `find` takes it for an integer key
+and for a `String` key such as a UUID.
+
+- Rails converts the text, as in `Todo.find(params[:id])`. When the text names
+  no record, for example `/todos/abc`, Rails answers 404. You write no
+  conversion and no fallback.
+- When a `@:railsRoutes` class routes to the action, the compiler checks the
+  name. In an action below `/projects/:project_id/todos/:id`, the names are
+  `"project_id"` and `"id"`.
+
+<!-- error: route-param-typo -->
+```text
+[RHX2063] TodosController.complete: the route /todos/:id/complete has no segment "idd". Did you mean "id"? For a query parameter, use params().get("idd").
+```
+
+- An optional segment, such as `:year` in `reports(/:year)`, can be absent.
+  Read it with `params().get("year")`, which is a `Null<String>`.
+- In an app with a Rails-owned `config/routes.rb`, the compiler does not know
+  the segments and does not check the name.
 
 ### The `new` Action
 
@@ -107,7 +116,7 @@ reaches a `newAction` method without the metadata:
 ```haxe
 @:native("new")
 public function newAction():Void {
-	ViewMacro.renderTemplate(this, Template.of(InvoiceNewView), {
+	renderView(InvoiceNewView, {
 		formInvoice: Invoice.build({})
 	});
 }
@@ -242,6 +251,21 @@ under `app/views/admin/posts/`. Models, mailers, jobs, and channels follow
 the same rule below `models`, `mailers`, `jobs`, and `channels`; an
 association to a namespaced model gets its `class_name:` from the field type.
 
+When your packages have another layout, `@:native` gives the Rails name:
+
+```haxe
+package exports;
+
+@:railsController
+@:native("Reporting::ExportsController")
+class ExportsController extends controllers.ApplicationController {}
+```
+
+The class is `Reporting::ExportsController` in
+`app/controllers/reporting/exports_controller.rb`, and a typed route to it is
+`reporting/exports#create`. This works for models, mailers, jobs, and channels
+too. The key of a model form has the namespace, as in Rails.
+
 Packages above the root do not namespace. Two classes that map to one Rails
 file (`shop.controllers.PostsController` and `blog.controllers.PostsController`)
 stop the compile.
@@ -274,7 +298,25 @@ namespace from these names only when the module calls `isolate_namespace`
 
 ## Strong Params
 
-Prefer model-owned field refs:
+For a JSON body that is not the columns of one model, use `jsonBody`
+([JSON API Guide](railshx-json-guide.md#a-request-body)).
+
+`permit` of `rails.macros.ControllerDsl` names the model and its attributes:
+
+```haxe
+var todo = Todo.build(permit(Todo, [title, notes]));
+```
+
+```ruby
+todo = Todo.new(self.params().require("todo").permit([:title, :notes]))
+```
+
+Each name must be a `@:railsColumn` or a `@:railsExternalAttribute` of the
+model. Rails drops a misspelled name and gives no error. Haxe stops the compile at the
+name and proposes the correct one.
+
+`ParamsMacro.requirePermit` does the same with field refs. Use it for nested
+params, or outside a controller:
 
 ```haxe
 ParamsMacro.requirePermit(
@@ -300,6 +342,49 @@ string-key anonymous-object carrier used by inline typed writes, and no
 `Dynamic`, cast, wrapper object, or field-by-field reprojection is involved.
 `ParamsMacro.mergeField(attrs, Todo.f.userId, currentUser.id)` preserves the
 same model scope and rejects a field ref from another model.
+
+### JSON Columns
+
+A column with `dbType: "json"` or `"jsonb"` takes any JSON value: an object, an
+array, or a plain value. Name it like each other column:
+
+```haxe
+Category.create(permit(Category, [title, prefs]));
+```
+
+```ruby
+self.params().require("category").then { |attributes| attributes.except(:prefs).permit([:title]).merge(attributes.slice(:prefs).to_unsafe_h()) }
+```
+
+Only `prefs` arrives in full. `permit` still checks each other key, so a request
+cannot set a column that you did not name. RailsHx does not use
+`permit(prefs: {})`, because Rails then drops an array of objects.
+
+The keys in `prefs` come from the request. To accept only some of them, name
+them in the fourth argument of `ParamsMacro.requirePermit`. Then only these
+keys arrive.
+
+Write such a key as the type of the column has it. A JSON value keeps the Haxe
+names of its keys, so `{prefs: ["fontSize"]}` permits `:fontSize`. In a column
+without a list of keys, such as `Dynamic`, the name gets the Ruby spelling
+`:font_size`.
+
+A JSON column inside nested params takes a plain value, an object, or an array
+of plain values. For an array of objects, Rails needs the keys, and RailsHx
+takes them from the type of the column. A column `steps` with the type
+`Array<{title:String, ?dueOn:String}>` gives:
+
+```ruby
+{cards_attributes: [:steps, {steps: [:title, :dueOn]}, {steps: {}}, {steps: []}]}
+```
+
+A key that the type does not have is dropped. A type without a fixed list of keys,
+such as `Array<Dynamic>`, gives warning `RHX2058`, and
+`-D reflaxe_ruby_strict_nested_json` makes it an error. A column with the type
+`Dynamic` or `{}` gives no warning, and Rails still drops an array of objects
+there.
+
+### Nested Params
 
 Nested strong params use the optional fourth argument:
 
@@ -334,12 +419,8 @@ the permitted field belongs to a different model than the typed params root.
 
 ## Lifecycle
 
-Every `@:railsController` class must declare a static `lifecycle` field. Use an
-empty declaration list when the controller has no filters or rescues:
-
-```haxe
-static final lifecycle = [];
-```
+A controller declares its filters and rescues in a static `lifecycle` field. A
+controller without filters needs no such field.
 
 Lifecycle declarations are contextual to `@:railsController`. Haxe does not
 allow arbitrary function calls directly in a class body, so RailsHx uses the
@@ -400,7 +481,7 @@ rescue_from ActiveRecord::RecordNotFound, with: :not_found
 rescue_from ActionController::InvalidAuthenticityToken, with: :csrf_failure
 
 def authenticate_user()
-  method__hx0 = self.request().request_method()
+  method = self.request().request_method()
 end
 ```
 
@@ -412,6 +493,20 @@ exists as a checked interop escape when no typed exception extern exists yet.
 `skipBeforeAction`, `skipAfterAction`, and `skipAroundAction` use the same typed
 method/action validation as the corresponding filter declarations and lower to
 ordinary Rails `skip_*_action` class macros.
+An `aroundAction` handler takes the action as its block and calls it where the
+action runs:
+
+```haxe
+static final lifecycle = {
+	aroundAction(useLocale);
+};
+
+@:rubyBlockArg
+function useLocale(action:() -> Void):Void {
+	I18n.withLocale(I18n.defaultLocale, action);
+}
+```
+
 `protectFromForgery(...)` keeps the Rails concept recognizable while avoiding
 raw symbol strings in Haxe: `ForgeryProtectionStrategy.exception` lowers to
 `:exception`, and `only`/`except` entries are checked against real controller
@@ -427,6 +522,7 @@ Rails controller stores are typed facades over Rails runtime objects. `flash`
 and `cookies()` store `String` values. `session()` takes typed
 `SessionKey<T>` keys:
 
+<!-- source: test/docs_diagnostics/app/shared/TodoSession.hx -->
 ```haxe
 import rails.action_controller.SessionKey;
 
@@ -434,7 +530,12 @@ class TodoSession {
 	public static inline final visitCount = SessionKey.int("visit_count");
 	public static inline final lastPath = SessionKey.string("last_path");
 }
+```
 
+In a controller action:
+
+<!-- compile: action -->
+```haxe
 flash.notice("Todo queued");
 var visits:Null<Int> = session().get(TodoSession.visitCount);
 session().set(TodoSession.visitCount, (visits == null ? 0 : visits) + 1);
@@ -470,7 +571,15 @@ ActiveSupport writes it as `null`.
   letters, digits, and underscores, and rejects the keys that Rails writes
   itself (`session_id`, `_csrf_token`, `flash`).
 - `get` and `delete` return `Null<T>`; `set` takes a `T`. A wrong value type
-  is a compile error (`String should be Int`).
+  is a compile error (`String should be Int`<!-- error: session-value-type -->).
+- A flash message other than `notice` and `alert` can have a declared name too:
+  `static inline final warning = FlashKey.of("warning");`, then
+  `flash.set(TodoFlash.warning, "...")`. A
+  [request test](railshx-haxe-authored-testing-design.md#flash-session-and-cookies)
+  reads the flash, the session and the cookies with the same keys.
+- A cookie name can be declared in the same way:
+  `static inline final filter = CookieKey.of("todo_filter");`, then
+  `cookies().set(TodoCookies.filter, "open")`.
 - Declare keys `static inline final`: Haxe copies each key into its uses, so no
   Ruby code holds it. A `static final` key works the same way in session
   calls, and its class keeps the name as a class-level `String`. A key passed
@@ -490,6 +599,7 @@ is `SessionKey.string("last_todo_title")`. Compile with
 
 Request/response facades stay Rails-native:
 
+<!-- compile: action -->
 ```haxe
 var method = request.requestMethod();
 var path = request.path();
@@ -509,19 +619,19 @@ var status = response.status();
 Generated Ruby:
 
 ```ruby
-method__hx0 = self.request().request_method()
-path__hx0 = self.request().path()
-wants_json__hx0 = self.request().format().json?()
-format_name__hx0 = self.request().format().to_s()
-accepted_formats__hx0 = self.request().accepts()
-negotiated_formats__hx0 = self.request().formats()
-preferred_format__hx0 = self.request().negotiate_mime([Mime[:html], Mime[:json]])
-content_mime_type__hx0 = self.request().content_mime_type()
-media_type__hx0 = self.request().media_type()
+method = self.request().request_method()
+path = self.request().path()
+wants_json = self.request().format().json?()
+format_name = self.request().format().to_s()
+accepted_formats = self.request().accepts()
+negotiated_formats = self.request().formats()
+preferred_format = self.request().negotiate_mime([Mime[:html], Mime[:json]])
+content_mime_type = self.request().content_mime_type()
+media_type = self.request().media_type()
 self.request().variant = [:phone]
-wants_phone__hx0 = self.request().variant().phone?()
-variant_name__hx0 = self.request().variant().to_s()
-status__hx0 = self.response().status()
+wants_phone = self.request().variant().phone?()
+variant_name = self.request().variant().to_s()
+status = self.response().status()
 ```
 
 The Haxe `request.setVariant(...)` facade is mapped to Ruby's `variant=` writer.
@@ -546,6 +656,7 @@ select variants for template lookup; raw strings are rejected at compile time.
 
 Use typed status tokens where Rails expects symbols:
 
+<!-- compile: action -->
 ```haxe
 render({json: attrs, status: Status.created});
 head(Status.noContent);
@@ -554,7 +665,7 @@ head(Status.noContent);
 Generated Ruby:
 
 ```ruby
-self.render(json: attrs__hx0, status: :created)
+self.render(json: attrs, status: :created)
 self.head(:no_content)
 ```
 
@@ -563,7 +674,7 @@ Each `render({...})` field names what Rails accepts there, instead of
 
 | Field | Type | Accepts |
 | --- | --- | --- |
-| `json` | `RenderJson` | Any value: Rails calls `to_json` on it, or sends a `String` as JSON text that is already encoded. The payload stays open because Rails and the app own the encoding; the field cannot be read back as `Dynamic`. |
+| `json` | `RenderJson` | A structure, a list, or a plain value. Rails sends a `String` as JSON text that is already encoded. A model, which would send all its columns, and a value without a JSON form give a warning, or an error with `-D reflaxe_ruby_strict_json`. `asJson(todo, TodoJson)` makes a structure from a record. See the [JSON API Guide](railshx-json-guide.md). |
 | `turboStream` | `TurboStreamBody` | One `TurboStream` action from `TurboStreams.*`, or an array of them. Hand-written markup, which Rails sends unescaped, is `TurboStream.unchecked(markup)`; a bare markup `String` still compiles with a deprecation warning, and is an error with `-D reflaxe_ruby_strict_turbo_streams`. |
 | `layout` | `RenderLayout` | A typed `Layout` (`Template.layout(View)`, `Layout.named(...)`), a layout name, or a `Bool`. Other values raise `ArgumentError` in Rails, and fail the Haxe compile here. |
 | `locals` | `RenderLocals` | An object. A hand-written `render({template: "path", locals: {...}})` warns that nothing checks the locals against the template; see below. |
@@ -576,6 +687,7 @@ option-hash redirects. Raw string status values are rejected; use `Status.*` or
 
 Use `sendFile(...)` and `sendData(...)` for Rails download responses:
 
+<!-- compile: action -->
 ```haxe
 sendFile("/tmp/todos.csv", {
 	filename: "todos.csv",
@@ -596,7 +708,7 @@ Generated Ruby remains ordinary Rails:
 
 ```ruby
 self.send_file("/tmp/todos.csv", filename: "todos.csv", type: "text/csv", disposition: "attachment", status: :ok)
-self.send_data(csv_body__hx0, filename: "todos.csv", type: "text/csv", disposition: "inline", status: :ok)
+self.send_data(csv_body, filename: "todos.csv", type: "text/csv", disposition: "inline", status: :ok)
 ```
 
 `SendDisposition.inlineContent` uses the Rails value `"inline"` while avoiding
@@ -605,6 +717,7 @@ use `Status.*` or `Status.named(...)`.
 
 Use `freshWhen(...)` and `stale(...)` for Rails conditional GET helpers:
 
+<!-- compile: action -->
 ```haxe
 freshWhen({etag: "todos-index"});
 var cacheIsStale = stale({weakEtag: "todos-index", template: "controllers/todos/index"});
@@ -614,7 +727,7 @@ Generated Ruby remains ordinary Rails:
 
 ```ruby
 self.fresh_when(etag: "todos-index")
-cache_is_stale__hx0 = self.stale?(weak_etag: "todos-index", template: "controllers/todos/index")
+cache_is_stale = self.stale?(weak_etag: "todos-index", template: "controllers/todos/index")
 ```
 
 `FreshnessOptions` keeps the common ETag/template kwargs typed and lowers Haxe
@@ -624,6 +737,7 @@ compiler has enough evidence to validate them.
 
 Rails `respond_to` blocks use the typed responder collector:
 
+<!-- compile: action -->
 ```haxe
 respondTo(function(format) {
 	format.html(function() {
@@ -650,30 +764,38 @@ Rails response branch.
 
 ## Rendering Typed Templates
 
-Controllers render RailsHx-owned templates through `Template<TLocals>`:
+`renderView` of `rails.macros.ControllerDsl` renders a view class:
 
 ```haxe
-var locals:TodoIndexLocals = {
-	todos: todos,
-	todoCount: todos.length,
-	typedColumnCount: Todo.typedColumnCount(),
-	sampleUser: User.first()
-};
+renderView(TodoIndexView, {todos: todos, todoCount: todos.length});
 
-ViewMacro.renderTemplate(this, Template.of(TodoIndexView), locals);
+// With a status, for a form with errors. `layout` is a view class or `false`.
+renderView(TodoIndexView, {todos: todos, todoCount: todos.length}, {
+	status: Status.unprocessableEntity,
+	layout: AdminLayoutView
+});
 ```
+
+`ViewMacro.renderTemplate(controller, Template.of(TodoIndexView), locals)` has
+the same checks. Use it when the controller is not `this`.
 
 Haxe checks the locals object before Rails runs. Generated Ruby is ordinary
 Action View rendering:
 
 ```ruby
 self.render(template: "controllers/todos/index", locals: {
-  todos: todos__hx0,
-  todo_count: todos__hx0.length,
-  typed_column_count: 5,
-  sample_user: Models::User.first()
+  todos: todos,
+  todo_count: todos.length
 })
 ```
+
+A local that the view does not declare is warning `RHX2009`, because the view
+cannot read it. Remove it, or add it to the locals type of the view. Rails gives
+the locals of a render to the layout too, so a local that the layout view of
+`renderTemplateWithLayout` declares is not reported.
+`-D reflaxe_ruby_strict_undeclared_locals` makes the warning an error, which
+becomes the default in the next major release. A view without required locals
+takes `{}`.
 
 For existing ERB, use `Template.existing("path") : Template<TLocals>` from the
 gradual-adoption guide. RailsHx should not overwrite Rails-owned ERB.
@@ -693,7 +815,7 @@ Use the todoapp as the executable controller reference:
 
 ```bash
 npm run test:action-controller-params
-npm run test:todoapp-rails
+npm run test:negative -- rails_params
 npm run test:rails-integration
 npm run test:rails-runtime
 ```

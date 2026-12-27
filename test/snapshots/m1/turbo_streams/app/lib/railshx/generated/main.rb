@@ -43,11 +43,10 @@ class Main
   def self.main()
     append_locals = {"domId" => "todo_1", "title" => "Ship typed Turbo Streams", "completed" => false}
     replace_locals = {"domId" => "todo_1", "title" => "Ship typed Turbo Streams, but polished", "completed" => true}
-    dynamic_locals = append_locals
     turbo_stream.append("todos", partial: "todos/todo", locals: {completed: (append_locals)["completed"], dom_id: (append_locals)["domId"], title: (append_locals)["title"]})
     turbo_stream.replace("todos", partial: "todos/todo", locals: {completed: (replace_locals)["completed"], dom_id: (replace_locals)["domId"], title: (replace_locals)["title"]})
     turbo_stream.update("todos", partial: "todos/todo", locals: {dom_id: "todo_2", title: "Inline locals still work", completed: false})
-    turbo_stream.prepend("todos", partial: "todos/todo", locals: dynamic_locals)
+    turbo_stream.prepend("todos", partial: "todos/todo", locals: {completed: (append_locals)["completed"], dom_id: (append_locals)["domId"], title: (append_locals)["title"]})
     turbo_stream.before("todos", partial: "todos/todo", locals: {dom_id: "todo_before", title: "Inserted before the list", completed: false})
     turbo_stream.after("todos", partial: "todos/todo", locals: {dom_id: "todo_after", title: "Inserted after the list", completed: false})
     turbo_stream.remove("todos")

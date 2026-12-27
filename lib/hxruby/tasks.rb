@@ -5,7 +5,6 @@ require "fileutils"
 require "json"
 require "open3"
 require "shellwords"
-require "pathname"
 require "tempfile"
 require "digest"
 require "hxruby/compile_server"
@@ -20,10 +19,13 @@ require "hxruby/generators/controller"
 require "hxruby/generators/mailer"
 require "hxruby/generators/routes"
 require "hxruby/generators/routes_parity"
+require "hxruby/generators/translations"
 require "hxruby/generators/scaffold"
 require "hxruby/generators/template"
 require "hxruby/generators/test"
 require "hxruby/generators/test_adapter"
+require "hxruby/importmap_imports"
+require "hxruby/model_contracts"
 require "hxruby/support_matrix"
 require "hxruby/version"
 
@@ -134,9 +136,24 @@ module HXRuby
           sync_routes
         end
 
+        desc "Compare the locale files with each other: missing keys, plural forms and values. STRICT=1 fails when it finds something"
+        task :translations do
+          check_translations
+        end
+
+        desc "Compare the extern models of the Haxe code with the models of the app. STRICT=1 fails when it finds something"
+        task :models do
+          check_models
+        end
+
         desc "Check RailsHx local environment, build files, manifests, and configured output roots"
         task :doctor do
           with_output_format("hxruby:doctor") { doctor }
+        end
+
+        desc "Add Haxe positions to a Ruby backtrace from standard input. FORMAT=json for one JSON document"
+        task :trace do
+          trace
         end
 
         desc "Compile RailsHx artifacts and syntax-check generated Ruby. CLIENT=1 ROUTES=1 ZEITWERK=1 for optional gates; FORMAT=json for one JSON document"
@@ -167,7 +184,7 @@ module HXRuby
             args += ["--rails-output-root", ENV["RAILS_OUTPUT_ROOT"]] if ENV["RAILS_OUTPUT_ROOT"]
             args += ["--output", ENV["OUTPUT"]] if ENV["OUTPUT"]
             args << "--force" if truthy?(ENV["FORCE"])
-            HXRuby::Generators::App.run(args)
+            generate { HXRuby::Generators::App.run(args) }
           end
 
           desc "Generate Haxe route externs from Rails routes"
@@ -176,7 +193,17 @@ module HXRuby
             package_name = ENV.fetch("PACKAGE", "routes")
             class_name = ENV.fetch("CLASS", "Routes")
             routes = capture_rails_routes
-            HXRuby::Generators::Routes.run(route_generator_args(output, package_name, class_name), input: routes)
+            generate { HXRuby::Generators::Routes.run(route_generator_args(output, package_name, class_name), input: routes) }
+          end
+
+          desc "Generate typed Haxe texts from config/locales. LOCALE=de GEMS=devise,rails-i18n for more"
+          task :translations do
+            args = ["--output", ENV.fetch("OUTPUT", HXRuby::Generators::Translations::DEFAULT_OUTPUT), "--root", Dir.pwd]
+            { "PACKAGE" => "--package", "CLASS" => "--class", "PATHS" => "--paths", "GEMS" => "--gems", "LOCALE" => "--locale" }.each do |name, option|
+              args += [option, ENV[name]] if ENV[name]
+            end
+            args << "--force" if truthy?(ENV["FORCE"])
+            generate { HXRuby::Generators::Translations.run(args) }
           end
 
           desc "Generate a typed RailsHx controller and optional HHX views"
@@ -191,8 +218,9 @@ module HXRuby
             args += ["--fields", ENV["FIELDS"]] if ENV["FIELDS"]
             args += ["--routes", ENV["ROUTES"]] if ENV["ROUTES"]
             args << "--templates" if truthy?(ENV["TEMPLATES"])
+            args << "--rails-views" if truthy?(ENV["RAILS_VIEWS"])
             args << "--force" if truthy?(ENV["FORCE"])
-            HXRuby::Generators::Controller.run(args)
+            generate { HXRuby::Generators::Controller.run(args) }
           end
 
           desc "Generate a typed RailsHx ActionMailer, HHX templates, preview, and test"
@@ -211,21 +239,24 @@ module HXRuby
             args += ["--tests-package", ENV["TESTS_PACKAGE"]] if ENV["TESTS_PACKAGE"]
             args += ["--test-adapter", ENV["TEST_ADAPTER"]] if ENV["TEST_ADAPTER"]
             args << "--skip-preview" if truthy?(ENV["SKIP_PREVIEW"])
+            args << "--rails-views" if truthy?(ENV["RAILS_VIEWS"])
             args << "--skip-test" if truthy?(ENV["SKIP_TEST"])
             args << "--force" if truthy?(ENV["FORCE"])
-            HXRuby::Generators::Mailer.run(args)
+            generate { HXRuby::Generators::Mailer.run(args) }
           end
 
           desc "Generate a typed RailsHx HHX template or partial"
           task :template do
-            path = ENV["PATH"] || abort("PATH is required, for example: rake hxruby:gen:template PATH=controllers/todos/index LOCALS=title:String")
+            # Without the argument, ENV["PATH"] is the search path of the shell.
+            path = ENV["PATH"].to_s
+            abort("PATH is required, for example: rake hxruby:gen:template PATH=controllers/todos/index LOCALS=title:String") if path.empty? || path.start_with?("/") || path.include?(File::PATH_SEPARATOR)
             args = [path]
             args += ["--output", ENV["OUTPUT"]] if ENV["OUTPUT"]
             args += ["--haxe-dir", ENV["HAXE_DIR"]] if ENV["HAXE_DIR"]
             args += ["--package", ENV["PACKAGE"]] if ENV["PACKAGE"]
             args += ["--locals", ENV["LOCALS"]] if ENV["LOCALS"]
             args << "--force" if truthy?(ENV["FORCE"])
-            HXRuby::Generators::Template.run(args)
+            generate { HXRuby::Generators::Template.run(args) }
           end
 
           desc "Generate a Haxe-authored Rails test source"
@@ -239,7 +270,7 @@ module HXRuby
             args += ["--description", ENV["DESCRIPTION"]] if ENV["DESCRIPTION"]
             args += ["--adapter", ENV["ADAPTER"]] if ENV["ADAPTER"]
             args << "--force" if truthy?(ENV["FORCE"])
-            HXRuby::Generators::Test.run(args)
+            generate { HXRuby::Generators::Test.run(args) }
           end
 
           desc "Generate a Rails-oriented Haxe model/controller scaffold"
@@ -251,10 +282,10 @@ module HXRuby
             args += ["--output", ENV["OUTPUT"]] if ENV["OUTPUT"]
             args += ["--routes", ENV["ROUTES"]] if ENV["ROUTES"]
             args += ["--test-adapter", ENV["TEST_ADAPTER"]] if ENV["TEST_ADAPTER"]
-            args << "--controller" if truthy?(ENV["CONTROLLER"])
+            args << (truthy?(ENV["CONTROLLER"]) ? "--controller" : "--skip-controller")
             args << "--skip-tests" if truthy?(ENV["SKIP_TESTS"])
             args << "--force" if truthy?(ENV["FORCE"])
-            HXRuby::Generators::Scaffold.run(args)
+            generate { HXRuby::Generators::Scaffold.run(args) }
           end
 
           desc "Adopt Rails boundaries, review one migration through a no-write compiler dry-run, transfer a reviewed migration, or review a rewrite of a transferred migration"
@@ -287,12 +318,17 @@ module HXRuby
             args += ["--generated-ruby-sha256", ENV["GENERATED_RUBY_SHA256"]] if ENV["GENERATED_RUBY_SHA256"]
             args += ["--locals", ENV["LOCALS"]] if ENV["LOCALS"]
             args << "--force" if truthy?(ENV["FORCE"])
-            HXRuby::Generators::Adopt.run(args)
+            generate { HXRuby::Generators::Adopt.run(args) }
           end
         end
       end
 
       @installed = true
+    end
+
+    # Runs a generator and prints one line for each file, as `bin/rails generate` does.
+    def generate(&block)
+      HXRuby::Generators::Common.with_report(->(status, path) { puts "#{status.to_s.rjust(12)}  #{path}" }, &block)
     end
 
     def gem_root
@@ -301,6 +337,12 @@ module HXRuby
 
     def rails_command
       ENV.fetch("RAILS", "bin/rails")
+    end
+
+    # `RAILS` is the path of one program, which can contain a space, or a command
+    # with arguments such as `bundle exec rails`.
+    def rails_shell_command
+      File.file?(rails_command) ? rails_command.shellescape : Shellwords.split(rails_command).shelljoin
     end
 
     # Runs a task body in the output format that `FORMAT` names.
@@ -344,6 +386,27 @@ module HXRuby
       exit(1) if failure
     end
 
+    # Reads a backtrace, or any text with one, and writes it with Haxe positions.
+    # It compiles nothing. The map comes from the last compile.
+    def trace
+      require "hxruby/trace"
+      format = ENV.fetch("FORMAT", "text").downcase
+      abort("FORMAT must be text or json, got #{ENV['FORMAT'].inspect}") unless ["", "text", "json"].include?(format)
+
+      output = ENV["HXRUBY_RUBY_OUTPUT_ROOT"] || ruby_output_define(ENV.fetch("HXRUBY_HXML", "build.hxml"))
+      map = HXRuby::Trace.map_in([output, "."].compact.reject(&:empty?).uniq)
+      if map&.root.nil?
+        abort("[hxruby:trace] No source map to read. Compile first: a Rails build writes tmp/hxruby/source_map.json. " \
+              "A pure Ruby build needs -D reflaxe_ruby_source_map. " \
+              "HXRUBY_RUBY_OUTPUT_ROOT names another output directory.")
+      end
+
+      warn("[hxruby:trace] Paste the backtrace, then press Ctrl-D.") if $stdin.tty?
+      text = $stdin.read.to_s.dup.force_encoding(Encoding::UTF_8).scrub
+      report = HXRuby::Trace.new(map)
+      puts(format == "json" ? report.json(text) : report.text(text))
+    end
+
     # Records a task message for `FORMAT=json`. Without that format there is
     # no report and the message is only printed by its caller.
     def report_diagnostic(message, severity: "error")
@@ -357,11 +420,10 @@ module HXRuby
     # The compiler's error stream is copied to this process's error stream as
     # it arrives, and kept, so that a failed build can get Rails-level hints:
     # see HXRuby::DiagnosticHints. Standard output stays inherited.
-    # `extra_arguments` follow the build file; the watcher passes the define
-    # that writes the dependency dump.
-    def compile_haxe(hxml, extra_arguments = [])
+    def compile_haxe(hxml)
+      refresh_translations
       env = { "HXRUBY_GEM_ROOT" => gem_root }
-      arguments = HXRuby::HaxeLibraries.arguments(hxml, root: Dir.pwd, environment: ENV.to_h.merge(env)) + extra_arguments
+      arguments = HXRuby::HaxeLibraries.arguments(hxml, root: Dir.pwd, environment: ENV.to_h.merge(env))
       command = env.map { |key, value| "#{key}=#{value.to_s.shellescape}" }.concat(["haxe", *arguments].map(&:shellescape)).join(" ")
       Rake.rake_output_message(command) if verbose == true
       status, errors = run_with_error_copy(env, ["haxe", *arguments])
@@ -371,6 +433,43 @@ module HXRuby
       explain_haxe_errors(errors)
       explain_missing_haxe_libraries(hxml, status)
       raise "Command failed with status (#{status}): [#{command}]"
+    end
+
+    # Writes the typed texts again when a key of a locale file changed. It does
+    # nothing in an app that never ran `hxruby:gen:translations`.
+    def refresh_translations
+      HXRuby::Generators::Translations::Refresh.new(root: Dir.pwd).call
+    end
+
+    # The report of `hxruby:translations`. Each generated file names its locale
+    # files; without one, the report reads config/locales.
+    def check_translations
+      root = Dir.pwd
+      outputs = HXRuby::Generators::Translations.outputs(root)
+      files = outputs.map { |path| HXRuby::Generators::Translations.of_file(path, root).files }
+      files = [HXRuby::LocaleFiles.new(root: root, default_locale: ENV["LOCALE"])] if files.empty?
+      notices = files.flat_map { |found| found.tap(&:shape).notices }
+      problems = files.flat_map(&:problems)
+      notices.each { |text| puts "[hxruby:translations] #{text}" }
+      problems.each { |problem| puts "[hxruby:translations] #{problem.message}" }
+      locales = files.flat_map(&:locales).uniq
+      return puts("[hxruby:translations] OK: #{locales.join(", ")}") if problems.empty?
+
+      abort("[hxruby:translations] #{problems.length} #{problems.length == 1 ? "problem" : "problems"}") if truthy?(ENV["STRICT"])
+    rescue HXRuby::Generators::Error, HXRuby::LocaleFiles::Error => error
+      abort("[hxruby:translations] #{error.message}")
+    end
+
+    # The report of `hxruby:models`. The app answers the questions about its
+    # models, so the comparison runs in `rails runner`.
+    def check_models
+      compile_haxe(ENV.fetch("HXRUBY_HXML", "build.hxml"))
+      path = File.expand_path(ModelContracts::PATH)
+      return puts("[hxruby:models] OK: the Haxe code has no extern model") unless File.file?(path)
+
+      library = File.expand_path("model_contracts.rb", __dir__)
+      code = "require #{library.dump}; exit HXRuby::ModelContracts.report(#{path.dump}, strict: #{truthy?(ENV["STRICT"])})"
+      exit(1) unless system("#{rails_shell_command} runner #{code.shellescape}")
     end
 
     # Runs a command and returns its exit status and its error output. The
@@ -417,14 +516,22 @@ module HXRuby
     # find and the command that installs it. The lix shim can stop with status
     # 244 and no other output, so this must not depend on the compiler output.
     def explain_missing_haxe_libraries(hxml, status)
-      environment = ENV.to_h.merge("HXRUBY_GEM_ROOT" => gem_root)
-      HXRuby::HaxeLibraries.missing_library_help(hxml, root: Dir.pwd, environment: environment, status: status).each do |message|
+      missing_haxe_library_messages(hxml, status).each do |message|
         warn "[hxruby] #{message}"
         report_diagnostic(message)
       end
+    end
+
+    def missing_haxe_library_messages(hxml, status)
+      environment = ENV.to_h.merge("HXRUBY_GEM_ROOT" => gem_root)
+      HXRuby::HaxeLibraries.missing_library_help(hxml, root: Dir.pwd, environment: environment, status: status)
     rescue StandardError
       # The help is an addition to the build failure and must not replace it.
-      nil
+      []
+    end
+
+    def haxe_library_version_warning(hxml)
+      HXRuby::HaxeLibraries.version_mismatch_help(hxml, root: Dir.pwd, environment: ENV.to_h.merge("HXRUBY_GEM_ROOT" => gem_root))
     end
 
     # The compile server of the watch/dev commands for one target, `:server`
@@ -487,16 +594,9 @@ module HXRuby
 
     # One client compile of a watch or dev command.
     def compile_client_haxe_through(server)
-      reason = client_direct_reason(server)
-      if reason
-        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        compile_client_haxe(target_hxml(:client), dependency_dump_args(:client))
-        elapsed = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round
-        return HXRuby::CompileServer.direct_result(reason, elapsed_ms: elapsed)
-      end
       server.args = client_compile_arguments
-      result = compile_haxe_through(server, target_hxml(:client))
-      rewrite_client_module_imports
+      result = compile_haxe_through(server, target_hxml(:client), direct_reason: client_direct_reason(server))
+      rewrite_client_module_imports if result.success?
       result
     end
 
@@ -531,13 +631,11 @@ module HXRuby
       FileUtils.rm_rf(File.dirname(dependency_dump_dir(:server)))
     end
 
-    def compile_haxe_through(server, hxml)
-      result = server.compile
-      unless result.success?
-        explain_missing_haxe_libraries(hxml, result.status)
-        raise "haxe #{hxml} failed with status #{result.status}"
-      end
-
+    # One compile of a watch or dev command. The watcher prints the output that
+    # the result holds, because another target can compile at the same time.
+    def compile_haxe_through(server, hxml, direct_reason: nil)
+      result = server.compile(direct_reason: direct_reason, print: false)
+      result.err += missing_haxe_library_messages(hxml, result.status).map { |message| "[hxruby] #{message}\n" }.join unless result.success?
       result
     end
 
@@ -607,7 +705,7 @@ module HXRuby
     end
 
     def capture_rails_stdout(command_suffix, description)
-      stdout, stderr, status = Open3.capture3("#{rails_command} #{command_suffix}")
+      stdout, stderr, status = Open3.capture3("#{rails_shell_command} #{command_suffix}")
       return stdout if status.success?
 
       abort("#{description} failed with status #{status.exitstatus}:\n#{stderr.empty? ? stdout : stderr}")
@@ -641,6 +739,7 @@ module HXRuby
       path = File.expand_path(output)
       root = HXRuby::Generators::Routes.infer_output_root(path)
       HXRuby::Generators::Common.read_manifest(root)
+      HXRuby::Generators::Common.assert_recordable_output!(path, root)
       HXRuby::Generators::Common.prepare_output_path!(path, root)
       if File.exist?(path) && !truthy?(ENV["FORCE"]) && !HXRuby::Generators::Common.owned_file?(path, root)
         raise HXRuby::Generators::Error, "Refusing to overwrite non-RailsHx-owned file #{path}. Re-run with FORCE=1 only if you intend to take ownership."
@@ -655,8 +754,8 @@ module HXRuby
       HXRuby::Generators::Common.record_manifest_entry(root, path, content, kind: "route_extern", source: "hxruby:routes")
     end
 
-    def compile_client_haxe(hxml, extra_arguments = [])
-      compile_haxe(hxml, extra_arguments)
+    def compile_client_haxe(hxml)
+      compile_haxe(hxml)
       rewrite_client_module_imports
     end
 
@@ -701,17 +800,20 @@ module HXRuby
       warnings << diagnose_json_rails_compatibility
       info << "Rails #{rails_version}" if rails_version
       errors << "server Haxe build file is missing: #{hxml}" unless File.file?(hxml)
+      errors.concat([hxml, client_hxml].flat_map { |file| missing_haxe_library_messages(file, nil) }.uniq)
+      warnings << haxe_library_version_warning(hxml)
       warnings << "client Haxe build file is missing: #{client_hxml}" unless File.file?(client_hxml)
-      warnings << "Rails command is missing: #{rails_command}" unless File.executable?(rails_command) || executable_available?(rails_command)
-      errors.concat(validate_json_file(".railshx/manifest.json", required: false))
+      rails_program = Shellwords.split(rails_shell_command).first.to_s
+      warnings << "Rails command is missing: #{rails_command}" unless File.executable?(rails_program) || executable_available?(rails_program)
       errors.concat(validate_json_file(ENV.fetch("HXRUBY_ROUTES_MANIFEST", ".railshx/routes.haxe.json"), required: false))
       scaffold_notes = []
-      manifest_errors, manifest_warnings = diagnose_manifest_outputs(".railshx/manifest.json", notes: scaffold_notes)
+      manifest_errors, manifest_warnings = diagnose_manifest_outputs(".railshx/manifest.json", notes: scaffold_notes, harmless: warnings)
       errors.concat(manifest_errors)
       warnings.concat(manifest_warnings)
       route_errors, route_warnings = diagnose_route_freshness(ENV.fetch("HXRUBY_ROUTES_MANIFEST", ".railshx/routes.haxe.json"))
       errors.concat(route_errors)
       warnings.concat(route_warnings)
+      warnings.concat(diagnose_translations)
       migration_errors, migration_warnings = diagnose_migration_history
       errors.concat(migration_errors)
       warnings.concat(migration_warnings)
@@ -748,6 +850,7 @@ module HXRuby
 
     def check
       hxml = ENV.fetch("HXRUBY_HXML", "build.hxml")
+      refuse_invalid_manifest
       refuse_hand_edited_outputs
       compile_haxe(hxml)
       compile_client_haxe(ENV.fetch("HXRUBY_CLIENT_HXML", "build-client.hxml")) if truthy?(ENV["CLIENT"])
@@ -768,7 +871,7 @@ module HXRuby
     end
 
     def rails(args, env: {})
-      sh(env.map { |key, value| "#{key}=#{value.to_s.shellescape}" }.concat([rails_command.shellescape, *args.map(&:shellescape)]).join(" "))
+      sh(env.map { |key, value| "#{key}=#{value.to_s.shellescape}" }.concat([rails_shell_command, *args.map(&:shellescape)]).join(" "))
     end
 
     def rspec(args)
@@ -788,20 +891,17 @@ module HXRuby
       development_session
       prune_dependency_dumps
       servers = %i[server client].to_h { |name| [name, managed_compile_server(name)] }
+      refresh_translations
       # Before the builds: the child watcher starts after them, and must find
       # every edit that was saved since these builds began.
-      development_watcher(servers).save_baseline(watch_baseline_path)
+      watcher = development_watcher(servers)
+      watcher.save_baseline(watch_baseline_path)
       start_compile_servers(servers)
       # The child watcher reads the dependency dumps of these two builds.
-      HXRuby::DevelopmentWatcher.reset_dependency_dump(dependency_dump_dir(:server))
-      initial = compile_haxe_through(servers[:server], target_hxml(:server))
-      puts "[hxruby] built the server target in #{initial.elapsed_ms} ms (#{initial.label})"
-      HXRuby::DevelopmentWatcher.reset_dependency_dump(dependency_dump_dir(:client))
-      initial = compile_client_haxe_through(servers[:client])
-      puts "[hxruby] built the client target in #{initial.elapsed_ms} ms (#{initial.label})"
+      watcher.build(verb: "built")
       puts "[hxruby] Starting Rails and the change-aware RailsHx watcher. Press Ctrl-C to stop both."
       pids = [
-        spawn_shell([rails_command, "server"].map(&:shellescape).join(" ")),
+        spawn_shell("#{rails_shell_command} server"),
         spawn_shell("HXRUBY_WATCH_SKIP_INITIAL=1 #{rake_command} hxruby:watch:all"),
       ]
       wait_for_processes(pids)
@@ -844,7 +944,8 @@ module HXRuby
       HXRuby::DevelopmentWatcher.new(
         targets: servers.map { |name, server| development_watch_target(name, server) },
         interval: ENV.fetch("HXRUBY_WATCH_INTERVAL", HXRuby::DevelopmentWatcher::DEFAULT_INTERVAL),
-        debounce: ENV.fetch("HXRUBY_WATCH_DEBOUNCE", HXRuby::DevelopmentWatcher::DEFAULT_DEBOUNCE)
+        debounce: ENV.fetch("HXRUBY_WATCH_DEBOUNCE", HXRuby::DevelopmentWatcher::DEFAULT_DEBOUNCE),
+        refresh: HXRuby::Generators::Translations::Refresh.new(root: Dir.pwd)
       )
     end
 
@@ -868,7 +969,8 @@ module HXRuby
         extra_paths: development_watch_paths(name),
         environment: ENV.to_h.merge("HXRUBY_GEM_ROOT" => gem_root),
         dependency_dump: dependency_dump_dir(name),
-        trusted_root: Dir.pwd
+        trusted_root: Dir.pwd,
+        follow: ->(directories) { server.read_directories = directories }
       )
     end
 
@@ -921,26 +1023,7 @@ module HXRuby
     end
 
     def rewrite_importmap_module_imports(module_root, import_root)
-      root = File.expand_path(module_root)
-      return unless Dir.exist?(root)
-
-      app_root = Dir.pwd
-      HXRuby::Generators::Common.assert_canonical_inside_root!(root, app_root, reject_leaf_symlink: true)
-
-      Dir.glob(File.join(root, "**", "*.js")).each do |path|
-        HXRuby::Generators::Common.assert_canonical_inside_root!(path, app_root, reject_leaf_symlink: true)
-        original = File.read(path)
-        rewritten = original.gsub(/(from\s+["']|import\s+["']|import\s*\(\s*["'])(\.[^"']+\.js)(["'])/) do
-          match = Regexp.last_match
-          prefix = match[1]
-          specifier = match[2]
-          suffix = match[3]
-          target = File.expand_path(specifier, File.dirname(path))
-          relative_target = Pathname.new(target).relative_path_from(Pathname.new(root)).to_s.sub(/\.js\z/, "")
-          "#{prefix}#{import_root}/#{relative_target}#{suffix}"
-        end
-        HXRuby::Generators::Common.write_without_following_symlinks(path, rewritten) if rewritten != original
-      end
+      HXRuby::ImportmapImports.rewrite_tree(module_root, import_root)
     end
 
     def executable_available?(command)
@@ -970,12 +1053,54 @@ module HXRuby
       ["invalid JSON in #{path}: #{error.message}"]
     end
 
-    def read_optional_json(path)
+    # Reads the manifest with the rules of the generators
+    # (`Common.check_manifest_entries`). Returns the valid entries, the repeats
+    # that the rules accept, the errors and the harmless problems as messages.
+    # The entries are nil when there is no manifest or no list in it.
+    def read_manifest_entries(path)
       expanded = File.expand_path(path)
-      return nil unless File.file?(expanded)
+      return [nil, [], [], []] unless File.file?(expanded)
 
-      # JSON is UTF-8 in every locale, also in a container that has none.
-      JSON.parse(File.read(expanded, encoding: Encoding::UTF_8))
+      common = HXRuby::Generators::Common
+      entries, repeats, problems = common.check_manifest_entries(common.manifest_outputs(File.read(expanded), path))
+      harmless, errors = problems.partition { |problem| harmless_manifest_problem?(problem) }
+      [entries, repeats, *[errors, harmless].map { |list| list.map { |problem| manifest_problem_message(problem, path) } }]
+    rescue HXRuby::Generators::Error => error
+      [nil, [], ["#{error.message}. Restore the file from version control, or correct it by hand."], []]
+    end
+
+    # Whether a manifest problem is a warning and not an error.
+    #
+    # The compiler and the generators refuse a manifest with any problem. But a
+    # build that does not write to the app root never reads this file, so
+    # `hxruby:check` was green in earlier 1.x releases for two shapes that hide
+    # no change of a file. They stay green:
+    #
+    # - a repeated entry that is equal to the first one or is a scaffold;
+    # - an entry of a scaffold that was deleted, with a damaged checksum.
+    #
+    # Every other problem was an error before, can hide an edited file, or is
+    # a shape that no release wrote.
+    def harmless_manifest_problem?(problem)
+      entry = problem.entry
+      return false unless entry.is_a?(Hash)
+
+      scaffold = HXRuby::Generators::Common.manifest_role(entry) == :scaffold
+      case problem.kind
+      when :repeat then scaffold || entry["sha256"] == problem.first["sha256"]
+      when :checksum then scaffold && !File.file?(File.expand_path(entry["output"]))
+      else false
+      end
+    end
+
+    # The problem in the words of the shared reader, and what to do.
+    def manifest_problem_message(problem, path)
+      fix = if problem.kind == :repeat
+              "Keep one entry for that output, the one whose sha256 is the checksum of the file, and remove the others."
+            else
+              "Correct or remove that entry. Without an entry, RailsHx treats the file as yours."
+            end
+      "Invalid RailsHx manifest #{path}: #{problem.message}. The compiler and the generators refuse this manifest. #{fix}"
     end
 
     # Reports manifest problems as `[errors, warnings]`. `hxruby:check` treats
@@ -983,39 +1108,23 @@ module HXRuby
     #
     # A scaffold (see `Common.manifest_role`) is a user-owned starting point,
     # so an edited or deleted scaffold is neither. When `notes` is given, it
-    # gets one summary line about such files.
-    def diagnose_manifest_outputs(path, notes: nil)
-      manifest = read_optional_json(path)
-      return [[], []] unless manifest
-
-      errors = []
+    # gets one summary line about such files, and one line for each repeated
+    # entry that an earlier release wrote. `harmless` gets the problems that
+    # must not fail `hxruby:check` (`harmless_manifest_problem?`).
+    def diagnose_manifest_outputs(path, notes: nil, harmless: nil)
+      outputs, repeats, errors, tolerated = read_manifest_entries(path)
+      harmless&.concat(tolerated)
       warnings = []
-      unless manifest.is_a?(Hash)
-        return [["manifest #{path} root must be an object"], warnings]
-      end
-      unless manifest["version"] == HXRuby::Generators::Common::MANIFEST_VERSION
-        return [["manifest #{path} uses unsupported version #{manifest["version"].inspect}; expected #{HXRuby::Generators::Common::MANIFEST_VERSION}"], warnings]
-      end
+      return [errors, warnings] unless outputs
 
-      outputs = manifest["outputs"]
-      unless outputs.is_a?(Array)
-        return [["manifest #{path} must contain an outputs array"], warnings]
+      repeats.map { |entry| entry["output"] }.uniq.each do |output|
+        notes&.push("manifest #{path} lists #{output} more than once, as releases v1.26.1 to v1.43.4 wrote it; the next compile (bundle exec rake hxruby:compile) records it once")
       end
 
       scaffolds_edited = 0
       scaffolds_removed = 0
-      outputs.each_with_index do |entry, index|
-        unless entry.is_a?(Hash)
-          errors << "manifest output entry #{index} must be an object"
-          next
-        end
-
-        output = entry["output"].to_s
-        if unsafe_relative_output?(output)
-          errors << "manifest output path is unsafe: #{output.inspect}"
-          next
-        end
-
+      outputs.each do |entry|
+        output = entry["output"]
         scaffold = HXRuby::Generators::Common.manifest_role(entry) == :scaffold
         absolute = File.expand_path(output)
         if !File.file?(absolute)
@@ -1027,14 +1136,7 @@ module HXRuby
           next
         end
 
-        expected_sha = entry["sha256"].to_s
-        unless expected_sha.match?(/\A[0-9a-f]{64}\z/)
-          errors << "manifest output #{output} must contain a lowercase SHA-256"
-          next
-        end
-
-        actual_sha = Digest::SHA256.file(absolute).hexdigest
-        next if actual_sha == expected_sha
+        next if recorded_checksum?(entry, repeats, absolute)
 
         if scaffold
           scaffolds_edited += 1
@@ -1050,28 +1152,27 @@ module HXRuby
       end
 
       [errors, warnings]
-    rescue JSON::ParserError => error
-      [["invalid JSON in #{path}: #{error.message}"], []]
+    end
+
+    # Whether the file has the bytes that its entry records. Of a repeated
+    # entry (`Common.released_repeat?`) only one checksum is that of the file on
+    # disk, and it need not be the first.
+    def recorded_checksum?(entry, repeats, absolute)
+      same = repeats.select { |repeat| repeat["output"] == entry["output"] }
+      [entry, *same].any? { |candidate| HXRuby::Generators::Common.manifest_checksum_matches?(candidate, absolute) }
     end
 
     # Summarizes generator-level ownership without pretending the manifest is
     # a Haxe-to-Ruby line map. Invalid manifests are reported by the validator.
     def describe_manifest_provenance(path)
-      manifest = read_optional_json(path)
-      return "generated ownership manifest #{path} is not present yet" unless manifest
+      return "generated ownership manifest #{path} is not present yet" unless File.file?(File.expand_path(path))
 
-      outputs = manifest["outputs"]
-      return nil unless outputs.is_a?(Array)
+      outputs, = read_manifest_entries(path)
+      return nil unless outputs
 
       sources = outputs.filter_map { |entry| entry["source"].to_s unless entry["source"].to_s.empty? }.uniq.sort
       source_summary = sources.empty? ? "no recorded generator sources" : "generator sources #{JSON.generate(sources)}"
-      "generated ownership manifest #{path} version #{manifest.fetch('version', 'missing')} tracks #{outputs.length} outputs; #{source_summary}"
-    rescue JSON::ParserError
-      nil
-    end
-
-    def unsafe_relative_output?(path)
-      path.empty? || path.include?("\\") || path.start_with?("/") || path.split("/").any? { |part| part.empty? || part == "." || part == ".." }
+      "generated ownership manifest #{path} version #{HXRuby::Generators::Common::MANIFEST_VERSION} tracks #{outputs.length} outputs; #{source_summary}"
     end
 
     def diagnose_route_freshness(manifest_path)
@@ -1094,6 +1195,16 @@ module HXRuby
       end
 
       [errors, warnings]
+    end
+
+    def diagnose_translations
+      HXRuby::Generators::Translations.outputs(Dir.pwd).filter_map do |path|
+        next if HXRuby::Generators::Translations.of_file(path, Dir.pwd).current?
+
+        "#{path.delete_prefix("#{Dir.pwd}/")} does not match the locale files (run bundle exec rake hxruby:compile)"
+      end
+    rescue HXRuby::Generators::Error => error
+      ["the typed texts cannot be checked: #{error.message}"]
     end
 
     def diagnose_migration_history
@@ -1201,18 +1312,24 @@ module HXRuby
       expanded == "/" || expanded == Dir.home || !expanded.start_with?(Dir.pwd)
     end
 
-    def syntax_check_generated_ruby(roots)
-      checked = 0
-      roots.each do |root|
-        next unless File.directory?(root)
+    # Compiles each file whose path is on standard input, and runs none of them.
+    SYNTAX_CHECK_SCRIPT = 'STDIN.read.split("\0").each { |path| RubyVM::InstructionSequence.compile_file(path) }'
 
-        Dir.glob(File.join(root, "**", "*.rb")).sort.each do |path|
+    # One Ruby process checks all files, because the start of a process takes
+    # most of the time of `ruby -c`. Only when a file fails does `ruby -c` run
+    # for each one, for its message.
+    def syntax_check_generated_ruby(roots)
+      paths = roots.select { |root| File.directory?(root) }.flat_map { |root| Dir.glob(File.join(root, "**", "*.rb")).sort }
+      output, status = Open3.capture2e("ruby", "-e", SYNTAX_CHECK_SCRIPT, stdin_data: paths.join("\0"))
+      if status.success?
+        $stderr.write(output)
+      else
+        paths.each do |path|
           command = ["ruby", "-c", path].map(&:shellescape).join(" ")
           @diagnostic_report ? syntax_check_for_report(path, command) : sh(command)
-          checked += 1
         end
       end
-      puts "[hxruby:check] ruby -c checked #{checked} generated Ruby files"
+      puts "[hxruby:check] ruby -c checked #{paths.length} generated Ruby files"
     end
 
     # The `FORMAT=json` form of one `ruby -c` run: a failure becomes a
@@ -1234,6 +1351,20 @@ module HXRuby
       raise "Command failed with status (#{status.exitstatus}): [#{command}]"
     end
 
+    # Stops the check before the compile for a manifest that would fail it
+    # anyway, because the message of the compiler gives no next step. A
+    # harmless problem is a warning here.
+    def refuse_invalid_manifest(path = ".railshx/manifest.json")
+      _outputs, _repeats, errors, harmless = read_manifest_entries(path)
+      harmless.each { |message| warn "[hxruby:check] WARN: #{message}" }
+      harmless.each { |message| report_diagnostic(message, severity: "warning") }
+      return if errors.empty?
+
+      errors.each { |message| warn "[hxruby:check] ERROR: #{message}" }
+      errors.each { |message| report_diagnostic(message) }
+      abort("[hxruby:check] stopped before compiling, because the generated-file manifest is not valid")
+    end
+
     # A compile replaces every compiled file that the manifest lists. The
     # check runs a compile, so it looks for compiled files that were edited
     # outside RailsHx first and stops while those edits are still on disk.
@@ -1252,26 +1383,16 @@ module HXRuby
 
     # Compiled outputs (not scaffolds or regenerated sources) whose bytes
     # differ from the checksum the compiler recorded. A missing file is not
-    # an edit: the compile writes it again. An invalid manifest is left to
-    # the validator that runs after the compile.
+    # an edit: the compile writes it again. `refuse_invalid_manifest` reports
+    # the entries that are not valid.
     def hand_edited_outputs(path)
-      manifest = read_optional_json(path)
-      return [] unless manifest.is_a?(Hash) && manifest["outputs"].is_a?(Array)
+      outputs, repeats = read_manifest_entries(path)
+      (outputs || []).filter_map do |entry|
+        next unless HXRuby::Generators::Common.manifest_role(entry) == :output
 
-      manifest["outputs"].filter_map do |entry|
-        next unless entry.is_a?(Hash) && HXRuby::Generators::Common.manifest_role(entry) == :output
-
-        output = entry["output"].to_s
-        expected_sha = entry["sha256"].to_s
-        next if unsafe_relative_output?(output) || !expected_sha.match?(/\A[0-9a-f]{64}\z/)
-
-        absolute = File.expand_path(output)
-        next unless File.file?(absolute)
-
-        output unless Digest::SHA256.file(absolute).hexdigest == expected_sha
+        absolute = File.expand_path(entry["output"])
+        entry["output"] if File.file?(absolute) && !recorded_checksum?(entry, repeats, absolute)
       end
-    rescue JSON::ParserError
-      []
     end
 
     def validate_generated_artifacts_for_check

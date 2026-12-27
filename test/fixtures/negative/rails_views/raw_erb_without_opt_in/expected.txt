@@ -1,0 +1,2 @@
+compile fails
+Main.hx:2: lines 2-4 : @:railsTemplate raw ERB blocks require @:railsAllowRawErb. Prefer typed RailsHx template helpers when available.

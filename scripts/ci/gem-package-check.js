@@ -95,10 +95,17 @@ try {
     "lib/hxruby/compile_server.rb",
     "lib/hxruby/development_watcher.rb",
     "lib/hxruby/haxe_libraries.rb",
+    "lib/hxruby/importmap_imports.rb",
     "lib/hxruby/diagnostic_hints.rb",
     "lib/hxruby/diagnostic_codes.json",
     "lib/hxruby/diagnostic_codes.rb",
     "lib/hxruby/diagnostics.rb",
+    "lib/hxruby/error_positions.rb",
+    "lib/hxruby/locale_files.rb",
+    "lib/hxruby/model_contracts.rb",
+    "lib/hxruby/source_map.rb",
+    "lib/hxruby/trace.rb",
+    "lib/hxruby/generators/translations.rb",
     "lib/hxruby/generators/migration_parser.rb",
     "lib/hxruby/generators/migration_parser_profile.rb",
     "lib/hxruby/generators/migration_source_reader.rb",
@@ -106,6 +113,7 @@ try {
     "lib/generators/hxruby/adopt/adopt_generator.rb",
     "lib/generators/hxruby/install/install_generator.rb",
     "lib/generators/hxruby/routes/routes_generator.rb",
+    "lib/generators/hxruby/translations/translations_generator.rb",
     "lib/generators/hxruby/controller/controller_generator.rb",
     "lib/generators/hxruby/mailer/mailer_generator.rb",
     "lib/generators/hxruby/template/template_generator.rb",
@@ -114,6 +122,7 @@ try {
     "runtime/hxruby/core.rb",
     "runtime/hxruby/data_define.rb",
     "runtime/hxruby/hx_exception.rb",
+    "runtime/hxruby/source_map.rb",
     "vendor/genes/src/genes/Generator.hx",
     "vendor/genes/haxelib.json",
     "scripts/rails/adopt.rb",
@@ -193,7 +202,7 @@ try {
   const tasksCheck = [
     "require 'rake'",
     "require 'hxruby/tasks'",
-    "expected = %w[hxruby:compile hxruby:compile:client hxruby:db:migrate hxruby:db:prepare hxruby:db:rollback hxruby:rails hxruby:start hxruby:start:watch hxruby:dev hxruby:test hxruby:routes hxruby:doctor hxruby:check hxruby:clean hxruby:production hxruby:watch hxruby:watch:all hxruby:watch:client hxruby:gen:adopt hxruby:gen:app hxruby:gen:controller hxruby:gen:mailer hxruby:gen:template hxruby:gen:test hxruby:gen:model hxruby:gen:routes]",
+    "expected = %w[hxruby:compile hxruby:compile:client hxruby:db:migrate hxruby:db:prepare hxruby:db:rollback hxruby:rails hxruby:start hxruby:start:watch hxruby:dev hxruby:test hxruby:routes hxruby:translations hxruby:models hxruby:doctor hxruby:check hxruby:clean hxruby:production hxruby:watch hxruby:watch:all hxruby:watch:client hxruby:gen:adopt hxruby:gen:app hxruby:gen:controller hxruby:gen:mailer hxruby:gen:template hxruby:gen:test hxruby:gen:model hxruby:gen:routes hxruby:gen:translations]",
     "names = Rake::Task.tasks.map(&:name)",
     "missing = expected - names",
     "abort \"missing tasks: #{missing.join(', ')}\" unless missing.empty?",
@@ -248,7 +257,7 @@ try {
       "require 'rubygems'",
       `gem 'hxruby', ${JSON.stringify(stagedVersion)}`,
       "require 'hxruby/tasks'",
-      "expected = %w[hxruby:compile hxruby:compile:client hxruby:db:migrate hxruby:db:prepare hxruby:db:rollback hxruby:rails hxruby:start hxruby:start:watch hxruby:dev hxruby:test hxruby:routes hxruby:doctor hxruby:check hxruby:clean hxruby:production hxruby:watch hxruby:watch:all hxruby:watch:client hxruby:gen:adopt hxruby:gen:app hxruby:gen:controller hxruby:gen:mailer hxruby:gen:template hxruby:gen:test hxruby:gen:model hxruby:gen:routes]",
+      "expected = %w[hxruby:compile hxruby:compile:client hxruby:db:migrate hxruby:db:prepare hxruby:db:rollback hxruby:rails hxruby:start hxruby:start:watch hxruby:dev hxruby:test hxruby:routes hxruby:translations hxruby:models hxruby:doctor hxruby:check hxruby:clean hxruby:production hxruby:watch hxruby:watch:all hxruby:watch:client hxruby:gen:adopt hxruby:gen:app hxruby:gen:controller hxruby:gen:mailer hxruby:gen:template hxruby:gen:test hxruby:gen:model hxruby:gen:routes hxruby:gen:translations]",
       "names = Rake::Task.tasks.map(&:name)",
       "missing = expected - names",
       "abort \"installed gem missing tasks: #{missing.join(', ')}\" unless missing.empty?",
@@ -499,7 +508,7 @@ function smokeClientLibrary(unpackedRoot) {
     fail("railshx.client gem smoke did not emit client.js");
   }
   const clientJs = readFileSync(clientOut, "utf8");
-  if (!clientJs.includes('channel: "PackagedChannel"') || !clientJs.includes("payload.title")) {
+  if (!clientJs.includes('channel : "PackagedChannel"') || !clientJs.includes("payload.title")) {
     fail("railshx.client gem smoke did not preserve the packaged typed ActionCable channel contract");
   }
   if (clientJs.includes("ChannelRef") || clientJs.includes("PackagedChannel = function")) {

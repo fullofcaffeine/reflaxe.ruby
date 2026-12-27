@@ -26,12 +26,19 @@ ActiveRecord::Schema.define do
     table.string :external_id, null: false
     table.integer :user_id, null: false
   end
+
+  create_table :notes do |table|
+    table.string :title, null: false
+    table.integer :stars, null: false, default: 0
+  end
 end
 
 require File.join(output_root, "app/lib/railshx/runtime/hxruby/core")
 require File.join(output_root, "app/lib/railshx/runtime/hxruby/maps")
 require File.join(output_root, "app/models/user")
 require File.join(output_root, "app/models/todo")
+require File.join(output_root, "app/models/note")
+require File.join(output_root, "app/lib/railshx/generated/scope_reads")
 require File.join(output_root, "app/lib/railshx/generated/structure_reads")
 require File.join(output_root, "app/lib/railshx/generated/active_record_result_runtime_main")
 
@@ -130,6 +137,24 @@ expected_values = "nested|first owner|owned by renamed!|#{owner.id + 1}|true,tru
 raise "untyped reads gave #{values}, expected #{expected_values}" unless owner.id == 1 && values == expected_values
 raise "an untyped comparison took an action for a value" if StructureReads.compares_action(nested)
 raise "an untyped comparison ran an action" unless Todo.unscoped.exists?(nested.id) && !nested.destroyed?
+
+# Scopes with default and optional arguments (haxe_ruby-jlqg.36). Rails code and
+# Haxe code can leave an argument out, and nil gets the default.
+[["a", 1], ["a", 5], ["a|b", 1], ["a|b", 5], ["hidden", 5]].each { |title, stars| Note.create!(title: title, stars: stars) }
+expected_sizes = [2, 2, 1, 4, 2, 2, 1, 2, 2]
+raise "Haxe scope calls gave #{ScopeReads.sizes}, expected #{expected_sizes}" unless ScopeReads.sizes == expected_sizes
+{
+  "recent" => [Note.recent.map(&:stars), [5, 1]],
+  "recent(nil)" => [Note.recent(nil).size, 2],
+  "recent(1)" => [Note.recent(1).size, 1],
+  "titled" => [Note.titled.count, 4],
+  "marked" => [Note.marked("a").count, 2],
+  "marked with nil" => [Note.marked("a", nil, 5).count, 1],
+  "a chain" => [Note.titled("a").recent.map(&:title), ["a", "a"]],
+  "the default scope" => [Note.count, 4]
+}.each do |label, (actual, expected)|
+  raise "scope #{label} gave #{actual.inspect}, expected #{expected.inspect}" unless actual == expected
+end
 
 # The ABI must not expose its Ruby implementation mixin as a Haxe superclass.
 puts(Haxe::Ds::StringMap.superclass == Object && Haxe::Ds::IntMap.superclass == Object)

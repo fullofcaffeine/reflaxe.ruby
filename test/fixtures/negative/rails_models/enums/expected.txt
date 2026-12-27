@@ -1,0 +1,13 @@
+compile fails
+EnumOptionShape.hx:4: characters 14-20 : @:railsEnum expects one options object, for example @:railsEnum({open: "open", done: "done"}).
+EnumValueNotALiteral.hx:4: characters 21-25 : @:railsEnum value open must be a String or Int literal.
+EnumFieldOfOtherType.hx:5: characters 2-24 : @:railsEnum status values are String literals, so the field must be String.
+DuplicateValue.hx:14: characters 2-21 : @:railsEnum role: DuplicateValueRole.Admin and DuplicateValueRole.Root both have the value "admin". Rails enum names must be unique. Give each value its own String.
+InvalidName.hx:13: characters 2-29 : @:railsEnum role: InvalidNameRole.InReview has the value "In-Review", which is not a valid Rails enum name. Use lower snake_case, for example "in_review". To store a different value in the column, keep the name and add @:railsEnum({values: {...}}).
+IntBacked.hx:8: characters 2-32 : @:railsEnum role: IntBackedRole is backed by Int, but Rails reads an enum attribute as its name, a String, even for an integer column. Back IntBackedRole with String, one value per Rails enum name, and keep the integer column with @:railsEnum({values: {name: 0, ...}}).
+LiteralMappingOnAbstract.hx:7: characters 23-31 : @:railsEnum unknown option member. The enum names come from LiteralMappingOnAbstractRole, so write @:railsEnum, or @:railsEnum({values: {...}}) to map each name to a different stored value. Supported options: values, validate.
+ValuesMissingEntry.hx:7: characters 23-34 : @:railsEnum values has no entry for admin. Every value of ValuesMissingEntryRole needs a stored value, or Rails would reject it at run time.
+ValuesUnknownName.hx:7: characters 52-53 : @:railsEnum values names owner, which is not a value of ValuesUnknownNameRole. ValuesUnknownNameRole has: member, admin.
+ValuesDuplicateStored.hx:7: characters 42-43 : @:railsEnum values stores member and admin as the same value. Each name needs its own stored value.
+DefaultNotAValue.hx:6: characters 31-38 : @:railsColumn defaultValue for role must be one of the stored DefaultNotAValueRole values: "member", "admin".
+NotAnEnumAbstract.hx:8: characters 2-23 : @:railsEnum role must be a String or Int field with a literal mapping, or a field whose type is an enum abstract over String. Bool is an abstract, but not an `enum abstract`.

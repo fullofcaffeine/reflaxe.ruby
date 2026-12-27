@@ -1,0 +1,2 @@
+compile fails
+Main.hx:15: characters 40-98 : @:railsMigration ChangeTable changeColumns must be wrapped in Reversible(up, down) so RailsHx has an explicit rollback shape.

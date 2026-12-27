@@ -3,6 +3,9 @@
 require "optparse"
 require "ripper"
 require_relative "common"
+require_relative "model_names"
+require_relative "field"
+require_relative "ruby_source"
 require_relative "migration_adoption_dry_run"
 require_relative "migration_inventory"
 require_relative "migration_ownership_transfer"
@@ -12,6 +15,9 @@ require_relative "../rbs"
 module HXRuby
   module Generators
     class Adopt
+      # The generator never writes the metadata itself: it would hide a place that nobody reviewed.
+      ALLOW_UNTYPED_NOTE = '// If a value can really have any type, write @:rubyAllowUntyped("reason") before the method.'
+
       def self.run(argv)
         new(parse(argv)).run
       end
@@ -244,6 +250,7 @@ module HXRuby
         discover_schema if @discover && @schema
         discover_migrations if @discover && @migrations
         dry_run_migration if @dry_run && @migrations
+        raise Error, "--pretend does not apply to --transfer and --recover. Use --dry-run to review a migration." if Common.pretend? && (@transfer || @recover)
         transfer_migration if @transfer && @migrations
         recover_migration_transfer if @recover && @migrations
         review_migration_rewrite if @review_rewrite && @migrations
@@ -322,8 +329,8 @@ module HXRuby
         inventory = schema_inventory
         puts "[rails:adopt:schema] #{relative_output_path(schema_path)}"
         inventory.fetch(:tables).each do |table|
-          puts "  table: #{table.fetch(:name)} -> models.#{table.fetch(:model)}"
-          puts "    columns: #{table.fetch(:columns).length}"
+          puts "  table: #{table.fetch(:name)} -> #{ModelNames.new(table.fetch(:model), root: @output_dir).haxe_path}"
+          puts "    columns: #{table.fetch(:columns).count { |column| !column[:primary_key] }}"
           puts "    timestamps: #{table.fetch(:timestamps)}"
           table.fetch(:columns).each do |column|
             column.fetch(:review_notes).each { |note| puts "    review: #{note}" }
@@ -379,13 +386,13 @@ module HXRuby
       end
 
       def parse_locals(raw)
-        Common.split_csv(raw).map do |entry|
+        Field.split_list(raw).map do |entry|
           name, type = entry.split(":", 2).map(&:strip)
           raise Error, "Invalid local #{entry.inspect}. Expected name:Type." if name.to_s.empty? || type.to_s.empty?
           raise Error, "Invalid local name #{name.inspect}. Expected a safe Haxe field identifier." unless safe_haxe_identifier?(name)
           raise Error, "Invalid local type #{type.inspect}. Expected a safe Haxe type reference." unless safe_haxe_type?(type)
 
-          { name: name, type: type }
+          { name: name, type: Field.local_type(name, type) }
         end
       end
 
@@ -429,6 +436,7 @@ module HXRuby
             lines += [
               "// Review required: Ruby source does not carry complete Haxe type metadata.",
               "// Replace Dynamic placeholders with precise types as this boundary stabilizes.",
+              ALLOW_UNTYPED_NOTE,
             ]
           end
         else
@@ -440,8 +448,9 @@ module HXRuby
         ]
         if contract
           contract.fetch(:constructors).each { |method| lines.concat(render_service_method(method, :constructor)) }
-          contract.fetch(:instance).each { |method| lines.concat(render_service_method(method, :instance)) }
-          contract.fetch(:class_methods).each { |method| lines.concat(render_service_method(method, :class_method)) }
+          instance, class_methods = with_haxe_names(contract.fetch(:instance), contract.fetch(:class_methods))
+          instance.each { |method| lines.concat(render_service_method(method, :instance)) }
+          class_methods.each { |method| lines.concat(render_service_method(method, :class_method)) }
         end
         lines += [
           "}",
@@ -549,7 +558,7 @@ module HXRuby
         case kind
         when :constructor
           [
-            "\t// #{method.fetch(:comment, "Inferred from Ruby initialize; tighten argument types after review.")}",
+            "\t// #{method.fetch(:comment) { untyped_review_note(method, args_only: true) || "Inferred from Ruby initialize; tighten argument types after review." }}",
             "\tpublic function new(#{args.join(", ")}):Void;",
           ]
         when :class_method
@@ -559,12 +568,53 @@ module HXRuby
         end
       end
 
+      # Says which types the reviewer must find. The strict types check reports
+      # each of these places, and the generator does not allow them itself: only
+      # the person who reads the Ruby method knows if a precise type exists.
+      def untyped_review_note(method, args_only: false)
+        unknown = method.fetch(:args).select { |arg| arg.fetch(:type) == "Dynamic" }.map { |arg| "`#{arg.fetch(:name)}`" }
+        unknown << "the return value" if !args_only && method.fetch(:return_type, "Dynamic") == "Dynamic"
+        return nil if unknown.empty?
+
+        list = unknown.length == 1 ? unknown.first : "#{unknown[0...-1].join(", ")} and #{unknown.last}"
+        "Review: the Ruby source gives no type for #{list}. Read #{method.fetch(:ruby_name)} and replace Dynamic."
+      end
+
+      def haxe_method_identifier(ruby_name)
+        Common.haxe_identifier(Common.haxe_method_name(ruby_name))
+      end
+
+      # The methods of one Haxe class, where a method that Haxe cannot declare has
+      # a `skip_reason`: an operator, or a second method with the same Haxe name,
+      # such as `name=` after `name`, or a class method beside an instance method.
+      def with_haxe_names(*groups)
+        taken = {}
+        groups.map do |methods|
+          methods.map do |method|
+            next method if method[:skip_reason] || method.fetch(:complex)
+
+            ruby_name = method.fetch(:ruby_name)
+            haxe_name = haxe_method_identifier(ruby_name)
+            if !ruby_name.match?(/\A[A-Za-z_]\w*[!?=]?\z/)
+              method.merge(skip_reason: "Haxe has no method with this name.")
+            elsif taken.key?(haxe_name)
+              other = taken.fetch(haxe_name)
+              reason = other == ruby_name ? "an instance method already has the Haxe name #{haxe_name}." : "the Haxe name #{haxe_name} is already used for the Ruby method #{other}."
+              method.merge(skip_reason: reason)
+            else
+              taken[haxe_name] = ruby_name
+              method
+            end
+          end
+        end
+      end
+
       def inferred_function_lines(method, access, args)
         ruby_name = method.fetch(:ruby_name)
-        haxe_name = Common.haxe_method_name(ruby_name)
+        haxe_name = haxe_method_identifier(ruby_name)
         return_type = method.fetch(:return_type, "Dynamic")
         lines = [
-          "\t// #{method.fetch(:comment, "Inferred from Ruby source; tighten Dynamic types after review.")}",
+          "\t// #{method.fetch(:comment) { untyped_review_note(method) || "Inferred from Ruby source; check the types after review." }}",
         ]
         lines << "\t@:native(#{Common.haxe_string(ruby_name)})" if haxe_name != ruby_name
         lines << "\t#{access} #{haxe_name}(#{args.join(", ")}):#{return_type};"
@@ -658,8 +708,11 @@ module HXRuby
 
       def checked_schema_model_name(value)
         model = value.to_s.strip
+        # `Admin::Product`, and also the paths `admin/product` and `Admin/Product`.
+        return ModelNames.new(model, root: @output_dir).ruby_class if model.match?(/\A\w+(?:(?:::|\/)\w+)+\z/)
+
         unless model.match?(/\A[A-Z][A-Za-z0-9_]*\z/)
-          raise Error, "--models entries must be safe Haxe/Ruby model class names"
+          raise Error, "--models entries must be safe Haxe/Ruby model class names, such as Product or Admin::Product"
         end
         model
       end
@@ -700,12 +753,18 @@ module HXRuby
       def write_schema_models
         inventory = schema_inventory
         by_model = inventory.fetch(:tables).to_h { |table| [table.fetch(:model), table] }
+        # `Admin::Product` names the table `admin_products`, which alone would be `AdminProduct`.
+        @schema_models.grep(/::/).each do |model|
+          table = inventory.fetch(:tables).find { |candidate| candidate.fetch(:name) == ModelNames.new(model, root: @output_dir).table }
+          by_model[model] = table.merge(model: model) if table
+        end
         missing = @schema_models.reject { |model| by_model.key?(model) }
         raise Error, "--schema --models requested model(s) not found in #{relative_output_path(schema_path)}: #{missing.join(", ")}" if missing.any?
 
         @schema_models.each do |model|
           table = by_model.fetch(model)
-          path = File.join(@output_dir, "src_haxe", "models", "#{model}.hx")
+          names = ModelNames.new(model, root: @output_dir)
+          path = File.join(@output_dir, names.directory("src_haxe/models"), "#{names.model}.hx")
           write_owned(path, render_schema_model(table), kind: "haxe_adopted_schema_model")
         end
       end
@@ -717,7 +776,8 @@ module HXRuby
       # output ownership check would refuse it. A missing or RailsHx-owned file
       # keeps the emitted form, so a table without a model class gets one.
       def rails_owned_model_file(table)
-        path = File.join(@output_dir, "app", "models", "#{Common.file_name(table.fetch(:model))}.rb")
+        names = ModelNames.new(table.fetch(:model), root: @output_dir)
+        path = File.join(@output_dir, names.directory("app/models"), "#{names.resource}.rb")
         return nil unless File.file?(path)
         return nil if Common.owned_file?(path, @output_dir)
 
@@ -726,7 +786,8 @@ module HXRuby
 
       def render_schema_model(table)
         rails_model_file = rails_owned_model_file(table)
-        lines = ["package models;", ""]
+        names = ModelNames.new(table.fetch(:model), root: @output_dir)
+        lines = ["package #{names.package("models")};", ""]
         if rails_model_file
           lines += [
             "// Rails-owned model adopted from #{relative_output_path(schema_path)}.",
@@ -748,31 +809,29 @@ module HXRuby
         lines << "@:railsModel(#{Common.haxe_string(table.fetch(:name))})"
         lines << "@:railsTimestamps" if table.fetch(:timestamps)
         lines += [
-          "#{rails_model_file ? "extern " : ""}class #{table.fetch(:model)} extends rails.active_record.Base<#{table.fetch(:model)}> {",
-          "\t@:railsColumn({primaryKey: true, dbType: \"bigint\"})",
-          "\tpublic var id:Int;",
+          "#{rails_model_file ? "extern " : ""}class #{names.model} extends rails.active_record.Base<#{names.model}> {",
         ]
-        table.fetch(:columns).each do |column|
-          next if column.fetch(:timestamp_column)
-          next if column.fetch(:name) == "id"
-
-          lines << ""
+        table.fetch(:columns).reject { |column| column.fetch(:timestamp_column) }.each_with_index do |column, index|
+          lines << "" if index.positive?
           column.fetch(:review_notes).each { |note| lines << "\t// TODO: #{note}" }
           lines << "\t@:railsColumn#{schema_column_metadata(column)}"
-          lines << "\tpublic var #{column.fetch(:haxe_name)}:#{column.fetch(:haxe_type)};"
+          json = column.fetch(:json)
+          json_type = json && (column.fetch(:array) ? "Array<#{json.haxe_type(names.model)}>" : json.haxe_type(names.model))
+          lines << "\tpublic var #{column.fetch(:haxe_name)}:#{json ? json.field_type(json_type) : column.fetch(:haxe_type)};"
         end
         table.fetch(:review_notes).each do |note|
           lines << ""
           lines << "\t// TODO: #{note}"
         end
         lines << "}"
+        table.fetch(:columns).each { |column| lines.concat(column.fetch(:json).json_typedef(names.model)) if column.fetch(:json) }
         lines << ""
         lines.join("\n")
       end
 
       def schema_column_metadata(column)
         options = []
-        options << "nullable: false" unless column.fetch(:nullable)
+        options << (column[:primary_key] ? "primaryKey: true" : "nullable: false") unless column.fetch(:nullable)
         options << "dbType: #{Common.haxe_string(column.fetch(:rails_type))}" if column.fetch(:db_type)
         options << "precision: #{column.fetch(:precision)}" unless column.fetch(:precision).nil?
         options << "scale: #{column.fetch(:scale)}" unless column.fetch(:scale).nil?
@@ -785,7 +844,27 @@ module HXRuby
       end
 
       def schema_inventory
-        @schema_inventory ||= SchemaParser.new(schema_path, allow_dynamic: @allow_dynamic).inventory
+        @schema_inventory ||= SchemaParser.new(schema_path, allow_dynamic: @allow_dynamic).inventory.tap do |inventory|
+          inventory.fetch(:tables).each { |table| table[:model] = adopted_model_name(table.fetch(:name)) || namespaced_model_name(table) || table.fetch(:model) }
+        end
+      end
+
+      # Earlier releases removed the last `s` of a table name: `Boxe` for `boxes`.
+      # An app that has such a contract keeps it.
+      def adopted_model_name(table)
+        earlier = Common.camelize(table.end_with?("ies") ? "#{table[0...-3]}y" : table.delete_suffix("s"))
+        earlier if ModelNames.table_of(File.join(@output_dir, "src_haxe", "models", "#{earlier}.hx")) == table
+      end
+
+      # `Admin::Product` for the table `admin_products` when the app has
+      # `app/models/admin/product.rb`. A request for `AdminProduct` keeps that name.
+      def namespaced_model_name(table)
+        return if @schema_models.include?(table.fetch(:model))
+
+        file = Common.file_name(table.fetch(:model))
+        root = File.join(@output_dir, "app", "models")
+        path = Dir.glob("*/**/*#{file.split("_").last}.rb", base: root).find { |candidate| candidate.delete_suffix(".rb").tr("/", "_") == file }
+        path&.delete_suffix(".rb")&.split("/")&.map { |part| Common.camelize(part) }&.join("::")
       end
 
       def schema_path
@@ -1155,7 +1234,7 @@ module HXRuby
 
         declarations.map do |declaration|
           resource = declaration.fetch(:resource)
-          scope = singular_resource_name(resource)
+          scope = Inflections.singularize(resource)
           {
             scope: scope,
             route_resource: resource,
@@ -1166,119 +1245,71 @@ module HXRuby
         end
       end
 
-      # Devise route declarations are Ruby DSL calls, so this uses Ripper tokens
-      # rather than regex. The MVP deliberately authorizes only plain top-level
-      # `devise_for :users` / `devise_for "users"`; richer Rails-owned route
-      # shapes still generate typed auth contracts but cannot be re-emitted by
-      # Haxe-owned routes until DeviseHx supports that exact semantic subset.
+      # Reads the `devise_for` calls from the syntax tree. The MVP deliberately
+      # authorizes only plain `devise_for :users` / `devise_for "users"` lines
+      # directly in `Rails.application.routes.draw`. Richer Rails-owned route
+      # shapes, also one in an `if`, still generate typed auth contracts, but
+      # Haxe-owned routes cannot write them again until DeviseHx supports that
+      # exact semantic subset.
       def extract_devise_route_declarations(content, routes_path)
         sexp = Ripper.sexp(content)
         raise Error, "Cannot adopt Devise: #{relative_output_path(routes_path)} is not parseable Ruby." unless sexp
 
-        declarations = []
-        depth = 0
-        draw_depth = nil
-        ripper_tokens_by_line(content).sort.each do |_line, tokens|
-          line_depth = depth
-          draw_depth ||= line_depth + 1 if rails_routes_draw_line?(tokens) && token_count(tokens, :on_kw, "do").positive?
-
-          tokens.each_with_index do |token, index|
-            next unless token.fetch(:type) == :on_ident && token.fetch(:text) == "devise_for"
-
-            parsed = parse_devise_for_tokens(tokens, index)
-            next unless parsed
-
-            reason = nil
-            if draw_depth.nil?
-              reason = "existing devise_for is outside Rails.application.routes.draw; keep this route Rails-owned"
-            elsif line_depth != draw_depth
-              reason = "existing devise_for is nested in another routes block or scope; keep this route Rails-owned"
-            elsif parsed.fetch(:has_block)
-              reason = "existing devise_for uses a block; keep this route Rails-owned"
-            elsif parsed.fetch(:has_options)
-              reason = "existing devise_for uses unsupported options; keep this route Rails-owned"
-            end
-
-            declarations << {
-              resource: parsed.fetch(:resource),
-              route_authorable: reason.nil?,
-              route_authorability_reason: reason || "",
-            }
-          end
-
-          depth += token_count(tokens, :on_kw, "do")
-          depth += token_count(tokens, :on_lbrace, "{")
-          depth -= token_count(tokens, :on_kw, "end")
-          depth -= token_count(tokens, :on_rbrace, "}")
-          depth = 0 if depth.negative?
-        end
-        declarations
+        devise_route_declarations(sexp, :outside)
       end
 
-      def ripper_tokens_by_line(content)
-        Ripper.lex(content).each_with_object(Hash.new { |hash, key| hash[key] = [] }) do |((line, column), type, text, _state), by_line|
-          next if %i[on_sp on_ignored_sp on_nl on_ignored_nl on_comment].include?(type)
+      # `place` is `:outside` of the draw block, `:top` for a statement of that
+      # block, or `:nested` for a node in such a statement.
+      def devise_route_declarations(node, place)
+        return [] unless node.is_a?(Array)
 
-          by_line[line] << { type: type, text: text, column: column }
+        call = node[0] == :method_add_block ? node[1] : node
+        resource, has_options = devise_for_arguments(call)
+        if resource
+          reason = devise_for_reason(place, has_block: !call.equal?(node), has_options: has_options)
+          return [{ resource: resource, route_authorable: reason.nil?, route_authorability_reason: reason || "" }]
+        end
+
+        if place == :outside && node[0] == :method_add_block && routes_draw?(node[1])
+          body = node[2].last
+          statements = body[0] == :bodystmt ? body[1] : body
+          return statements.flat_map { |statement| devise_route_declarations(statement, :top) }
+        end
+
+        place = :nested if place == :top
+        node.flat_map { |child| devise_route_declarations(child, place) }
+      end
+
+      def devise_for_reason(place, has_block:, has_options:)
+        if place == :outside
+          "existing devise_for is outside Rails.application.routes.draw; keep this route Rails-owned"
+        elsif place == :nested
+          "existing devise_for is nested in another routes block or scope; keep this route Rails-owned"
+        elsif has_block
+          "existing devise_for uses a block; keep this route Rails-owned"
+        elsif has_options
+          "existing devise_for uses unsupported options; keep this route Rails-owned"
         end
       end
 
-      def rails_routes_draw_line?(tokens)
-        tokens.map { |token| token.fetch(:text) }.join.include?("Rails.application.routes.draw")
+      def routes_draw?(node)
+        node[0] == :call && node[3][1] == "draw" && node[1][0] == :call && node[1][3][1] == "routes"
       end
 
-      def token_count(tokens, type, text)
-        tokens.count { |token| token.fetch(:type) == type && token.fetch(:text) == text }
-      end
-
-      def parse_devise_for_tokens(tokens, index)
-        cursor = index + 1
-        cursor += 1 if tokens[cursor]&.fetch(:type) == :on_lparen
-        resource, resource_end = parse_devise_resource(tokens, cursor)
-        return nil unless resource
-
-        remaining = tokens[(resource_end + 1)..] || []
-        remaining = remaining.reject { |token| token.fetch(:type) == :on_rparen }
-        has_block = remaining.any? do |token|
-          token.fetch(:type) == :on_kw && token.fetch(:text) == "do"
+      # The literal resource of a `devise_for` call, and if the call has other
+      # arguments. Nil for another call and for a name that is not a literal.
+      def devise_for_arguments(node)
+        list = case node
+        in [:command, [:@ident, "devise_for", _], [:args_add_block, Array => arguments, _]] then arguments
+        in [:method_add_arg, [:fcall, [:@ident, "devise_for", _]], [:arg_paren, [:args_add_block, Array => arguments, _]]] then arguments
+        else return nil
         end
-        has_options = remaining.any? do |token|
-          next false if token.fetch(:type) == :on_kw && %w[do end].include?(token.fetch(:text))
-          next false if %i[on_lbrace on_rbrace].include?(token.fetch(:type))
-
-          true
+        resource = case list[0]
+        in [:symbol_literal, [:symbol, [:@ident | :@const, name, _]]] then name
+        in [:string_literal, [:string_content, [:@tstring_content, name, _]]] then name
+        else return nil
         end
-        {
-          resource: resource,
-          has_block: has_block,
-          has_options: has_options,
-        }
-      end
-
-      def parse_devise_resource(tokens, cursor)
-        token = tokens[cursor]
-        return [nil, cursor] unless token
-
-        if token.fetch(:type) == :on_symbeg && token.fetch(:text) == ":"
-          name = tokens[cursor + 1]
-          return [nil, cursor] unless name && %i[on_ident on_const].include?(name.fetch(:type))
-          return [name.fetch(:text), cursor + 1]
-        end
-
-        if token.fetch(:type) == :on_tstring_beg
-          pieces = []
-          index = cursor + 1
-          while tokens[index] && tokens[index].fetch(:type) != :on_tstring_end
-            return [nil, cursor] unless tokens[index].fetch(:type) == :on_tstring_content
-
-            pieces << tokens[index].fetch(:text)
-            index += 1
-          end
-          return [nil, cursor] unless tokens[index]
-          return [pieces.join, index]
-        end
-
-        [nil, cursor]
+        [resource, list.length > 1]
       end
 
       def parse_devise_modules(model_name)
@@ -1453,21 +1484,15 @@ module HXRuby
           "import rails.action_view.FlashMessages;",
           "import rails.action_view.HtmlNode;",
           "",
-          "typedef SessionsNewLocals = {",
-          "\tvar resource:#{model};",
-          "}",
-          "",
           "// Generated DeviseHx HHX session view skeleton.",
           "// Devise/Rails still owns authentication runtime behavior; this Haxe file",
           "// owns the typed template source and compiles to app/views/devise/sessions/new.html.erb.",
           "// Type safety: AuthLinks.sessionPath validates #{auth_class}.scope metadata,",
           "// DeviseFormFields lowers checked Haxe refs to Devise's Rails form keys,",
           "// and FlashMessages reads ordinary Rails flash without authoring raw ERB.",
-          "",
           "@:railsTemplate(\"devise/sessions/new\")",
-          "@:railsTemplateAst(\"render\")",
           "class SessionsNewView {",
-          "\tpublic static function render(locals:SessionsNewLocals):HtmlNode {",
+          "\tpublic static function render(resource:#{model}):HtmlNode {",
           "\t\treturn <main class=\"devisehx-auth-shell\">",
           "\t\t\t<section class=\"devisehx-auth-card\">",
           "\t\t\t\t<span class=\"eyebrow\">DeviseHx session</span>",
@@ -1512,27 +1537,21 @@ module HXRuby
           "import models.#{model};",
           "import rails.action_view.HtmlNode;",
           "",
-          "typedef RegistrationsNewLocals = {",
-          "\tvar resource:#{model};",
-          "}",
-          "",
           "// Generated DeviseHx HHX registration view skeleton.",
           "// The compiler checks that DeviseErrors receives a DeviseResource<#{model}>",
           "// and DeviseFormFields emits Rails' expected snake_case form keys.",
-          "",
           "@:railsTemplate(\"devise/registrations/new\")",
-          "@:railsTemplateAst(\"render\")",
           "class RegistrationsNewView {",
-          "\tpublic static function render(locals:RegistrationsNewLocals):HtmlNode {",
+          "\tpublic static function render(resource:#{model}):HtmlNode {",
           "\t\treturn <main class=\"devisehx-auth-shell\">",
           "\t\t\t<section class=\"devisehx-auth-card\">",
           "\t\t\t\t<span class=\"eyebrow\">DeviseHx registration</span>",
           "\t\t\t\t<h1>Create your account</h1>",
-          "\t\t\t\t<if ${DeviseErrors.hasAny(locals.resource)}>",
+          "\t\t\t\t<if ${DeviseErrors.hasAny(resource)}>",
           "\t\t\t\t\t<section class=\"devisehx-errors\" aria-label=\"Registration errors\">",
-          "\t\t\t\t\t\t<strong>${DeviseErrors.count(locals.resource)}</strong>",
+          "\t\t\t\t\t\t<strong>${DeviseErrors.count(resource)}</strong>",
           "\t\t\t\t\t\t<ul>",
-          "\t\t\t\t\t\t\t<for ${message in DeviseErrors.fullMessages(locals.resource)}>",
+          "\t\t\t\t\t\t\t<for ${message in DeviseErrors.fullMessages(resource)}>",
           "\t\t\t\t\t\t\t\t<li>${message}</li>",
           "\t\t\t\t\t\t\t</for>",
           "\t\t\t\t\t\t</ul>",
@@ -1576,27 +1595,21 @@ module HXRuby
           "import models.#{model};",
           "import rails.action_view.HtmlNode;",
           "",
-          "typedef PasswordsNewLocals = {",
-          "\tvar resource:#{model};",
-          "}",
-          "",
           "// Generated DeviseHx HHX password reset request view skeleton.",
           "// Recoverable remains Devise-owned at runtime; this view only gives Haxe",
           "// authors typed route helpers, typed field refs, typed resource errors, and HHX source.",
-          "",
           "@:railsTemplate(\"devise/passwords/new\")",
-          "@:railsTemplateAst(\"render\")",
           "class PasswordsNewView {",
-          "\tpublic static function render(locals:PasswordsNewLocals):HtmlNode {",
+          "\tpublic static function render(resource:#{model}):HtmlNode {",
           "\t\treturn <main class=\"devisehx-auth-shell\">",
           "\t\t\t<section class=\"devisehx-auth-card\">",
           "\t\t\t\t<span class=\"eyebrow\">DeviseHx password reset</span>",
           "\t\t\t\t<h1>Reset your password</h1>",
           "\t\t\t\t<p>Devise sends reset instructions; RailsHx keeps the form action and errors typed.</p>",
-          "\t\t\t\t<if ${DeviseErrors.hasAny(locals.resource)}>",
+          "\t\t\t\t<if ${DeviseErrors.hasAny(resource)}>",
           "\t\t\t\t\t<section class=\"devisehx-errors\" aria-label=\"Password reset errors\">",
           "\t\t\t\t\t\t<ul>",
-          "\t\t\t\t\t\t\t<for ${message in DeviseErrors.fullMessages(locals.resource)}>",
+          "\t\t\t\t\t\t\t<for ${message in DeviseErrors.fullMessages(resource)}>",
           "\t\t\t\t\t\t\t\t<li>${message}</li>",
           "\t\t\t\t\t\t\t</for>",
           "\t\t\t\t\t\t</ul>",
@@ -1632,35 +1645,29 @@ module HXRuby
           "import models.#{model};",
           "import rails.action_view.HtmlNode;",
           "",
-          "typedef PasswordsEditLocals = {",
-          "\tvar resource:#{model};",
-          "}",
-          "",
           "// Generated DeviseHx HHX password edit view skeleton.",
-          "// The typed `locals.resource.resetPasswordToken` value comes from the",
+          "// The typed `resource.resetPasswordToken` value comes from the",
           "// recoverable schema column and lowers to Devise's conventional",
           "// `reset_password_token` hidden form key in the generated Rails ERB.",
-          "",
           "@:railsTemplate(\"devise/passwords/edit\")",
-          "@:railsTemplateAst(\"render\")",
           "class PasswordsEditView {",
-          "\tpublic static function render(locals:PasswordsEditLocals):HtmlNode {",
+          "\tpublic static function render(resource:#{model}):HtmlNode {",
           "\t\treturn <main class=\"devisehx-auth-shell\">",
           "\t\t\t<section class=\"devisehx-auth-card\">",
           "\t\t\t\t<span class=\"eyebrow\">DeviseHx password reset</span>",
           "\t\t\t\t<h1>Choose a new password</h1>",
-          "\t\t\t\t<if ${DeviseErrors.hasAny(locals.resource)}>",
+          "\t\t\t\t<if ${DeviseErrors.hasAny(resource)}>",
           "\t\t\t\t\t<section class=\"devisehx-errors\" aria-label=\"Password update errors\">",
-          "\t\t\t\t\t\t<strong>${DeviseErrors.count(locals.resource)}</strong>",
+          "\t\t\t\t\t\t<strong>${DeviseErrors.count(resource)}</strong>",
           "\t\t\t\t\t\t<ul>",
-          "\t\t\t\t\t\t\t<for ${message in DeviseErrors.fullMessages(locals.resource)}>",
+          "\t\t\t\t\t\t\t<for ${message in DeviseErrors.fullMessages(resource)}>",
           "\t\t\t\t\t\t\t\t<li>${message}</li>",
           "\t\t\t\t\t\t\t</for>",
           "\t\t\t\t\t\t</ul>",
           "\t\t\t\t\t</section>",
           "\t\t\t\t</if>",
           "\t\t\t\t<form_with url=${AuthLinks.passwordPath(#{auth_class}.scope)} scope=\"#{scope.fetch(:scope)}\" method=\"patch\" local class=\"devisehx-auth-form\">",
-          "\t\t\t\t\t<hidden_field name=${DeviseFormFields.resetPasswordToken} value=${locals.resource.resetPasswordToken} />",
+          "\t\t\t\t\t<hidden_field name=${DeviseFormFields.resetPasswordToken} value=${resource.resetPasswordToken} />",
           "\t\t\t\t\t<div>",
           "\t\t\t\t\t\t<field_label name=${DeviseFormFields.password}>New password</field_label>",
           "\t\t\t\t\t\t<password_field name=${DeviseFormFields.password} autocomplete=\"new-password\" required />",
@@ -1693,27 +1700,21 @@ module HXRuby
           "import models.#{model};",
           "import rails.action_view.HtmlNode;",
           "",
-          "typedef ConfirmationsNewLocals = {",
-          "\tvar resource:#{model};",
-          "}",
-          "",
           "// Generated DeviseHx HHX confirmation request view skeleton.",
           "// Confirmable remains Devise-owned at runtime; RailsHx owns the checked",
           "// HHX source, typed Devise route helper, typed field refs, and typed resource error block.",
-          "",
           "@:railsTemplate(\"devise/confirmations/new\")",
-          "@:railsTemplateAst(\"render\")",
           "class ConfirmationsNewView {",
-          "\tpublic static function render(locals:ConfirmationsNewLocals):HtmlNode {",
+          "\tpublic static function render(resource:#{model}):HtmlNode {",
           "\t\treturn <main class=\"devisehx-auth-shell\">",
           "\t\t\t<section class=\"devisehx-auth-card\">",
           "\t\t\t\t<span class=\"eyebrow\">DeviseHx confirmation</span>",
           "\t\t\t\t<h1>Resend confirmation instructions</h1>",
           "\t\t\t\t<p>Devise owns confirmation tokens; RailsHx keeps this request form typed.</p>",
-          "\t\t\t\t<if ${DeviseErrors.hasAny(locals.resource)}>",
+          "\t\t\t\t<if ${DeviseErrors.hasAny(resource)}>",
           "\t\t\t\t\t<section class=\"devisehx-errors\" aria-label=\"Confirmation errors\">",
           "\t\t\t\t\t\t<ul>",
-          "\t\t\t\t\t\t\t<for ${message in DeviseErrors.fullMessages(locals.resource)}>",
+          "\t\t\t\t\t\t\t<for ${message in DeviseErrors.fullMessages(resource)}>",
           "\t\t\t\t\t\t\t\t<li>${message}</li>",
           "\t\t\t\t\t\t\t</for>",
           "\t\t\t\t\t\t</ul>",
@@ -1749,27 +1750,21 @@ module HXRuby
           "import models.#{model};",
           "import rails.action_view.HtmlNode;",
           "",
-          "typedef UnlocksNewLocals = {",
-          "\tvar resource:#{model};",
-          "}",
-          "",
           "// Generated DeviseHx HHX unlock request view skeleton.",
           "// Lockable account state stays in Devise/Rails; this checked HHX view",
           "// emits the ordinary `user_unlock_path` request form with typed field refs.",
-          "",
           "@:railsTemplate(\"devise/unlocks/new\")",
-          "@:railsTemplateAst(\"render\")",
           "class UnlocksNewView {",
-          "\tpublic static function render(locals:UnlocksNewLocals):HtmlNode {",
+          "\tpublic static function render(resource:#{model}):HtmlNode {",
           "\t\treturn <main class=\"devisehx-auth-shell\">",
           "\t\t\t<section class=\"devisehx-auth-card\">",
           "\t\t\t\t<span class=\"eyebrow\">DeviseHx unlock</span>",
           "\t\t\t\t<h1>Resend unlock instructions</h1>",
           "\t\t\t\t<p>Devise owns lock/unlock semantics; RailsHx keeps the route and errors typed.</p>",
-          "\t\t\t\t<if ${DeviseErrors.hasAny(locals.resource)}>",
+          "\t\t\t\t<if ${DeviseErrors.hasAny(resource)}>",
           "\t\t\t\t\t<section class=\"devisehx-errors\" aria-label=\"Unlock errors\">",
           "\t\t\t\t\t\t<ul>",
-          "\t\t\t\t\t\t\t<for ${message in DeviseErrors.fullMessages(locals.resource)}>",
+          "\t\t\t\t\t\t\t<for ${message in DeviseErrors.fullMessages(resource)}>",
           "\t\t\t\t\t\t\t\t<li>${message}</li>",
           "\t\t\t\t\t\t\t</for>",
           "\t\t\t\t\t\t</ul>",
@@ -1830,32 +1825,23 @@ module HXRuby
         lines.join("\n")
       end
 
-      def singular_resource_name(resource)
-        name = resource.to_s
-        return "#{name[0...-3]}y" if name.end_with?("ies")
-        return name[0...-1] if name.end_with?("s")
-
-        name
-      end
-
       def ruby_identifier_pattern
         "[A-Za-z_][A-Za-z0-9_]*"
       end
 
       class SchemaParser
         SAFE_RAILS_IDENTIFIER = /\A[a-z][a-z0-9_]*\z/
-        COLUMN_TYPE_MAP = {
-          "string" => ["String", false],
-          "text" => ["String", true],
-          "integer" => ["Int", false],
-          "bigint" => ["Int", true],
-          "boolean" => ["Bool", false],
-          "float" => ["Float", false],
-          "decimal" => ["Float", true],
-          "datetime" => ["Date", true],
-          "date" => ["Date", true],
-          "time" => ["Date", true],
-        }.freeze
+        # The scalar types of the shared generator mapping. The schema does not
+        # know the keys of a JSON column, so its model gets a typedef to complete.
+        # The types of one database follow, with the value that ActiveRecord
+        # returns. A type that is not here has a value without a Haxe type, such
+        # as the `IPAddr` of an `inet` column.
+        COLUMN_TYPE_MAP = Field::TYPES.except("json", "jsonb", "references", "enum").merge(
+          %w[uuid citext ltree macaddr enum].to_h { |type| [type, Field::Type.new(haxe: "String", db_type: true)] },
+          "timestamptz" => Field::Type.new(haxe: "rails.active_support.TimeWithZone", db_type: true)
+        ).freeze
+        # Types of a key only, and the column type that each one makes.
+        KEY_TYPES = { "primary_key" => "bigint", "bigserial" => "bigint", "serial" => "integer" }.freeze
         # Lines of a table block whose first text is SQL, not a column name:
         # `t.index "lower(email)"`, `t.check_constraint "price > 0"`.
         TABLE_RULES = %w[index check_constraint exclusion_constraint unique_constraint foreign_key].freeze
@@ -1891,23 +1877,43 @@ module HXRuby
         private
 
         def parse_tables
-          @source.scan(/^\s*create_table\s+["']([^"']+)["'][^\n]*do\s+\|t\|([\s\S]*?)^\s*end\b/m).map do |name, body|
+          @source.scan(/^\s*create_table\s+["']([^"']+)["']([^\n]*)do\s+\|t\|([\s\S]*?)^\s*end\b/m).map do |name, options, body|
             assert_safe_schema_identifier!(name, "schema table name")
             indexes = parse_indexes(body)
             columns = parse_columns(body, indexes)
+            primary_key = primary_key(options)
+            columns = [primary_key, *columns.reject { |column| column.fetch(:name) == primary_key.fetch(:name) }] if primary_key
             assert_unique_haxe_fields!(name, columns)
             timestamps = columns.any? { |column| column.fetch(:name) == "created_at" } &&
               columns.any? { |column| column.fetch(:name) == "updated_at" }
             {
               name: name,
-              model: class_name(singular(name)),
+              model: Common.camelize(Inflections.singularize(name)),
               columns: columns,
               indexes: indexes,
               foreign_keys: [],
               timestamps: timestamps,
-              review_notes: [],
+              review_notes: primary_key ? [] : ["This model has no id field, because table #{name} has no primary key or one without a Haxe type."],
             }
           end
+        end
+
+        # The key that `create_table` makes, or nil for `id: false` and for a key
+        # of several columns. The schema names a type only when it is not `bigint`:
+        # `id: :uuid`, or `id: { type: :string, limit: 36 }`. A key without a Haxe
+        # type gives nil too: it must not stop the adoption of the other tables.
+        def primary_key(options)
+          flags = flags(options)
+          return nil if flags.match?(/\bid:\s*false\b/) || flags.match?(/\bprimary_key:\s*\[/)
+
+          name = options[/\bprimary_key:\s*["']([^"']+)["']/, 1] || "id"
+          rails_type = flags[/\bid:\s*(?:\{\s*type:\s*)?:(\w+)/, 1] || "bigint"
+          rails_type = KEY_TYPES.fetch(rails_type, rails_type)
+          return nil unless name.match?(SAFE_RAILS_IDENTIFIER) && (@allow_dynamic || COLUMN_TYPE_MAP.key?(rails_type))
+
+          scalar_column(name, rails_type, "null: false", []).merge(
+            primary_key: true, db_type: true, review_notes: []
+          )
         end
 
         def parse_columns(body, indexes)
@@ -1929,18 +1935,38 @@ module HXRuby
           end
         end
 
+        # The options of one line without the text of its strings, at the same
+        # positions. A comment or a default can contain `null: false` as text.
+        def flags(options)
+          options.gsub(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/) { |text| "#{text[0]}#{" " * (text.length - 2)}#{text[0]}" }
+        end
+
         def scalar_column(name, rails_type, options, indexes)
-          type = haxe_type(rails_type)
-          nullable = !options.match?(/\bnull:\s*false\b/)
           default_haxe = default_literal(options)
+          options = flags(options)
+          nullable = !options.match?(/\bnull:\s*false\b/)
+          # `t.virtual "full_name", type: :string, as: "..."`: the database computes the value.
+          computed = rails_type == "virtual"
+          rails_type = options[/\btype:\s*:(\w+)/, 1] || rails_type if computed
+          array = options.match?(/\barray:\s*true\b/)
+          # `--allow-dynamic` keeps its result of earlier releases.
+          json = Field.new(name, rails_type, required: !nullable, modifiers: []) if %w[json jsonb].include?(rails_type) && !@allow_dynamic
+          type = json ? { db_type: true } : haxe_type(rails_type)
+          default_haxe = numeric_default(default_haxe) if type[:haxe] == "Float"
           single_column_indexes = indexes.select { |index| index.fetch(:columns) == [name] }
           precision = rails_type == "decimal" ? int_option(options, "precision") : nil
           scale = rails_type == "decimal" ? int_option(options, "scale") : nil
+          haxe_type = array ? "Array<#{type[:haxe]}>" : type[:haxe]
+          notes = review_notes_for_column(name, rails_type, type, options)
+          notes << "The database computes column #{name}. Do not assign it." if computed
+          notes << "Column #{name} is an array. A RailsHx migration cannot create it; keep its migration in Rails." if array
           {
             name: name,
             haxe_name: haxe_identifier(name),
             rails_type: rails_type,
-            haxe_type: nullable ? "Null<#{type.fetch(:haxe)}>" : type.fetch(:haxe),
+            haxe_type: nullable ? "Null<#{haxe_type}>" : haxe_type,
+            json: json,
+            array: array,
             nullable: nullable,
             default_haxe: default_haxe,
             db_type: type.fetch(:db_type),
@@ -1949,11 +1975,12 @@ module HXRuby
             index: single_column_indexes.any?,
             unique: single_column_indexes.any? { |index| index.fetch(:unique) },
             timestamp_column: %w[created_at updated_at].include?(name),
-            review_notes: review_notes_for_column(name, rails_type, type, options),
+            review_notes: notes,
           }
         end
 
         def reference_column(name, rails_type, options, indexes)
+          options = flags(options)
           column_name = name.end_with?("_id") ? name : "#{name}_id"
           nullable = !options.match?(/\bnull:\s*false\b/)
           single_column_indexes = indexes.select { |index| index.fetch(:columns) == [column_name] }
@@ -1963,6 +1990,8 @@ module HXRuby
             haxe_name: haxe_identifier(column_name),
             rails_type: "bigint",
             haxe_type: nullable ? "Null<Int>" : "Int",
+            json: nil,
+            array: false,
             nullable: nullable,
             default_haxe: nil,
             db_type: true,
@@ -1987,16 +2016,18 @@ module HXRuby
             next if columns.empty?
             columns.each { |column| assert_safe_schema_identifier!(column, "schema index column name") }
 
+            options = flags(match[2])
             {
               columns: columns,
-              unique: match[2].match?(/\bunique:\s*true\b/),
+              # With `where:` only some of the rows have a unique value.
+              unique: options.match?(/\bunique:\s*true\b/) && !options.match?(/\bwhere:/),
             }
           end
         end
 
         def parse_foreign_keys
           @source.scan(/^\s*add_foreign_key\s+["']([^"']+)["'],\s+["']([^"']+)["'](.*)$/).each_with_object(Hash.new { |hash, key| hash[key] = [] }) do |(from, to, options), by_table|
-            column = options[/\bcolumn:\s+["']([^"']+)["']/, 1] || "#{singular(to)}_id"
+            column = options[/\bcolumn:\s+["']([^"']+)["']/, 1] || "#{Inflections.singularize(to)}_id"
             assert_safe_schema_identifier!(from, "schema foreign-key source table")
             assert_safe_schema_identifier!(to, "schema foreign-key target table")
             assert_safe_schema_identifier!(column, "schema foreign-key column")
@@ -2006,7 +2037,7 @@ module HXRuby
 
         def haxe_type(rails_type)
           mapped = COLUMN_TYPE_MAP[rails_type]
-          return { haxe: mapped[0], db_type: mapped[1] } if mapped
+          return { haxe: mapped.haxe, db_type: mapped.db_type } if mapped
           if @allow_dynamic
             return { haxe: "Dynamic", db_type: true, dynamic: true }
           end
@@ -2014,21 +2045,46 @@ module HXRuby
           raise Error, "Unsupported schema column type #{rails_type.inspect} in #{@path}; pass --allow-dynamic to generate reviewed Dynamic fields."
         end
 
+        # The default of a column as Haxe source, or nil for a default that is no
+        # text, number, or Bool. Rails writes a text as Ruby `inspect` gives it.
         def default_literal(options)
-          raw = options[/\bdefault:\s+([^,]+)(?:,|\z)/, 1]&.strip
+          start = flags(options).index(/\bdefault:/)
+          return nil unless start
+
+          options = options[start..]
+          text = options[/\Adefault:\s+("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/, 1]
+          return ruby_text(text)&.then { |value| Common.haxe_string(value) } if text
+
+          raw = options[/\Adefault:\s+([^,]+)(?:,|\z)/, 1]&.strip
           return nil unless raw
           return nil if raw.start_with?("->")
-          return raw if %w[true false nil].include?(raw)
+          return raw if %w[true false].include?(raw)
           return raw if raw.match?(/\A-?[0-9]+(?:[.][0-9]+)?\z/)
-          string = raw[/\A["'](.*)["']\z/, 1]
-          return JSON.generate(string) if string
 
+          nil
+        end
+
+        # Rails writes the default of a decimal column as text: `default: "0.0"`.
+        def numeric_default(literal)
+          literal&.delete('"')&.then { |number| number if number.match?(/\A-?[0-9]+(?:[.][0-9]+)?\z/) }
+        end
+
+        # The value of a Ruby string literal. `undump` reads each escape that
+        # `inspect` writes, but it accepts only ASCII.
+        def ruby_text(literal)
+          return literal[1..-2].gsub(/\\([\\'])/) { Regexp.last_match(1) } if literal.start_with?("'")
+
+          literal.gsub(/[^\x00-\x7F]+/) { |characters| characters.dump[1..-2] }.undump
+        rescue RuntimeError
           nil
         end
 
         def review_notes_for_column(name, rails_type, type, options)
           notes = []
-          notes << "Column #{name} used unsupported type #{rails_type}; generated Dynamic because --allow-dynamic was explicit." if type[:dynamic]
+          if type[:dynamic]
+            advice = %w[json jsonb].include?(rails_type) ? "Declare a typedef with the fields of the JSON value" : "Use the Haxe type of the value that Rails returns, for example String"
+            notes << "Column #{name} used unsupported type #{rails_type}; generated Dynamic because --allow-dynamic was explicit. #{advice}."
+          end
           notes << "Column #{name} looks like a foreign key; add a typed association after reviewing the target model." if name.end_with?("_id")
           notes
         end
@@ -2068,18 +2124,6 @@ module HXRuby
           names = entries.map { |entry| entry.fetch(:name) }.join(", ")
           raise Error, "Schema table #{table_name.inspect} maps multiple columns to Haxe field #{haxe_name}: #{names}."
         end
-
-        def class_name(value)
-          value.to_s.split("_").map { |part| part[0].upcase + part[1..] }.join
-        end
-
-        def singular(value)
-          name = value.to_s
-          return "#{name[0...-3]}y" if name.end_with?("ies")
-          return name[0...-1] if name.end_with?("s")
-
-          name
-        end
       end
 
       class GemSourceInventory
@@ -2089,49 +2133,10 @@ module HXRuby
         end
 
         def constants
-          sexp = Ripper.sexp(@source)
-          raise Error, "Unable to parse gem source: #{@path}" unless sexp
+          constants = RubySource.constants(@source)
+          raise Error, "Unable to parse gem source: #{@path}" unless constants
 
-          collect_constants(sexp)
-        rescue Errno::ENOENT
-          raise Error, "Gem source disappeared while reading #{@path}"
-        end
-
-        private
-
-        def collect_constants(node, namespace = [])
-          return [] unless node.is_a?(Array)
-
-          out = []
-          if node[0] == :class || node[0] == :module
-            constant_name = const_name(node[1], namespace)
-            out << constant_name unless constant_name.empty?
-            body_node = node[0] == :class ? node[3] : node[2]
-            body_statements(body_node).each do |statement|
-              out.concat(collect_constants(statement, constant_name.split("::")))
-            end
-            return out
-          end
-
-          node.each { |child| out.concat(collect_constants(child, namespace)) if child.is_a?(Array) }
-          out
-        end
-
-        def const_name(node, namespace)
-          case node&.[](0)
-          when :const_ref
-            [*namespace, node[1][1]].join("::")
-          when :const_path_ref
-            [const_name(node[1], namespace), node[2][1]].reject(&:empty?).join("::")
-          else
-            ""
-          end
-        end
-
-        def body_statements(node)
-          return [] unless node&.[](0) == :bodystmt
-
-          node[1].is_a?(Array) ? node[1].compact.reject { |item| item == :void_stmt || item&.[](0) == :void_stmt } : []
+          constants.map(&:name)
         end
       end
 
@@ -2143,10 +2148,11 @@ module HXRuby
           "// Generated by HXRuby::Generators::Adopt from #{source_label}.",
           "// Review required: Ruby source does not carry Haxe return/argument types.",
           "// Replace Dynamic placeholders with precise types as this boundary stabilizes.",
+          ALLOW_UNTYPED_NOTE,
           "@:rubyMixin({module: #{Common.haxe_string(module_name)}})",
           "extern #{type_kind} #{haxe_class} {",
         ]
-        methods.each do |method|
+        with_haxe_names(methods).first.each do |method|
           lines.concat(render_extension_method(method, kind))
         end
         lines += [
@@ -2157,6 +2163,10 @@ module HXRuby
       end
 
       def render_extension_method(method, kind)
+        if method[:skip_reason]
+          return ["\t// Review required: skipped #{method.fetch(:ruby_name)}: #{method.fetch(:skip_reason)}"]
+        end
+
         if method.fetch(:complex)
           return [
             "\t// Skipped #{method.fetch(:ruby_name)}: splat, keyword, block, or post arguments need manual typing.",
@@ -2164,14 +2174,15 @@ module HXRuby
         end
 
         ruby_name = method.fetch(:ruby_name)
-        haxe_name = Common.haxe_method_name(ruby_name)
+        haxe_name = haxe_method_identifier(ruby_name)
         args = method.fetch(:args).map do |arg|
           prefix = arg.fetch(:optional) ? "?" : ""
           "#{prefix}#{Common.haxe_identifier(Common.haxe_method_name(arg.fetch(:name)), fallback: "arg")}:Dynamic"
         end
+        unknown = method.merge(return_type: "Dynamic", args: method.fetch(:args).map { |arg| arg.merge(type: "Dynamic") })
         access = kind == :instance ? "public function" : "public static function"
         lines = [
-          "\t// Inferred from Ruby source; tighten Dynamic types after review.",
+          "\t// #{untyped_review_note(unknown)}",
         ]
         lines << "\t@:native(#{Common.haxe_string(ruby_name)})" if haxe_name != ruby_name
         lines << "\t#{access} #{haxe_name}(#{args.join(", ")}):Dynamic;"
@@ -2186,116 +2197,34 @@ module HXRuby
         end
 
         def contracts
-          sexp = Ripper.sexp(@source)
-          raise Error, "Unable to parse #{parser_source_name}: #{@path}" unless sexp
+          constants = RubySource.constants(@source)
+          raise Error, "Unable to parse #{parser_source_name}: #{@path}" unless constants
 
-          out = []
-          collect_constants(sexp).each do |contract|
-            next if contract.fetch(:constructors).empty? && contract.fetch(:instance).empty? && contract.fetch(:class_methods).empty?
-
-            out << contract
+          constants.filter_map do |constant|
+            contract = {
+              constant_name: constant.name,
+              source_label: @source_label,
+              constructors: [constant.constructor].compact.map { |node| method_info(node) },
+              # With `extend self` a method is both; callers use the module.
+              instance: (constant.methods - constant.singleton_methods).map { |node| method_info(node) },
+              class_methods: constant.singleton_methods.map { |node| method_info(node) },
+            }.merge(contract_metadata)
+            contract if %i[constructors instance class_methods].any? { |kind| contract.fetch(kind).any? }
           end
-          out
         end
 
         private
 
-        def collect_constants(node, namespace = [])
-          return [] unless node.is_a?(Array)
-
-          out = []
-          if node[0] == :class || node[0] == :module
-            constant_name = const_name(node[1], namespace)
-            body_node = node[0] == :class ? node[3] : node[2]
-            body = body_statements(body_node)
-            contract = {
-              constant_name: constant_name,
-              source_label: @source_label,
-              constructors: [],
-              instance: [],
-              class_methods: [],
-            }.merge(contract_metadata)
-            body.each do |statement|
-              case statement&.[](0)
-              when :def
-                method = method_info(statement)
-                if method.fetch(:ruby_name) == "initialize"
-                  contract[:constructors] << method
-                else
-                  contract[:instance] << method
-                end
-              when :defs
-                method = singleton_method_info(statement)
-                contract[:class_methods] << method if method
-              when :class, :module
-                # `constant_name` is already fully qualified. Reusing its
-                # absolute parts avoids duplicating parent namespaces at three
-                # or more levels (for example Commerce::Billing::Formatter).
-                out.concat(collect_constants(statement, constant_name.split("::")))
-              end
-            end
-            out << contract
-            return out
-          end
-
-          node.each { |child| out.concat(collect_constants(child, namespace)) if child.is_a?(Array) }
-          out
-        end
-
-        def const_name(node, namespace)
-          case node&.[](0)
-          when :const_ref
-            [*namespace, node[1][1]].join("::")
-          when :const_path_ref
-            [const_name(node[1], namespace), node[2][1]].reject(&:empty?).join("::")
-          else
-            ""
-          end
-        end
-
-        def body_statements(node)
-          return [] unless node&.[](0) == :bodystmt
-
-          node[1].is_a?(Array) ? node[1].compact.reject { |item| item == :void_stmt || item&.[](0) == :void_stmt } : []
-        end
-
         def method_info(node)
-          {
-            ruby_name: node[1][1],
-            return_type: "Dynamic",
-            **params_info(node[2]),
-          }
-        end
-
-        def singleton_method_info(node)
-          target = node[1]
-          return nil unless target&.[](0) == :var_ref && target[1]&.[](1) == "self"
-
-          {
-            ruby_name: node[3][1],
-            return_type: "Dynamic",
-            **params_info(node[4]),
-          }
+          { ruby_name: RubySource.method_name(node), return_type: "Dynamic", **params_info(node) }
         end
 
         def params_info(node)
-          params = node
-          params = node[1] if node&.[](0) == :paren
-          return { args: [], complex: false } unless params&.[](0) == :params
-
-          required = params[1] || []
-          optional = params[2] || []
-          rest = params[3]
-          post = params[4]
-          keywords = params[5]
-          keyword_rest = params[6]
-          block = params[7]
-          args = required.map { |arg| { name: arg[1], optional: false, type: "Dynamic" } }
-          args += optional.map do |arg|
-            { name: arg[0][1], optional: true, type: inferred_default_type(arg[1]) }
+          params = RubySource.params(node)
+          args = params.fetch(:args).map do |arg|
+            { name: arg.fetch(:name), optional: arg.fetch(:optional), type: inferred_default_type(arg.fetch(:default)) }
           end
-          complex = !!rest || !!post || !!keywords || !!keyword_rest || !!block
-          { args: args, complex: complex }
+          { args: args, complex: params.fetch(:complex) }
         end
 
         def inferred_default_type(node)
@@ -2379,18 +2308,11 @@ module HXRuby
         end
 
         def method_info(node)
-          yard_method_info(node[1][1], node[2], node[1][2][0])
+          yard_method_info(RubySource.method_name(node), node, RubySource.method_line(node))
         end
 
-        def singleton_method_info(node)
-          target = node[1]
-          return nil unless target&.[](0) == :var_ref && target[1]&.[](1) == "self"
-
-          yard_method_info(node[3][1], node[4], node[3][2][0])
-        end
-
-        def yard_method_info(ruby_name, params_node, line_number)
-          signature = params_info(params_node)
+        def yard_method_info(ruby_name, node, line_number)
+          signature = params_info(node)
           tags = yard_tags_for(line_number)
           if signature.fetch(:complex)
             return {
@@ -2612,108 +2534,30 @@ module HXRuby
         end
 
         def contracts
-          sexp = Ripper.sexp(@source)
-          raise Error, "Unable to parse Ruby extension source: #{@path}" unless sexp
+          constants = RubySource.constants(@source)
+          raise Error, "Unable to parse Ruby extension source: #{@path}" unless constants
 
-          out = []
-          collect_modules(sexp).each do |contract|
-            next if contract.fetch(:instance).empty? && contract.fetch(:class_methods).empty?
+          modules = constants.select(&:module?)
+          modules.filter_map do |constant|
+            # ActiveSupport::Concern extends the class with this nested module.
+            next if constant.name.end_with?("::ClassMethods")
 
-            out << contract
+            class_methods = modules.find { |nested| nested.name == "#{constant.name}::ClassMethods" }&.methods || []
+            contract = {
+              module_name: constant.name,
+              instance: constant.methods.map { |node| method_info(node) },
+              class_methods: (constant.singleton_methods + class_methods).map { |node| method_info(node) },
+            }
+            contract if contract.fetch(:instance).any? || contract.fetch(:class_methods).any?
           end
-          out
         end
 
         private
 
-        def collect_modules(node, namespace = [])
-          return [] unless node.is_a?(Array)
-
-          out = []
-          if node[0] == :module
-            module_name = const_name(node[1], namespace)
-            body = body_statements(node[2])
-            contract = {
-              module_name: module_name,
-              instance: [],
-              class_methods: [],
-            }
-            body.each do |statement|
-              case statement&.[](0)
-              when :def
-                contract[:instance] << method_info(statement)
-              when :defs
-                method = singleton_method_info(statement)
-                contract[:class_methods] << method if method
-              when :module
-                nested_name = const_name(statement[1], namespace + module_name.split("::"))
-                if nested_name == "#{module_name}::ClassMethods"
-                  body_statements(statement[2]).each do |nested_statement|
-                    contract[:class_methods] << method_info(nested_statement) if nested_statement&.[](0) == :def
-                  end
-                else
-                  out.concat(collect_modules(statement, namespace + module_name.split("::")))
-                end
-              end
-            end
-            out << contract
-            return out
-          end
-
-          node.each { |child| out.concat(collect_modules(child, namespace)) if child.is_a?(Array) }
-          out
-        end
-
-        def const_name(node, namespace)
-          case node&.[](0)
-          when :const_ref
-            [*namespace, node[1][1]].join("::")
-          when :const_path_ref
-            [const_name(node[1], namespace), node[2][1]].reject(&:empty?).join("::")
-          else
-            ""
-          end
-        end
-
-        def body_statements(node)
-          return [] unless node&.[](0) == :bodystmt
-
-          node[1].is_a?(Array) ? node[1].compact.reject { |item| item == :void_stmt || item&.[](0) == :void_stmt } : []
-        end
-
         def method_info(node)
-          {
-            ruby_name: node[1][1],
-            **params_info(node[2]),
-          }
-        end
-
-        def singleton_method_info(node)
-          target = node[1]
-          return nil unless target&.[](0) == :var_ref && target[1]&.[](1) == "self"
-
-          {
-            ruby_name: node[3][1],
-            **params_info(node[4]),
-          }
-        end
-
-        def params_info(node)
-          params = node
-          params = node[1] if node&.[](0) == :paren
-          return { args: [], complex: false } unless params&.[](0) == :params
-
-          required = params[1] || []
-          optional = params[2] || []
-          rest = params[3]
-          post = params[4]
-          keywords = params[5]
-          keyword_rest = params[6]
-          block = params[7]
-          args = required.map { |arg| { name: arg[1], optional: false } }
-          args += optional.map { |arg| { name: arg[0][1], optional: true } }
-          complex = !!rest || !!post || !!keywords || !!keyword_rest || !!block
-          { args: args, complex: complex }
+          params = RubySource.params(node)
+          args = params.fetch(:args).map { |arg| arg.slice(:name, :optional) }
+          { ruby_name: RubySource.method_name(node), args: args, complex: params.fetch(:complex) }
         end
       end
     end

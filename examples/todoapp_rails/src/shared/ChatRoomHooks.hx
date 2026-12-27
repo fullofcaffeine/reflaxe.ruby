@@ -3,15 +3,7 @@ package shared;
 import shared.TodoHooks.DomId;
 import shared.TodoHooks.Selector;
 
-/**
-	Browser-safe Hotwire hooks for the todoapp chat room.
-
-	`@:hotwireHooks` consumes the private stream, target, and explicit readiness
-	declarations and generates browser-safe typed accessors. Server-only
-	contracts such as typed ActionView templates live in `ChatRoomContract`, so
-	frontend and Playwright builds never need to import models or views merely to
-	reuse test selectors.
-**/
+/** The stream and the selectors of the chat room, for the browser and the browser tests. **/
 @:hotwireHooks
 class ChatRoomHooks {
 	static final stream:ChatRoomStream = "todoapp:chat";

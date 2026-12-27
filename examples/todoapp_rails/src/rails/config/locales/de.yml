@@ -1,0 +1,10 @@
+de:
+  board:
+    add_task: "Neue Aufgabe"
+    open_work: "Offene Aufgaben"
+    open_tasks:
+      one: "offene Aufgabe"
+      other: "offene Aufgaben"
+    typed_columns:
+      one: "typisierte Spalte"
+      other: "typisierte Spalten"

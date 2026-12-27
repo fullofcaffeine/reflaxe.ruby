@@ -126,6 +126,26 @@ if (!/Int should be rails\.turbo\.StreamTarget|StreamTarget|Cannot unify/.test(i
   fail("Invalid Turbo Streams target failed for an unexpected reason.");
 }
 
+// Haxe lets a `Dynamic` value through any locals type. Rails then gets the value
+// as it is, with no conversion of its names.
+writeFileSync(join(invalidSourceDir, "DynamicLocalsMain.hx"), `import rails.action_view.Template;
+import rails.turbo.StreamTarget;
+import rails.turbo.TurboStreams;
+import views.TodoRowView;
+
+class DynamicLocalsMain {
+	static function main() {
+		var dynamicLocals:Dynamic = {domId: "todo_1"};
+		TurboStreams.prepend(StreamTarget.named("todos"), Template.of(TodoRowView), dynamicLocals);
+	}
+}
+`);
+compileTurboStreams(invalidOutputDir, { classPath: invalidSourceDir, main: "DynamicLocalsMain" });
+if (!readFileSync(join(invalidOutputDir, "app", "lib", "railshx", "generated", "dynamic_locals_main.rb"), "utf8")
+  .includes('turbo_stream.prepend("todos", partial: "todos/todo", locals: dynamic_locals)')) {
+  fail("A Dynamic locals value must reach the render as it is.");
+}
+
 const invalidDelayedLocals = compileTurboStreams(invalidOutputDir, {
   classPath: invalidSourceDir,
   main: "InvalidDelayedLocalsMain",

@@ -39,6 +39,14 @@
       "reason": "Provide the typed map ABI returned by grouped ActiveRecord counts while Rails output suppresses compiler-owned std classes."
     },
     {
+      "id": "runtime.source_map",
+      "owner": "runtime/hxruby",
+      "status": "implemented",
+      "path": "runtime/hxruby/source_map.rb",
+      "surface": "HXRuby::SourceMap",
+      "reason": "Finds the Haxe line behind a line of generated Ruby or ERB for the Rails error page, the log, failed tests, rake hxruby:trace and haxe.CallStack."
+    },
+    {
       "id": "std.std",
       "owner": "std/ruby/_std",
       "status": "implemented",
@@ -133,6 +141,62 @@
       "path": "std/reflaxe/js/GenesServerPolicy.hx",
       "surface": "reflaxe.js.GenesServerPolicy",
       "reason": "Initialization macro that makes Genes write every module on each compile through a Haxe compile server, so the browser output of a dev rebuild equals a fresh compile."
+    },
+    {
+      "id": "std.reflaxe.macros.appfiles",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/reflaxe/macros/AppFiles.hx",
+      "surface": "reflaxe.macros.AppFiles",
+      "reason": "Tells the Haxe source of an application from that of a library, for the strict type rule and the source map."
+    },
+    {
+      "id": "std.reflaxe.macros.stricttypes",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/reflaxe/macros/StrictTypes.hx",
+      "surface": "reflaxe.macros.StrictTypes",
+      "reason": "Opt-in check behind -D reflaxe_ruby_strict_types: reports Dynamic, Any, unchecked cast, untyped, Reflect access and js.Syntax.code in the source of the app, and @:rubyAllowUntyped(reason) allows one place."
+    },
+    {
+      "id": "std.reflaxe.macros.typenames",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/reflaxe/macros/TypeNames.hx",
+      "surface": "reflaxe.macros.TypeNames",
+      "reason": "Compile-time helper that finds the type a name in user code or metadata means, with the imports of its file, and never ends the compile with an uncaught exception."
+    },
+    {
+      "id": "std.reflaxe.macros.editorrequest",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/reflaxe/macros/EditorRequest.hx",
+      "surface": "reflaxe.macros.EditorRequest",
+      "reason": "Compile-time helper that lets a macro give the same declarations, and no error, while Haxe answers an editor."
+    },
+    {
+      "id": "std.reflaxe.macros.staticstrings",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/reflaxe/macros/StaticStrings.hx",
+      "surface": "reflaxe.macros.StaticStrings",
+      "reason": "Compile-time helper that reads the text of a String constant, also when Haxe answers an editor and does not type the constant."
+    },
+    {
+      "id": "std.reflaxe.macros.typingwarnings",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/reflaxe/macros/TypingWarnings.hx",
+      "surface": "reflaxe.macros.TypingWarnings",
+      "reason": "Compile-time helper that prints a macro warning and keeps it with the typed module, so that a rebuild through a Haxe compile server prints it again."
+    },
+    {
+      "id": "std.reflaxe.macros.usercode",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/reflaxe/macros/UserCode.hx",
+      "surface": "reflaxe.macros.UserCode",
+      "reason": "Compile-time helper that lets an expression macro type user code and leaves the errors in it to the ordinary compile, with every message at its position."
     },
     {
       "id": "std.ruby.symbol",
@@ -389,6 +453,14 @@
       "path": "std/ruby/Prelude.hx",
       "surface": "ruby.Prelude",
       "reason": "Opt-in Ruby-style puts/print aliases that preserve Sys/HXRuby stringification instead of direct Kernel conversion."
+    },
+    {
+      "id": "std.ruby.exception",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/ruby/Exception.hx",
+      "surface": "ruby.Exception",
+      "reason": "Typed extern for the root of the Ruby exceptions. A catch of an extern that extends it, and not ruby.StandardError, rescues that class by name."
     },
     {
       "id": "std.ruby.standard_error",
@@ -679,12 +751,28 @@
       "reason": "Typed @:using extension helpers for generated ActiveRecord field refs, enabling fluent app-facing query expressions such as Todo.f.title.lower().eq(\"ship\") and Todo.f.id.count().gt(1) while the compiler erases them to Rails/Arel calls."
     },
     {
+      "id": "std.rails.active_record_nested_values",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_record/NestedValues.hx",
+      "surface": "rails.active_record.NestedValues",
+      "reason": "The values of one nested record in a rejectIf method: a typed blank? check of a column."
+    },
+    {
       "id": "std.rails.active_record_nullable_field",
       "owner": "std",
       "status": "implemented",
       "path": "std/rails/active_record/NullableField.hx",
       "surface": "rails.active_record.NullableField",
       "reason": "Typed ActiveRecord nullable field reference used by null-aware query builders such as whereNull and whereNotNull while still coercing to normal field refs for projection and ordering."
+    },
+    {
+      "id": "std.rails.active_record_nullable_field_tools",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_record/NullableFieldTools.hx",
+      "surface": "rails.active_record.NullableFieldTools",
+      "reason": "Typed @:using extension helpers for nullable column refs, such as Todo.f.dueOn.gt(day) and Todo.f.score.average(), with null in the result type where SQL can return it."
     },
     {
       "id": "std.rails.active_record_aggregate",
@@ -700,7 +788,7 @@
       "status": "implemented",
       "path": "std/rails/active_record/Group.hx",
       "surface": "rails.active_record.Group",
-      "reason": "Macro facade for typed ActiveRecord grouped counts and grouped count having predicates that return StringMap<Int> or IntMap<Int> from generated model field refs."
+      "reason": "Macro facade for typed ActiveRecord grouped counts and grouped count having predicates that return StringMap<Int>, IntMap<Int>, or a map with an enum abstract key, from generated field refs of the source model or of a model that the call joins."
     },
     {
       "id": "std.rails.active_record_group_runtime",
@@ -717,6 +805,22 @@
       "path": "std/rails/active_record/Lock.hx",
       "surface": "rails.active_record.Lock",
       "reason": "Typed pessimistic lock token for ActiveRecord lock clauses, with named Rails/database lock strengths and an explicit custom-string escape hatch."
+    },
+    {
+      "id": "std.rails.active_record_query_part",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_record/QueryPart.hx",
+      "surface": "rails.active_record.QueryPart",
+      "reason": "Closed set of relation parts for Relation.unscope, lowered to the Rails symbol such as :order."
+    },
+    {
+      "id": "std.rails.active_record_stale_object_error",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_record/StaleObjectError.hx",
+      "surface": "rails.active_record.StaleObjectError",
+      "reason": "Typed extern for ActiveRecord::StaleObjectError, so a typed catch handles an optimistic locking conflict of a lockVersion column."
     },
     {
       "id": "std.rails.active_record_order",
@@ -772,7 +876,7 @@
       "status": "implemented",
       "path": "std/rails/active_record/Projection.hx",
       "surface": "rails.active_record.Projection",
-      "reason": "Macro facade for named multi-field ActiveRecord projections and grouped aggregate projections that infer Array<{...}> row shapes from typed model field refs and Aggregate expressions."
+      "reason": "Macro facade for named multi-field ActiveRecord projections, grouped aggregate projections, and one-row totals that infer the row shapes from typed column refs and aggregates of the source model and of the models that the call joins."
     },
     {
       "id": "std.rails.active_record_projection_runtime",
@@ -780,7 +884,7 @@
       "status": "implemented",
       "path": "std/rails/active_record/ProjectionRuntime.hx",
       "surface": "rails.active_record.ProjectionRuntime",
-      "reason": "Internal compiler marker used by Projection.pluck and Projection.group so app code stays typed while generated Ruby emits Rails-native pluck/group/pluck plus inline row shaping."
+      "reason": "Internal compiler marker used by Projection.pluck, Projection.group, and Projection.aggregate so app code stays typed while generated Ruby emits Rails-native pluck/group/pluck plus inline row shaping."
     },
     {
       "id": "std.rails.active_record_association",
@@ -797,6 +901,14 @@
       "path": "std/rails/active_record/Relation.hx",
       "surface": "rails.active_record.Relation",
       "reason": "Typed ActiveRecord::Relation facade for model query chains such as all/distinct/none/reverseOrder/readOnly/lock/select/where/rewhere/or/merge/includes/preload/joins/eagerLoad/order/reorder/limit/offset/pluck/minimum/maximum/sum/average/find/findBy/exists/count/size/isEmpty/first/last/toArray, iterable in HHX <for> and Haxe for."
+    },
+    {
+      "id": "std.rails.active_record_too_many_records",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_record/TooManyRecords.hx",
+      "surface": "rails.active_record.TooManyRecords",
+      "reason": "Typed extern for ActiveRecord::NestedAttributes::TooManyRecords, which Rails raises above the limit of nested records."
     },
     {
       "id": "std.rails.active_record_transaction_isolation",
@@ -831,6 +943,14 @@
       "reason": "Typed Rails params/form scope key generated from model metadata so strong params can validate field refs against the intended ActiveRecord model."
     },
     {
+      "id": "std.rails.active_record_model_errors",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_record/ModelErrors.hx",
+      "surface": "rails.active_record.ModelErrors",
+      "reason": "Typed view of record.errors for a @:validate method; errors(this).add takes a field ref of the same model and lowers to ActiveModel errors.add with the Ruby attribute name."
+    },
+    {
       "id": "std.rails.active_record_record_not_found",
       "owner": "std",
       "status": "implemented",
@@ -853,6 +973,38 @@
       "path": "std/rails/test/ActionCableAssert.hx",
       "surface": "rails.test.ActionCableAssert",
       "reason": "Typed Minitest-only ActionCable broadcast assertion that requests Rails' native ActionCable::TestHelper include, lowers to assert_broadcasts, and rejects RSpec until an equivalent matcher contract is independently verified."
+    },
+    {
+      "id": "std.rails.test_active_job_assert",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/test/ActiveJobAssert.hx",
+      "surface": "rails.test.ActiveJobAssert",
+      "reason": "Typed Minitest-only Active Job helpers that request Rails' ActiveJob::TestHelper include and lower to assert_enqueued_jobs and perform_enqueued_jobs; RSpec is rejected until a contract is verified."
+    },
+    {
+      "id": "std.rails.test_action_mailer_assert",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/test/ActionMailerAssert.hx",
+      "surface": "rails.test.ActionMailerAssert",
+      "reason": "Typed Minitest-only Action Mailer helpers that request Rails' ActionMailer::TestHelper include and lower to assert_emails and assert_enqueued_emails; RSpec is rejected until a contract is verified."
+    },
+    {
+      "id": "std.rails.test_fixtures",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/test/Fixtures.hx",
+      "surface": "rails.test.Fixtures",
+      "reason": "Typed access to Rails-owned YAML fixtures. The macro checks the file and the label at compile time and lowers to the Rails fixture accessor, such as todos(:ship)."
+    },
+    {
+      "id": "std.rails.test_mail_deliveries",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/test/MailDeliveries.hx",
+      "surface": "rails.test.MailDeliveries",
+      "reason": "Typed read of ActionMailer::Base.deliveries for tests."
     },
     {
       "id": "std.rails.test_channel_test_case",
@@ -908,7 +1060,47 @@
       "status": "implemented",
       "path": "std/rails/test/RequestParams.hx",
       "surface": "rails.test.RequestParams",
-      "reason": "Macro-backed request params helper that validates model param keys against @:railsColumn fields and lowers to Rails-native params hashes."
+      "reason": "Macro-backed request params helper that validates model param keys, and the nested attributes of an association, against @:railsColumn fields and lowers to Rails-native params hashes."
+    },
+    {
+      "id": "std.rails.test_request_flash",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/test/RequestFlash.hx",
+      "surface": "rails.test.RequestFlash",
+      "reason": "Typed reader of the flash after a test request, with the keys of the controller."
+    },
+    {
+      "id": "std.rails.test_request_session",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/test/RequestSession.hx",
+      "surface": "rails.test.RequestSession",
+      "reason": "Typed reader of the session after a test request, with the SessionKey values of the controller."
+    },
+    {
+      "id": "std.rails.test_request_cookies",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/test/RequestCookies.hx",
+      "surface": "rails.test.RequestCookies",
+      "reason": "Typed reader of the cookies after a test request, with the CookieKey values of the controller."
+    },
+    {
+      "id": "std.rails.test_time_travel",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/test/TimeTravel.hx",
+      "surface": "rails.test.TimeTravel",
+      "reason": "Typed travel_to, travel, travel_back and freeze_time, with block forms and Rails time values."
+    },
+    {
+      "id": "std.rails.test_membership_assert",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/test/MembershipAssert.hx",
+      "surface": "rails.test.MembershipAssert",
+      "reason": "Checked form of includes and notIncludes: the value gets the type of the elements, and a value of another type is an error or a warning."
     },
     {
       "id": "std.rails.test_playwright_api",
@@ -943,12 +1135,84 @@
       "reason": "Typed description token for RailsHx test declarations so test labels stay explicit and compiler validated before lowering to the selected Rails test adapter."
     },
     {
+      "id": "std.rails.model_declaration_checks",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/ModelDeclarationChecks.hx",
+      "surface": "rails.macros.ModelDeclarationChecks",
+      "reason": "Warnings for a model without a table name and for a column of the Haxe type Date."
+    },
+    {
       "id": "std.rails.model_macro",
       "owner": "std",
       "status": "implemented",
       "path": "std/rails/macros/ModelMacro.hx",
       "surface": "rails.macros.ModelMacro",
       "reason": "Build macro for railsModel/railsColumn/association metadata validation, generated typed field refs, association refs, typed association readers (target model, Null for optional belongs_to and has_one), model params keys, typed where/rewhere/findBy/exists criteria, typed primary-key find, and typed create/relation/count/all/distinct/none/reverseOrder/readOnly/select/reorder/first/last/pluck/minimum/maximum/sum/average stubs."
+    },
+    {
+      "id": "std.rails.query_refs",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/QueryRefs.hx",
+      "surface": "rails.macros.QueryRefs",
+      "reason": "Shared macro and compiler reader of generated column, association, and aggregate refs and of the joins in a typed relation chain."
+    },
+    {
+      "id": "std.rails.query_spec",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/QuerySpec.hx",
+      "surface": "rails.macros.QuerySpec",
+      "reason": "Macro helper for the Projection and Group specs: checks that a column belongs to the source or to a model that the call joins, and computes the nullable result types and the value conversions."
+    },
+    {
+      "id": "std.rails.model_association_options",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/ModelAssociationOptions.hx",
+      "surface": "rails.macros.ModelAssociationOptions",
+      "reason": "Build-macro helper for the association options counterCache, touch, primaryKey, polymorphic, and as: checks the literal, the association kinds that Rails accepts it on, and the combinations that have no meaning."
+    },
+    {
+      "id": "std.rails.macros_nested_attributes",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/NestedAttributes.hx",
+      "surface": "rails.macros.NestedAttributes",
+      "reason": "Checks and lowers @:acceptsNestedAttributes, and warns for a form, a permit list or test params that use nested attributes the model does not accept."
+    },
+    {
+      "id": "std.rails.rails_owned_model_class_macros",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/RailsOwnedModelClassMacros.hx",
+      "surface": "rails.macros.RailsOwnedModelClassMacros",
+      "reason": "Macro-only report (RHX2046) of a Rails class macro on an extern @:railsModel, for which RailsHx emits no Ruby."
+    },
+    {
+      "id": "std.rails.macros_form_choices",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/FormChoicesMacro.hx",
+      "surface": "rails.macros.FormChoicesMacro",
+      "reason": "Types the choices of <select>, <collection_radio_buttons>, and <collection_check_boxes> from rows, an enum abstract, or a list, and compares the posted value with the column."
+    },
+    {
+      "id": "std.rails.action_view_choice_source",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_view/ChoiceSource.hx",
+      "surface": "rails.action_view.ChoiceSource",
+      "reason": "Typed source of form choices: a list, rows, or grouped rows, with a column ref, an association ref, or a function for each part."
+    },
+    {
+      "id": "std.rails.macros_form_scope",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/FormScopeMacro.hx",
+      "surface": "rails.macros.FormScopeMacro",
+      "reason": "Params scope of a record-bound HHX form: derives it from the @:railsModel type of the record, and reports a scope of another model as RHX2043."
     },
     {
       "id": "std.rails.association_type_macro",
@@ -1087,6 +1351,22 @@
       "reason": "Typed session key: a checked Rails name and a value type that survives the JSON cookie serializer (String, Int, Float, Bool, or an array of one), lowered to session[:name]."
     },
     {
+      "id": "std.rails.action_controller_flash_key",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_controller/FlashKey.hx",
+      "surface": "rails.action_controller.FlashKey",
+      "reason": "Typed flash key: the checked name of a message other than notice and alert, for the controller and its request tests."
+    },
+    {
+      "id": "std.rails.action_controller_cookie_key",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_controller/CookieKey.hx",
+      "surface": "rails.action_controller.CookieKey",
+      "reason": "Typed cookie key: the checked name of a cookie, for the controller and its request tests."
+    },
+    {
       "id": "std.rails.action_controller_session_store",
       "owner": "std",
       "status": "implemented",
@@ -1116,7 +1396,7 @@
       "status": "implemented",
       "path": "std/rails/action_controller/RenderJson.hx",
       "surface": "rails.action_controller.RenderJson",
-      "reason": "Write-only open payload of render json: any value Rails encodes with to_json, without exposing Dynamic to app code."
+      "reason": "Write-only payload of render json. A macro checks the type of each value, and nothing exposes Dynamic to app code."
     },
     {
       "id": "std.rails.action_controller_render_layout",
@@ -1335,6 +1615,22 @@
       "reason": "Typed facade for Rails ActionMailer::MessageDelivery with deliverNow and ActiveJob-typed deliverLater helpers."
     },
     {
+      "id": "std.rails.action_mailer_mail_message",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_mailer/MailMessage.hx",
+      "surface": "rails.action_mailer.MailMessage",
+      "reason": "Typed readers of a built mail (Mail::Message): subject, recipients, parts, and body. MessageDelivery extends it, as Rails delegates these readers."
+    },
+    {
+      "id": "std.rails.action_mailer_mail_body",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_mailer/MailBody.hx",
+      "surface": "rails.action_mailer.MailBody",
+      "reason": "Typed Mail::Body reader for the decoded text of one mail part."
+    },
+    {
       "id": "std.rails.action_mailer_preview",
       "owner": "std",
       "status": "implemented",
@@ -1397,6 +1693,70 @@
       "path": "std/rails/macros/JobMacro.hx",
       "surface": "rails.macros.JobMacro",
       "reason": "Build macro for railsJob classes that injects typed performLater/performNow enqueue helpers from the perform signature."
+    },
+    {
+      "id": "std.rails.json_api_macro",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/JsonApiMacro.hx",
+      "surface": "rails.macros.JsonApiMacro",
+      "reason": "Build macro of JsonApi: a request for each function in the browser build, and a declaration to compare in the Ruby build."
+    },
+    {
+      "id": "std.rails.json_values",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/JsonValues.hx",
+      "surface": "rails.macros.JsonValues",
+      "reason": "Macro-only rule for the types that a client gets back from render json, with the warnings for a model and for a value that Rails encodes to text of no use."
+    },
+    {
+      "id": "std.rails.request_json",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/RequestJson.hx",
+      "surface": "rails.macros.RequestJson",
+      "reason": "Macro-only expansion of jsonBody: one checked read for each field of a structure type."
+    },
+    {
+      "id": "std.rails.action_controller_json_body",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_controller/JsonBody.hx",
+      "surface": "rails.action_controller.JsonBody",
+      "reason": "One value of a JSON request body with its place. Its Dynamic value is private, and each method checks it before other code gets it."
+    },
+    {
+      "id": "std.rails.action_controller_bad_request",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_controller/BadRequest.hx",
+      "surface": "rails.action_controller.BadRequest",
+      "reason": "Typed extern of ActionController::BadRequest, which Rails answers with status 400."
+    },
+    {
+      "id": "std.rails.record_json",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/RecordJson.hx",
+      "surface": "rails.macros.RecordJson",
+      "reason": "Macro-only expansion of asJson: a structure with the columns, associations and methods of a record, checked against the model."
+    },
+    {
+      "id": "std.rails.active_record_column_json",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_record/ColumnJson.hx",
+      "surface": "rails.active_record.ColumnJson",
+      "reason": "Compiler-erased JSON values of date, time and decimal columns, only for the expansion of asJson."
+    },
+    {
+      "id": "std.rails.json_permit",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/JsonPermit.hx",
+      "surface": "rails.macros.JsonPermit",
+      "reason": "Permit filters for an array of objects in a JSON column of nested params, from the Haxe type of the column."
     },
     {
       "id": "std.rails.job_dsl",
@@ -1485,6 +1845,14 @@
       "path": "std/rails/action_cable/Stream.hx",
       "surface": "rails.action_cable.Stream",
       "reason": "Typed stream name wrapper carrying the broadcast payload shape for ActionCable stream_from and server broadcasts; no implicit String conversion so channel stream names must use typed boundaries."
+    },
+    {
+      "id": "std.rails.action_cable_subscription_params",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_cable/SubscriptionParams.hx",
+      "surface": "rails.action_cable.SubscriptionParams",
+      "reason": "Gives the params of a typed browser subscription the snake_case keys that the compiled channel reads."
     },
     {
       "id": "std.rails.action_cable_subscription_param",
@@ -1589,6 +1957,22 @@
       "path": "std/rails/active_storage/Blob.hx",
       "surface": "rails.active_storage.Blob",
       "reason": "Typed facade for Rails ActiveStorage::Blob metadata, signed id, and direct-upload service URL/header helpers."
+    },
+    {
+      "id": "std.rails.active_storage_direct_upload_headers",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_storage/DirectUploadHeaders.hx",
+      "surface": "rails.active_storage.DirectUploadHeaders",
+      "reason": "The text headers that a browser sends with a direct upload; the exact result of Blob.serviceHeadersForDirectUpload with -D reflaxe_ruby_strict_types."
+    },
+    {
+      "id": "std.rails.active_storage_blob_metadata",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_storage/BlobMetadata.hx",
+      "surface": "rails.active_storage.BlobMetadata",
+      "reason": "What the ActiveStorage analyzers found in a file; the exact result of Blob.metadata with -D reflaxe_ruby_strict_types."
     },
     {
       "id": "std.rails.active_storage_filename",
@@ -1735,6 +2119,14 @@
       "reason": "Typed Haxe facade over Turbo lifecycle events, visit actions/options, frame helpers, and stream-message rendering for RailsHx client-side JavaScript."
     },
     {
+      "id": "std.rails.turbo_global",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/turbo/TurboGlobal.hx",
+      "surface": "rails.turbo.TurboGlobal",
+      "reason": "Internal extern for window.Turbo: the one place where the Turbo facade meets the page."
+    },
+    {
       "id": "std.rails.turbo_stream_target",
       "owner": "std",
       "status": "implemented",
@@ -1837,6 +2229,46 @@
       "path": "std/rails/turbo/TurboRenderDetail.hx",
       "surface": "rails.turbo.TurboRenderDetail",
       "reason": "Typed detail payload for Turbo render lifecycle events."
+    },
+    {
+      "id": "std.rails.turbo_fetch_options",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/turbo/TurboFetchOptions.hx",
+      "surface": "rails.turbo.TurboFetchOptions",
+      "reason": "Typed fetch options of turbo:before-fetch-request, with deprecated conversions for code that used the earlier Dynamic type."
+    },
+    {
+      "id": "std.rails.turbo_request_headers",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/turbo/TurboRequestHeaders.hx",
+      "surface": "rails.turbo.TurboRequestHeaders",
+      "reason": "The plain header object of a Turbo request, with typed reads and writes by header name."
+    },
+    {
+      "id": "std.rails.turbo_request_body",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/turbo/TurboRequestBody.hx",
+      "surface": "rails.turbo.TurboRequestBody",
+      "reason": "The FormData, URLSearchParams, text or Blob body of a Turbo request."
+    },
+    {
+      "id": "std.rails.turbo_url",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/turbo/TurboUrl.hx",
+      "surface": "rails.turbo.TurboUrl",
+      "reason": "The URL object of Turbo details, which also reads and writes as text."
+    },
+    {
+      "id": "std.rails.turbo_fetch_response",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/turbo/TurboFetchResponse.hx",
+      "surface": "rails.turbo.TurboFetchResponse",
+      "reason": "Typed FetchResponse wrapper of Turbo, with deprecated conversions for code that used the earlier Dynamic type."
     },
     {
       "id": "std.rails.turbo_fetch_request_detail",
@@ -1951,6 +2383,30 @@
       "reason": "Typed HTTP verb token for Rails route declarations and match-style route APIs."
     },
     {
+      "id": "std.rails.routing_json_api",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/routing/JsonApi.hx",
+      "surface": "rails.routing.JsonApi",
+      "reason": "Typed declaration of the JSON requests that a Haxe browser client sends to the app."
+    },
+    {
+      "id": "std.rails.routing_json_failure",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/routing/JsonFailure.hx",
+      "surface": "rails.routing.JsonFailure",
+      "reason": "Browser value of a JsonApi request that the server answered with a status that is no success."
+    },
+    {
+      "id": "std.rails.routing_json_request",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/routing/JsonRequest.hx",
+      "surface": "rails.routing.JsonRequest",
+      "reason": "Browser code that the functions of a JsonApi call: fetch with the CSRF token of the page."
+    },
+    {
       "id": "std.rails.routing_resource_action",
       "owner": "std",
       "status": "implemented",
@@ -1981,6 +2437,14 @@
       "path": "std/rails/routing/RouteParam.hx",
       "surface": "rails.routing.RouteParam",
       "reason": "Typed route-helper parameter token used by generated Rails route externs so required path/glob segments accept common scalar IDs while model/object IDs cross an explicit Rails to_param boundary."
+    },
+    {
+      "id": "std.rails.routing_path_param",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/routing/PathParam.hx",
+      "surface": "rails.routing.PathParam",
+      "reason": "Text of a required route segment from params().route(name); converts to String only, and generated find overloads take it for a key of any type so Rails owns the conversion and the 404."
     },
     {
       "id": "std.rails.routing_route_regex",
@@ -2047,6 +2511,14 @@
       "reason": "Macro-only stable codes (RHX2xxx) of RailsHx compiler and macro diagnostics, generated from lib/hxruby/diagnostic_codes.json by scripts/ci/diagnostic-codes-check.js; lives in std so the std macros and the compiler share it without std importing src."
     },
     {
+      "id": "std.rails.active_support_callbacks",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_support/Callbacks.hx",
+      "surface": "rails.active_support.Callbacks",
+      "reason": "Typed form of throw :abort, the signal that a before callback of a model or a mailer delivery gives to stop the work."
+    },
+    {
       "id": "std.rails.active_support_object_presence",
       "owner": "std",
       "status": "implemented",
@@ -2085,6 +2557,22 @@
       "path": "std/rails/active_support/TimeWithZone.hx",
       "surface": "rails.active_support.TimeWithZone",
       "reason": "Read-only zoned-time result contract for calendar/zone reads, formatting, native Time conversion, and seconds arithmetic without direct construction or DateTime."
+    },
+    {
+      "id": "std.rails.active_support_duration",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_support/Duration.hx",
+      "surface": "rails.active_support.Duration",
+      "reason": "Extern of ActiveSupport::Duration for sums and for a time before or after now."
+    },
+    {
+      "id": "std.rails.active_support_durations",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_support/Durations.hx",
+      "surface": "rails.active_support.Durations",
+      "reason": "Integer patch for the Rails durations, such as 2.days."
     },
     {
       "id": "std.rails.active_support_event_name",
@@ -2159,12 +2647,28 @@
       "reason": "Upstream serialization format with typed Array and Type enum reads; the upstream fallback branch reads arrays and enum values as JavaScript-like objects, which Ruby values do not answer."
     },
     {
+      "id": "std.haxe.resource",
+      "owner": "std/ruby/_std",
+      "status": "implemented",
+      "path": "std/ruby/_std/haxe/Resource.hx",
+      "surface": "haxe.Resource",
+      "reason": "The upstream class fills its list in __init__ from the JavaScript form of __resources__(); the compiler writes the embedded files as a static array."
+    },
+    {
       "id": "std.haxe.utf8",
       "owner": "std/ruby/_std",
       "status": "implemented",
       "path": "std/ruby/_std/haxe/Utf8.hx",
       "surface": "haxe.Utf8",
       "reason": "Deprecated compatibility API; a Ruby-backed Haxe String already holds Unicode characters, so encode and decode keep the text where the upstream fallback throws NotImplementedException."
+    },
+    {
+      "id": "std.native_stack_trace",
+      "owner": "std/ruby/_std",
+      "status": "implemented",
+      "path": "std/ruby/_std/haxe/NativeStackTrace.hx",
+      "surface": "haxe.NativeStackTrace",
+      "reason": "Ruby backtraces behind haxe.CallStack. Its functions are inline, so only a program that uses CallStack has the code."
     },
     {
       "id": "std.value_exception",
@@ -2204,7 +2708,15 @@
       "status": "implemented",
       "path": "std/ruby/_std/haxe/io/Bytes.hx",
       "surface": "haxe.io.Bytes",
-      "reason": "Byte array storage; ofString stores the UTF-8 bytes of the text and getString/toString decode UTF-8, as on the other Haxe targets."
+      "reason": "The whole Haxe Bytes API over an Array<Int> store, with Ruby pack, unpack1, fill, and slices for blocks and Floats; ofString stores the UTF-8 bytes of the text and getString/toString decode UTF-8, as on the other Haxe targets."
+    },
+    {
+      "id": "std.io.bytes_buffer",
+      "owner": "std/ruby/_std",
+      "status": "implemented",
+      "path": "std/ruby/_std/haxe/io/BytesBuffer.hx",
+      "surface": "haxe.io.BytesBuffer",
+      "reason": "Keeps the low eight bits of each added byte, which BytesInput reads back directly, and adds whole blocks with Array#concat."
     },
     {
       "id": "std.io.fp_helper",
@@ -2245,6 +2757,110 @@
       "path": "std/ruby/_std/sys/io/FileOutput.hx",
       "surface": "sys.io.FileOutput",
       "reason": "Typed Haxe Output carrier over a private native Ruby IO handle with seek, tell, flush, and binary writes."
+    },
+    {
+      "id": "std.rails.i18n",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/I18n.hx",
+      "surface": "rails.I18n",
+      "reason": "Extern of I18n for the locale of a request, dates in the language of the user, and a text whose key comes from data."
+    },
+    {
+      "id": "std.rails.rails",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/Rails.hx",
+      "surface": "rails.Rails",
+      "reason": "Extern of the Ruby module Rails with the cache store of the app."
+    },
+    {
+      "id": "std.rails.action_view_safe_html",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_view/SafeHtml.hx",
+      "surface": "rails.action_view.SafeHtml",
+      "reason": "Opaque HTML that Rails marked as safe, the type of a text whose key ends with _html; app code cannot make one."
+    },
+    {
+      "id": "std.rails.cache_cache_key",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/cache/CacheKey.hx",
+      "surface": "rails.cache.CacheKey",
+      "reason": "Name of a cache entry with the type of its value; the macro refuses types that do not survive Marshal and adds a digest of the shape."
+    },
+    {
+      "id": "std.rails.cache_cache_options",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/cache/CacheOptions.hx",
+      "surface": "rails.cache.CacheOptions",
+      "reason": "Typed options of Rails.cache.fetch and write."
+    },
+    {
+      "id": "std.rails.cache_cache_store",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/cache/CacheStore.hx",
+      "surface": "rails.cache.CacheStore",
+      "reason": "Extern of ActiveSupport::Cache::Store with typed fetch, read, write, delete and exists."
+    },
+    {
+      "id": "std.rails.cache_cache_values",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/cache/CacheValues.hx",
+      "surface": "rails.cache.CacheValues",
+      "reason": "Macro-only rule for the types that a cache entry can hold, and the digest of their shape."
+    },
+    {
+      "id": "std.rails.cache_key_part",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/cache/KeyPart.hx",
+      "surface": "rails.cache.KeyPart",
+      "reason": "Opaque part of a cache key: a model, a relation, a text, a number, a locale, or a list of parts."
+    },
+    {
+      "id": "std.rails.i18n_html_value",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/i18n/HtmlValue.hx",
+      "surface": "rails.i18n.HtmlValue",
+      "reason": "Value of an _html text, which Rails escapes unless it is SafeHtml."
+    },
+    {
+      "id": "std.rails.i18n_locale",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/i18n/Locale.hx",
+      "surface": "rails.i18n.Locale",
+      "reason": "Name of a language as a Ruby Symbol; the generated class Locales has one for each locale of the app."
+    },
+    {
+      "id": "std.rails.i18n_localize_format",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/i18n/LocalizeFormat.hx",
+      "surface": "rails.i18n.LocalizeFormat",
+      "reason": "Date or time format of I18n.l, from Rails or from the locale file of the app."
+    },
+    {
+      "id": "std.rails.i18n_text_group",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/i18n/TextGroup.hx",
+      "surface": "rails.i18n.TextGroup",
+      "reason": "Base of a generated level that has only plain texts, as I18n.lookup requires."
+    },
+    {
+      "id": "std.rails.i18n_text_value",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/i18n/TextValue.hx",
+      "surface": "rails.i18n.TextValue",
+      "reason": "Value of a plain text: a String, an Int, or a Float."
     }
   ]
 }

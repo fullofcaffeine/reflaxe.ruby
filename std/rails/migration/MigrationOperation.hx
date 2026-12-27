@@ -15,14 +15,28 @@ typedef DecimalColumnOptions = {
 	@:optional var comment:String;
 }
 
-/** `defaultValue` is a date such as `2026-01-31`, never SQL (`RHX2036`). **/
+/**
+	`defaultValue` is a date such as `2026-01-31`, never SQL (`RHX2036`).
+	`defaultSql` is the expression that the database runs for each new row. Give
+	one of the two.
+**/
 typedef DateColumnOptions = {
 	@:optional var nullable:Bool;
 	@:optional var defaultValue:String;
+	@:optional var defaultSql:MigrationSqlDefault;
 	@:optional var comment:String;
 }
 
-/** `defaultValue` is a value such as `2026-01-31 10:20:30`, never SQL (`RHX2036`). **/
+/** The options of a `DateTimeColumn`. `defaultValue` and `defaultSql` follow the rules of `DateColumnOptions`. **/
+typedef DateTimeColumnOptions = {
+	@:optional var nullable:Bool;
+	@:optional var defaultValue:String;
+	@:optional var defaultSql:MigrationSqlDefault;
+	@:optional var precision:Int;
+	@:optional var comment:String;
+}
+
+/** The options of a `TimeColumn`. `defaultValue` is a value such as `10:20:30`, never SQL (`RHX2036`). **/
 typedef TemporalColumnOptions = {
 	@:optional var nullable:Bool;
 	@:optional var defaultValue:String;
@@ -141,7 +155,13 @@ typedef ForeignKeyOptions = {
 	@:optional var primaryKey:String;
 	@:optional var onDelete:ForeignKeyAction;
 	@:optional var onUpdate:ForeignKeyAction;
+
+	/**
+		Rails ignores this option on SQLite and adds a second key. Remove the key
+		first, for example with `RemoveForeignKeyIfExists`.
+	**/
 	@:optional var ifNotExists:Bool;
+
 	@:optional var validate:Bool;
 	@:optional var deferrable:ForeignKeyDeferrable;
 }
@@ -228,11 +248,38 @@ enum PrimaryKeyType {
 	StringPrimaryKey;
 }
 
+/**
+	A SQL expression that a column can have as its default.
+
+	The set is closed, so no SQL text enters a migration here. Each expression
+	runs on SQLite, PostgreSQL, and MySQL, and `db/schema.rb` keeps it. The
+	current time of a `time` column is not in the set: Rails does not write that
+	default of PostgreSQL to `db/schema.rb`. Use `ExecuteSql` for another
+	expression.
+**/
+enum MigrationSqlDefault {
+	/** `CURRENT_TIMESTAMP`, the time of the insert, in the time zone of the database session. **/
+	CurrentTimestamp;
+
+	/** `CURRENT_DATE`, the date of the insert, in the time zone of the database session. **/
+	CurrentDate;
+}
+
+/** The default of a column in `ChangeDefault` and `changeDefaults`. **/
 enum MigrationDefaultValue {
+	/** Text. Rails reads it as a value of the column type, and never as SQL or JSON. **/
 	StringDefault(value:String);
+
 	IntDefault(value:Int);
 	FloatDefault(value:Float);
 	BoolDefault(value:Bool);
+
+	/** JSON text for a JSON column: `{}` is an empty object, and `"draft"` with its quotes is a string. **/
+	JsonDefault(json:String);
+
+	/** An expression that the database runs for each new row. **/
+	SqlDefault(expression:MigrationSqlDefault);
+
 	NullDefault;
 }
 
@@ -249,7 +296,7 @@ enum MigrationColumn {
 	FloatColumn(options:ColumnOptions<Float>);
 	DecimalColumn(options:DecimalColumnOptions);
 	DateColumn(options:DateColumnOptions);
-	DateTimeColumn(options:TemporalColumnOptions);
+	DateTimeColumn(options:DateTimeColumnOptions);
 	TimeColumn(options:TemporalColumnOptions);
 	BinaryColumn(options:ColumnOptions<String>);
 	JsonColumn(options:JsonColumnOptions);
@@ -371,6 +418,20 @@ typedef ChangeTableRemoveIndex = {
 	@:optional var ifExists:Bool;
 	@:optional var algorithm:MysqlDdlAlgorithm;
 	@:optional var lock:IndexLock;
+}
+
+/** One part of the value that `Backfill` writes to a row. **/
+enum BackfillPart {
+	/** The same text for each row. **/
+	TextPart(text:String);
+
+	/** The value of another column of the same row. A null value gives no text. **/
+	ColumnPart(column:String);
+}
+
+typedef BackfillOptions = {
+	/** The number of rows that Rails reads at a time. The default is the Rails default, 1000. **/
+	@:optional var batchSize:Int;
 }
 
 enum MigrationOperation {
@@ -497,6 +558,27 @@ enum MigrationOperation {
 	DropTableIfExists(table:String);
 	ExecuteSql(sql:String, rollback:String);
 	DataMigration(up:String, down:String);
+
+	/**
+		Gives a value to each row where `column` is null, for example before
+		`ChangeNull(table, column, false)`. No SQL is needed, so the migration is
+		the same on each database:
+
+		`Backfill("users", "email", [TextPart("user-"), ColumnPart("id"), TextPart("@example.invalid")], {})`
+
+		- One `ColumnPart` alone copies the value with its type. More parts make a
+		  text.
+		- Rails reads the rows in batches by primary key, which the table must
+		  have, and writes each row. The migration does not use the app model, so
+		  its callbacks and validations do not run, and `updated_at` stays.
+		- The rollback does nothing: the rows keep their values. To undo them, put
+		  the operation in the `up` list of a `Reversible`.
+		- A row that has a value is not changed, so the operation can run again
+		  after a failure. For a large table, put it alone in a migration with
+		  `disableDdlTransaction: true`. The database then commits each row, and
+		  does not lock all rows until the end.
+	**/
+	Backfill(table:String, column:String, value:Array<BackfillPart>, options:BackfillOptions);
 
 	/** Raises Rails' native rollback failure; valid only as the sole `Reversible` down operation. */
 	Irreversible(reason:String);

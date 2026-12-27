@@ -1,0 +1,2 @@
+compile fails
+Main.hx:6: characters 119-124 : [RHX2042] @:railsMigration JsonDefault "{a}" is not JSON text. Write JSON, such as JsonDefault("{}") for an empty object or JsonDefault("\"draft\"") for a string.

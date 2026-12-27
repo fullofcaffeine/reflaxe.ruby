@@ -1,0 +1,2 @@
+compile fails
+Main.hx:8: characters 17-31 : Slot.content() may only be used as the matching slot local for HtmlNode.Component.

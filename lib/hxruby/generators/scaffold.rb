@@ -3,17 +3,29 @@
 require "optparse"
 require_relative "common"
 require_relative "controller"
+require_relative "field"
+require_relative "migration"
+require_relative "model_names"
+require_relative "rails_app"
+require_relative "scaffold_hotwire"
+require_relative "scaffold_pages"
+require_relative "scaffold_resource"
+require_relative "scaffold_routes"
+require_relative "scaffold_tests"
 require_relative "test_adapter"
 
 module HXRuby
   module Generators
+    # A model with its migration, and the pages that `rails generate scaffold`
+    # gives: the controller with seven actions, its views, routes and tests.
     class Scaffold
       BUILD_PATH = "build.hxml"
-      DEFAULT_MAIN_PATH = "src_haxe/Main.hx"
-      APP_ROUTES_PATH = "src_haxe/routes/AppRoutes.hx"
-      ROUTES_EXTERN_PATH = "src_haxe/routes/Routes.hx"
       HAXE_SOURCE_DIR = "src_haxe"
-      HOTWIRE_HOOKS_BUILD_PATH = "hotwire-hooks.hxml"
+      MODELS_DIR = "src_haxe/models"
+      # A migration that takes its columns from the model.
+      MODELS_MIGRATION = /^\s*models:\s*\[\s*"/
+      # Members of the model that the pages call. A field cannot have the same name.
+      PAGE_MEMBERS = %w[build createBang destroyBang update].freeze
 
       def self.run(argv)
         new(parse(argv)).run
@@ -25,84 +37,200 @@ module HXRuby
           output: ".",
           fields: "",
           validate: "",
-          controller: false,
+          # nil: with pages when the app and the fields permit them.
+          controller: nil,
           routes: "haxe",
           tests: true,
           test_adapter: "minitest",
           hotwire: false,
+          rails_views: false,
           timestamp: nil,
           force: false,
         }
         OptionParser.new do |parser|
           parser.on("--model NAME") { |value| options[:model] = value }
           parser.on("--output PATH") { |value| options[:output] = value }
-          parser.on("--fields FIELDS") { |value| options[:fields] = value }
+          parser.on("--fields FIELDS", "Comma-separated name:type fields, for example title:string!,price:decimal{10,2}") { |value| options[:fields] = value }
           parser.on("--validate FIELDS") { |value| options[:validate] = value }
-          parser.on("--controller") { options[:controller] = true }
+          parser.on("--controller", "Require the pages, and stop when they cannot be written") { options[:controller] = true }
+          parser.on("--skip-controller", "Generate only the model, its migration and its test") { options[:controller] = false }
           parser.on("--routes MODE", "Route mode: haxe, snippet, rails, or none") { |value| options[:routes] = value }
           parser.on("--test-adapter ADAPTER", "minitest, rspec, or auto") { |value| options[:test_adapter] = value }
           parser.on("--skip-tests") { options[:tests] = false }
           parser.on("--hotwire", "Generate a typed Rails/Turbo realtime resource contract") { options[:hotwire] = true }
+          parser.on("--rails-views", Controller::RAILS_VIEWS_HELP) { options[:rails_views] = true }
           parser.on("--timestamp VALUE", "Rails migration timestamp (default: the current time, after every existing migration)") { |value| options[:timestamp] = value }
           parser.on("--force") { options[:force] = true }
         end.parse!(argv)
+        # The Rails generator passes each `name:type` as its own argument.
+        options[:attributes] = argv.dup
         raise Error, "Missing required argument --model" unless options[:model]
 
         options
       end
 
       def initialize(options)
-        @model_name = options.fetch(:model)
         @output_dir = File.expand_path(options.fetch(:output))
-        @fields = parse_fields(options.fetch(:fields))
+        @names = ModelNames.new(options.fetch(:model), root: @output_dir)
+        @model_name = @names.model
+        @entries = Field.split_list(options.fetch(:fields)) + options.fetch(:attributes)
+        @fields = Field.parse_all(@entries)
         @validations = Common.split_csv(options.fetch(:validate))
-        @with_controller = options.fetch(:controller)
         @route_mode = validate_route_mode(options.fetch(:routes))
         @with_tests = options.fetch(:tests)
         @test_adapter = TestAdapter.resolve(options.fetch(:test_adapter), root: @output_dir)
-        @with_hotwire = options.fetch(:hotwire)
         @force = options.fetch(:force)
         @requested_timestamp = options.fetch(:timestamp)
-        @table_name = Common.pluralize(Common.file_name(@model_name))
-        @controller_name = "#{Common.pluralize(@model_name)}Controller"
-        @migration_name = "Create#{Common.pluralize(@model_name)}"
-        @resource_name = Common.file_name(@model_name)
-        @controller_file = Common.file_name(@controller_name)
-        validate_hotwire_options!
+        @notices = []
+        @with_pages = pages?(options.fetch(:controller))
+        validate_hotwire_options! if options.fetch(:hotwire)
+        @model_package = @names.package("models")
+        @model_dir = @names.directory(MODELS_DIR)
+        @migration_name = @names.migration
         validate_timestamp_option!
+        @timestamps = timestamps?
+        Field.reject_model_names!(@fields, timestamps: @timestamps)
+        validate_fields!
+        write = ->(path, content) { write(path, content) }
+        @routes = ScaffoldRoutes.new(@names, root: @output_dir, mode: @route_mode, write: write)
+        @resource = ScaffoldResource.new(@names, @fields, routes: @routes, root: @output_dir, model_dirs: [@model_dir, MODELS_DIR].uniq, model_source: render_model, rails_views: options.fetch(:rails_views))
+        @rails_views = options.fetch(:rails_views)
+        @tests = ScaffoldTests.new(@resource, adapter: @test_adapter)
+        @hotwire = ScaffoldHotwire.new(@resource, root: @output_dir, write: write) if options.fetch(:hotwire)
       end
 
-      # The model, migration, test, controller and view sources are new files
-      # of this scaffold. `build.hxml`, the main class, `AppRoutes.hx` and
-      # `Routes.hx` are shared by the whole app: `hxruby:install` or the user
-      # wrote them, and they hold more than this scaffold knows (the compiler
-      # library and macros, the starter references, the other routes). The
-      # scaffold writes a shared file only when it is absent and never
-      # replaces one, also with `--force`. For each kept file it prints the
-      # lines that connect the new classes.
+      # The model, migration, tests, controller and views are files of this
+      # scaffold. The whole app shares `build.hxml` and the route files.
+      # `hxruby:install` or the user wrote them, and they hold more than this
+      # scaffold knows. The scaffold writes a shared file only when it is absent,
+      # also with `--force`. To an existing route file it adds the new lines, and
+      # for `build.hxml` it prints the lines to add.
       def run
-        @notices = []
-        # Resolved before the first write: a `--timestamp` that another
-        # migration has stops the scaffold with no file written.
-        migration_timestamp
-        write("src_haxe/models/#{@model_name}.hx", render_model)
-        write(migration_source_path, render_migration)
-        write_route_files
-        write("test_haxe/models/#{scaffold_test_class}.hx", render_model_test) if @with_tests
+        # Checked before the first write, so an error leaves the app as it was.
+        migration = create_migration
+        sources = scaffold_sources
+        sources[migration_source_path] = render_model_migration unless migration
+        assert_writable!(sources.keys + [migration_source_path])
+        Common.assert_views_free!(@output_dir, [*@resource.templates, (@resource.row_template if @hotwire)].compact) if @with_pages && @rails_views
+
+        sources.each { |path, content| write(path, content) }
+        migration&.run
+        write_target_interfaces
+        if @with_pages
+          @wrote_app_routes = @routes.run
+          @notices.concat(@routes.notices)
+        end
+        if @hotwire
+          @hotwire.write_export_build
+          @notices.concat(@hotwire.notices)
+        end
         write_entrypoint
-        write_controller if @with_controller
-        write_hotwire_files if @with_hotwire
+        explain_missing_timestamps
+        explain_pages if @with_pages
+        @notices.concat(Field.missing_target_notices(@fields, @output_dir, [@model_dir, MODELS_DIR], @model_package, own_model: @model_name))
         @notices.each { |notice| puts "[rails:scaffold] #{notice}" }
       end
 
       private
 
-      def validate_hotwire_options!
-        return unless @with_hotwire
+      # The path and the text of each file that belongs to this scaffold only.
+      def scaffold_sources
+        sources = { "#{@model_dir}/#{@model_name}.hx" => render_model }
+        sources[@tests.model_path] = @tests.render_model if @with_tests
+        return sources unless @with_pages
 
-        raise Error, "--hotwire requires --controller so generated create/index actions own the broadcast and subscription" unless @with_controller
+        pages = ScaffoldPages.new(@resource, hotwire: @hotwire)
+        sources.merge!(pages.sources)
+        sources[@tests.request_path] = @tests.render_request if @with_tests
+        sources.merge!(@hotwire.sources(pages.row_lines, tests: @with_tests)) if @hotwire
+        sources
+      end
+
+      # Collects every file that a write would refuse, so one error names them
+      # all and no file is written.
+      def assert_writable!(paths)
+        return if @force
+
+        manifest = Common.read_manifest(@output_dir)
+        conflicts = paths.uniq.filter_map do |relative|
+          path = File.join(@output_dir, relative)
+          next unless File.exist?(path)
+
+          entry = Common.manifest_entry(manifest, @output_dir, path)
+          if entry
+            "Refusing to overwrite modified RailsHx output #{path}." unless Common.manifest_checksum_matches?(entry, path)
+          elsif !Common.generated_header?(path)
+            "Refusing to overwrite non-RailsHx-owned file #{path}."
+          end
+        end
+        return if conflicts.empty?
+
+        raise Error, [
+          "The scaffold stopped before it wrote a file. #{conflicts.length} file(s) are not as RailsHx wrote them:",
+          *conflicts.map { |conflict| "  #{conflict}" },
+          "Move your files aside to get the new ones, or run again with --force to replace them.",
+        ].join("\n")
+      end
+
+      # Without `--controller` or `--skip-controller`, the scaffold writes the
+      # pages when it can. Earlier releases wrote only the model then, so a
+      # command that gave a model still does.
+      def pages?(requested)
+        return false if requested == false
+
+        reason = no_pages_reason
+        return true unless reason
+        raise Error, "The scaffold cannot write the controller and its pages: #{reason} Or use --skip-controller." if requested
+
+        @notices << "Wrote no controller and no pages: #{reason}"
+        false
+      end
+
+      def no_pages_reason
+        return "the form needs at least one field. Add a field such as title:string." if @fields.empty?
+        if RailsApp.api_only?(@output_dir)
+          return "this app is API-only (config.api_only), and pages need views, cookies and a session. Write a JSON controller with `bin/rails generate hxruby:controller`."
+        end
+
+        taken = (@fields.map(&:name) & PAGE_MEMBERS).first
+        return "the field name #{taken.inspect} is a model function that the pages call. Use another name, for example #{"#{taken}_value".inspect}." if taken
+
+        required = @fields.find { |field| !field.nullable? && (field.json? || field.polymorphic?) }
+        "the form has no input for #{required.name}, so it could not save a new record. Write the field without `!`." if required
+      end
+
+      def validate_hotwire_options!
+        raise Error, "--hotwire requires --controller so generated create/index actions own the broadcast and subscription" unless @with_pages
         if @with_tests && @test_adapter != "rails.minitest"
           raise Error, "--hotwire generated broadcast tests currently require --test-adapter minitest; use --skip-tests for an RSpec-owned test seam"
+        end
+      end
+
+      def validate_fields!
+        @validations.each do |name|
+          field = @fields.find { |candidate| candidate.name == name }
+          raise Error, "--validate names #{name}, which is not one of the fields" unless field
+          raise Error, "--validate cannot check the reference #{name}. Write #{name}:references! to require it." if field.reference?
+        end
+      end
+
+      # What the user must know before the first visit of the pages.
+      def explain_pages
+        without_id = @resource.references.reject(&:id?)
+        without_id.each do |row|
+          @notices << "The form needs the id of #{row.target}. Add `@:railsColumn({primaryKey: true}) public var id:Int;` to #{row.ref}."
+        end
+        @notices.concat(@resource.left_out_notices)
+        @notices.concat(@tests.notices) if @with_tests
+        old_view = File.join(@resource.views_dir, "CreateView.hx")
+        @notices << "No action uses #{old_view} now. You can delete it." if File.file?(File.join(@output_dir, old_view))
+        @notices << "Next: bundle exec rake hxruby:compile, bin/rails db:migrate, then open #{@routes.path}." unless @route_mode == "none"
+      end
+
+      # The interface of each polymorphic reference that the app does not have yet.
+      def write_target_interfaces
+        @fields.select(&:polymorphic?).each do |field|
+          write_shared("#{@model_dir}/#{field.target}.hx", field.target_interface_source(@model_package))
         end
       end
 
@@ -110,6 +238,27 @@ module HXRuby
         return if @requested_timestamp.nil? || @requested_timestamp.match?(Common::MIGRATION_TIMESTAMP_PATTERN)
 
         raise Error, "--timestamp must be a 14-digit Rails migration timestamp"
+      end
+
+      # A new table has timestamps, as in Rails. The table of an earlier release
+      # has none, and a database can have run its migration. A second run then
+      # keeps both sources without them.
+      def timestamps?
+        source = File.join(@output_dir, migration_source_path)
+        return true unless File.file?(source)
+
+        migration = File.read(source)
+        return true if migration.match?(/^\s*timestamps:\s*true\b/)
+
+        model = File.join(@output_dir, @model_dir, "#{@model_name}.hx")
+        migration.match?(MODELS_MIGRATION) && File.file?(model) && File.read(model).include?("@:railsTimestamps")
+      end
+
+      def explain_missing_timestamps
+        return if @timestamps
+
+        @notices << "The table #{@names.table} has no timestamps: an earlier release made its migration, and a database can have run it. " \
+          "To add them, write a migration with AddTimestamps(#{Common.haxe_string(@names.table)}, {nullable: true}), and add @:railsTimestamps, createdAt and updatedAt to #{@model_name}."
       end
 
       def migration_source_path
@@ -156,109 +305,62 @@ module HXRuby
         raise Error, "Invalid --routes #{value.inspect}. Expected haxe, snippet, rails, or none."
       end
 
-      def write_route_files
-        case @route_mode
-        when "haxe"
-          write_app_routes if @with_controller
-          write_shared(ROUTES_EXTERN_PATH, render_routes_placeholder)
-        when "rails"
-          if !write_shared(ROUTES_EXTERN_PATH, render_routes) && @with_controller
-            helper = "#{route_method_prefix}Path"
-            unless File.read(File.join(@output_dir, ROUTES_EXTERN_PATH)).include?(helper)
-              @notices << "Kept the existing #{ROUTES_EXTERN_PATH}. #{@controller_name} needs Routes.#{helper}(): add `#{rails_route_line}` to config/routes.rb, then run `bundle exec rake hxruby:gen:routes`."
-            end
-          end
-        when "snippet"
-          write_shared(ROUTES_EXTERN_PATH, render_routes_placeholder)
-          write("docs/railshx/routes_snippet.md", render_routes_snippet)
-        when "none"
-          # The caller owns route setup elsewhere.
-        end
-      end
-
-      # `AppRoutes.hx` emits the whole `config/routes.rb`. An existing source
-      # has the other routes of the app, and a Rails-owned `config/routes.rb`
-      # cannot be replaced by the compile, so both cases get the route line to
-      # add and no file.
-      def write_app_routes
-        path = File.join(@output_dir, APP_ROUTES_PATH)
-        if shared_file?(path)
-          return if File.read(path).include?(haxe_route_line)
-
-          @notices << "Kept the existing #{APP_ROUTES_PATH}. Add `import controllers.#{@controller_name};` and `import models.#{@model_name};` to it, and this line to its `routes` block: #{haxe_route_line}"
-          return
-        end
-
-        rails_routes = File.join(@output_dir, "config", "routes.rb")
-        if shared_file?(rails_routes) && !Common.owned_file?(rails_routes, @output_dir)
-          @notices << "config/routes.rb is Rails-owned, so no Haxe route source was written. Add `#{rails_route_line}` to config/routes.rb, then run `bundle exec rake hxruby:gen:routes`."
-          return
-        end
-
-        write(APP_ROUTES_PATH, render_app_routes)
-        @wrote_app_routes = true
-      end
-
-      # Writes `build.hxml` and `src_haxe/Main.hx` for a scaffold in an empty
-      # directory. In an app that has a build, both stay as they are: the
-      # build of `hxruby:install` has the compiler library, the output
-      # directory and the compiler macros, and its main class refers to the
-      # other classes of the app.
+      # Writes `build.hxml` for a scaffold in an empty directory. An app that has
+      # a build keeps it: it has the compiler library, the output directory and
+      # the compiler macros.
       def write_entrypoint
         build_path = File.join(@output_dir, BUILD_PATH)
-        default_main_path = File.join(@output_dir, DEFAULT_MAIN_PATH)
-        had_build = shared_file?(build_path)
-        had_main = shared_file?(default_main_path)
-        unless had_build || had_main
-          write(DEFAULT_MAIN_PATH, render_main)
-          write(BUILD_PATH, render_build)
-          return
-        end
+        return write(BUILD_PATH, render_build) unless shared_file?(build_path)
 
-        # A main class without a build: the build is new and names that class.
-        write(BUILD_PATH, render_build) unless had_build
-        explain_kept_entrypoint(build_path, had_build ? main_source_path(build_path) : default_main_path, kept_build: had_build)
+        explain_kept_entrypoint(build_path, main_source_path(build_path))
       end
 
-      # No source of the app refers to the new classes, so Haxe compiles one
-      # only when the build includes its package or the main class imports
-      # it. Nothing fails without that: the compile passes and writes no Rails
-      # file for the class. Print the imports that are missing.
-      def explain_kept_entrypoint(build_path, main_path, kept_build:)
+      # The build of an app from an older version can have a main class instead of
+      # `AppSources.include`. Then Haxe compiles a new class only when the main
+      # class imports it. Nothing fails without that: the compile passes and
+      # writes no Rails file for the class. Print the imports that are missing.
+      def explain_kept_entrypoint(build_path, main_path)
         build = File.read(build_path)
         main = main_path && File.file?(main_path) ? File.read(main_path) : ""
-        main_label = main_path ? Common.relative_path(@output_dir, main_path) : "the main class of #{BUILD_PATH}"
         missing = scaffold_class_refs.reject do |ref|
           main.match?(/\b#{Regexp.escape(ref)}\b/) || build_includes?(build, ref)
         end
-        kept = kept_build ? "#{BUILD_PATH} and #{main_label}" : main_label
         if missing.empty?
-          @notices << "Kept the existing #{kept}. The build already compiles the new classes."
+          @notices << "Kept the existing #{BUILD_PATH}. The build already compiles the new classes."
           return
         end
 
-        @notices << "Kept the existing #{kept}. The build does not compile these new classes yet. Add these lines to #{main_label}:"
+        main_label = main_path ? Common.relative_path(@output_dir, main_path) : "the main class of #{BUILD_PATH}"
+        @notices << "Kept the existing #{BUILD_PATH} and #{main_label}. The build does not compile these new classes yet. Add these lines to #{main_label}:"
         missing.each { |ref| @notices << "  import #{ref};" }
         @notices << "Without them the compile passes, but it writes no Rails file for these classes."
+        @notices << "Or let the build compile each class: add `--macro reflaxe.ruby.AppSources.include(\"#{HAXE_SOURCE_DIR}\", [\"client\", \"tools\"])` to #{BUILD_PATH}."
       end
 
       def scaffold_class_refs
         [
-          ("controllers.#{@controller_name}" if @with_controller),
+          (@routes.controller_ref if @with_pages),
           "migrations.#{@migration_name}",
-          "models.#{@model_name}",
+          model_ref,
           ("routes.AppRoutes" if @wrote_app_routes),
-          ("test_haxe.models.#{scaffold_test_class}" if @with_tests),
-          ("test_haxe.controllers.#{hotwire_test_class}" if @with_hotwire && @with_tests),
+          (@tests.model_ref if @with_tests),
+          (@tests.request_ref if @with_pages && @with_tests),
+          (@hotwire.test_ref if @hotwire && @with_tests),
         ].compact
       end
 
-      # True when a `--macro include("pkg")` line of the build covers the
-      # class. `include` is recursive, so a parent package is enough.
+      # True when the build covers the class with `AppSources.include("src_haxe")`
+      # or `include("pkg")`. Both are recursive, so a parent package is enough.
       def build_includes?(build, class_ref)
         packages = class_ref.split(".")[0...-1]
         build.each_line.any? do |line|
           next false if line.lstrip.start_with?("#")
+
+          sources = line.match(/AppSources\.include\(\s*["']([^"']+)["'](.*)/)
+          if sources
+            left_out = sources[2].scan(/["']([^"']+)["']/).flatten
+            next sources[1].chomp("/") == HAXE_SOURCE_DIR && packages.first != "test_haxe" && !left_out.include?(packages.first)
+          end
 
           match = line.match(/include\(\s*["']([^"']+)["']/)
           match && (packages.join(".") == match[1] || packages.join(".").start_with?("#{match[1]}."))
@@ -292,25 +394,8 @@ module HXRuby
         true
       end
 
-      def haxe_route_line
-        "resources(#{@model_name}, #{@controller_name}, {only: [index, create]});"
-      end
-
-      def rails_route_line
-        "resources :#{@table_name}, only: [:index, :create]"
-      end
-
-      def route_method_prefix
-        Common.pluralize(@model_name[0].downcase + @model_name[1..])
-      end
-
-      def parse_fields(raw)
-        Common.split_csv(raw).map do |entry|
-          name, type = entry.split(":", 2).map(&:strip)
-          raise Error, "Invalid field #{entry.inspect}. Expected name:Type." if name.to_s.empty? || type.to_s.empty?
-
-          { name: name, type: type }
-        end
+      def model_ref
+        "#{@model_package}.#{@model_name}"
       end
 
       def write(relative_path, content)
@@ -326,13 +411,15 @@ module HXRuby
 
       def generator_kind(relative_path)
         case relative_path
+        when /\Asrc_haxe\/controllers\//
+          "haxe_controller_source"
         when /\Asrc_haxe\/migrations\//
           "haxe_migration_source"
         when /\Atest_haxe\//
           "haxe_test_source"
         when /\Asrc_haxe\//
           "haxe_source"
-        when BUILD_PATH, HOTWIRE_HOOKS_BUILD_PATH
+        when BUILD_PATH, ScaffoldHotwire::BUILD_PATH
           "haxe_build"
         else
           "scaffold"
@@ -340,235 +427,78 @@ module HXRuby
       end
 
       def render_model
-        lines = [
-          "package models;",
+        [
+          "package #{@model_package};",
           "",
-          "@:railsModel(\"#{@table_name}\")",
+          "@:railsModel(\"#{@names.table}\")",
+          ("@:railsTimestamps" if @timestamps),
           "class #{@model_name} extends rails.active_record.Base<#{@model_name}> {",
-        ]
-        @fields.each do |field|
-          lines << "\t@:railsColumn public var #{field.fetch(:name)}:#{field.fetch(:type)};"
-        end
-        @validations.each do |field_name|
-          lines << ""
-          lines << "\t@:validates({presence: true})"
-          lines << "\tpublic var #{field_name}Validation:rails.ActiveRecord.Validation<String>;"
-        end
-        lines << "}"
-        lines << ""
-        lines.join("\n")
-      end
-
-      def write_controller
-        Controller.run([
-          @controller_name,
-          "index",
-          "create",
-          "--output", @output_dir,
-          "--model", @model_name,
-          "--fields", @fields.map { |field| field.fetch(:name) }.join(","),
-          "--routes", @route_mode,
-          "--templates",
-          ("--force" if @force),
-        ].compact, hotwire: @with_hotwire)
-      end
-
-      def write_hotwire_files
-        write("src_haxe/shared/#{hotwire_hooks_class}.hx", render_hotwire_hooks)
-        write("src_haxe/shared/#{hotwire_contract_class}.hx", render_hotwire_contract)
-        write("src_haxe/views/#{@table_name}/#{hotwire_row_view_class}.hx", render_hotwire_row_view)
-        write("src_haxe/tools/Export#{@model_name}HotwireHooks.hx", render_hotwire_exporter)
-        write_hotwire_export_build
-        write("test_haxe/controllers/#{hotwire_test_class}.hx", render_hotwire_test) if @with_tests
-      end
-
-      def render_app_routes
-        [
-          "package routes;",
-          "",
-          "import controllers.#{@controller_name};",
-          "import models.#{@model_name};",
-          "import rails.macros.RoutesDsl.*;",
-          "",
-          "// Haxe-owned scaffold routes.",
-          "//",
-          "// Demonstrates: typed controller/action refs and model-derived resource",
-          "// names. The compiler emits normal Rails config/routes.rb; run",
-          "// `bundle exec rake hxruby:routes MODE=haxe-owned` after compiling to",
-          "// regenerate typed route-helper externs from Rails output.",
-          "@:railsRoutes",
-          "class AppRoutes {",
-          "\tstatic final routes = {",
-          "\t\t#{haxe_route_line}",
-          "\t};",
+          Field::ID_LINE,
+          *@fields.flat_map { |field| model_field_lines(field) },
+          *(["", *Field.timestamp_lines] if @timestamps),
           "}",
+          *@fields.flat_map { |field| field.declared_types(@model_name) },
           "",
-        ].join("\n")
+        ].compact.join("\n")
       end
 
-      def render_routes
-        method_prefix = route_method_prefix
-        [
-          "package routes;",
-          "",
-          "// Generated by HXRuby::Generators::Scaffold.",
-          "//",
-          "// Demonstrates: scaffolded Rails route helpers exposed as typed Haxe externs.",
-          "// Type safety: Haxe checks helper names and arity before Ruby/Rails runs.",
-          "// IntelliSense: editors should complete the scaffolded path/url helpers.",
-          "// Ruby/Rails output: direct calls to Rails route helper methods.",
-          '@:native("self")',
-          "extern class Routes {",
-          "\t@:native(\"#{@table_name}_path\")",
-          "\tpublic static function #{method_prefix}Path():String;",
-          "",
-          "\t@:native(\"#{@table_name}_url\")",
-          "\tpublic static function #{method_prefix}Url():String;",
-          "",
-          "}",
-          "",
-        ].join("\n")
+      # A plain column is one line.
+      def model_field_lines(field)
+        lines = field.model_lines(@model_name, explicit_nullable: false)
+        lines = field.reference? ? ["", *lines] : [lines.join(" ")]
+        validations = validations(field)
+        lines.insert(field.reference? ? 1 : 0, "@:validates({#{validations.join(", ")}})") if validations.any?
+        lines.map { |line| line.empty? ? line : "\t#{line}" }
       end
 
-      def render_routes_placeholder
-        [
-          "package routes;",
-          "",
-          "// Route helpers are generated from Rails output.",
-          "//",
-          "// Run `bundle exec rake hxruby:routes MODE=#{@route_mode == "haxe" ? "haxe-owned" : "rails-owned"}`",
-          "// after Rails can evaluate the generated routes.",
-          '@:native("self")',
-          "extern class Routes {",
-          "\t// Generated route helpers will be written here.",
-          "}",
-          "",
-        ].join("\n")
+      # The form shows the message of a validation. Without one, the database
+      # refuses the record and Rails answers with an error page. `@:belongsTo`
+      # and `@:railsEnum` check a required value themselves.
+      def validations(field)
+        return [] if field.polymorphic?
+
+        presence = !field.nullable? && !field.reference? && !field.enum? && !field.json? && field.type != "boolean"
+        rules = []
+        rules << "presence: true" if presence || @validations.include?(field.name)
+        rules << "uniqueness: true" if field.unique?
+        rules << "allowNil: true" if field.unique? && rules.length == 1 && field.nullable?
+        rules
       end
 
-      def render_routes_snippet
-        [
-          "# RailsHx Scaffold Routes Snippet",
-          "",
-          "This scaffold was generated with `--routes=snippet`, so RailsHx did not",
-          "create a Haxe-owned `src_haxe/routes/AppRoutes.hx` file or mutate",
-          "`config/routes.rb`.",
-          "",
-          "## Haxe-owned",
-          "",
-          "Create `src_haxe/routes/AppRoutes.hx`:",
-          "",
-          "```haxe",
-          "package routes;",
-          "",
-          "import controllers.#{@controller_name};",
-          "import models.#{@model_name};",
-          "import rails.macros.RoutesDsl.*;",
-          "",
-          "@:railsRoutes",
-          "class AppRoutes {",
-          "\tstatic final routes = {",
-          "\t\tresources(#{@model_name}, #{@controller_name}, {only: [index, create]});",
-          "\t};",
-          "}",
-          "```",
-          "",
-          "Then run `bundle exec rake hxruby:routes MODE=haxe-owned` after compile.",
-          "",
-          "## Rails-owned",
-          "",
-          "Add the route to `config/routes.rb` yourself:",
-          "",
-          "```ruby",
-          rails_route_line,
-          "```",
-          "",
-          "Then run `bundle exec rake hxruby:routes MODE=rails-owned`.",
-          "",
-        ].join("\n")
+      # The migration lists its columns itself. With `models: [...]` it would
+      # follow every later change of the model, and a later `AddColumn` of a new
+      # field would then add the column a second time in a new database.
+      #
+      # A second run keeps the `models` form of a migration that an earlier
+      # release wrote. Returns nil for that form.
+      def create_migration
+        timestamp = migration_timestamp
+        source = File.join(@output_dir, migration_source_path)
+        return nil if File.file?(source) && File.read(source).match?(MODELS_MIGRATION)
+
+        Migration.new(
+          Migration.parse([
+            @migration_name,
+            *@entries,
+            "--output", @output_dir,
+            "--timestamp", timestamp,
+            "--migration-version", migration_version(source),
+            "--known-models", model_ref,
+            ("--force" if @force),
+          ].compact).merge(timestamps: @timestamps, owner: "hxruby:scaffold", table: @names.table, target_dirs: [@model_dir, MODELS_DIR])
+        ).prepare
       end
 
-      def render_main
-        imports = [
-          ("import controllers.#{@controller_name};" if @with_controller),
-          "import migrations.#{@migration_name};",
-          "import models.#{@model_name};",
-          ("import routes.AppRoutes;" if @route_mode == "haxe" && @with_controller),
-          ("import test_haxe.models.#{scaffold_test_class};" if @with_tests),
-          ("import test_haxe.controllers.#{hotwire_test_class};" if @with_hotwire && @with_tests),
-        ].compact
-        controller_line = @with_controller ? "\t\tvar controller:#{@controller_name} = null;\n\t\tSys.println(controller == null);" : ""
-        # Routes, tests, and migrations compile to Rails-loaded files without a
-        # Ruby constant, so each reference is a typed `null` local.
-        routes_line = (@route_mode == "haxe" && @with_controller) ? "\t\tvar routes:Class<AppRoutes> = null;\n\t\tSys.println(routes == null);" : ""
-        test_line = @with_tests ? "\t\tvar modelTest:Class<#{scaffold_test_class}> = null;\n\t\tSys.println(modelTest == null);" : ""
-        hotwire_test_line = (@with_hotwire && @with_tests) ? "\t\tvar hotwireTest:Class<#{hotwire_test_class}> = null;\n\t\tSys.println(hotwireTest == null);" : ""
-        [
-          *imports,
-          "",
-          "class Main {",
-          "\tstatic function main() {",
-          "\t\tvar model:#{@model_name} = null;",
-          "\t\tvar migration:Class<#{@migration_name}> = null;",
-          "\t\tSys.println(model == null);",
-          "\t\tSys.println(migration == null);",
-          controller_line,
-          routes_line,
-          test_line,
-          hotwire_test_line,
-          "\t}",
-          "}",
-          "",
-        ].join("\n")
-      end
-
-      def render_model_test
-        [
-          "package test_haxe.models;",
-          "",
-          "import models.#{@model_name};",
-          "import rails.test.Assert.*;",
-          "import rails.test.Dsl.*;",
-          "import rails.test.ModelTestCase;",
-          "",
-          "// Generated by HXRuby::Generators::Scaffold.",
-          "// Demonstrates: Haxe-authored #{TestAdapter.framework_name(@test_adapter)} tests as the scaffold test source.",
-          "// Type safety: the test references the generated model class directly,",
-          "// so renames or package drift fail during Haxe compilation; the compiler",
-          "// emits an ordinary test artifact under #{TestAdapter.output_root(@test_adapter)}.",
-          TestAdapter.metadata_line(@test_adapter),
-          "@:railsTest(\"#{scaffold_test_path}\")",
-          "class #{scaffold_test_class} extends ModelTestCase {",
-          "\t@:railsTests",
-          "\tstatic function define():Void {",
-          "\t\ttest(\"generated model relation is typed\", () -> {",
-          "\t\t\tnotNil(#{@model_name}.all());",
-          "\t\t});",
-          "\t}",
-          "}",
-          "",
-        ].join("\n")
-      end
-
-      def scaffold_test_path
-        "models/#{@resource_name}_haxe_#{TestAdapter.file_suffix(@test_adapter)}"
-      end
-
-      def scaffold_test_class
-        "#{@model_name}#{TestAdapter.class_suffix(@test_adapter)}"
-      end
-
-      def render_migration
+      def render_model_migration
         [
           "package migrations;",
           "",
-          "import models.#{@model_name};",
+          "import #{model_ref};",
           "import rails.migration.Migration;",
           "",
           "@:railsMigration({",
           "\ttimestamp: #{Common.haxe_string(migration_timestamp)},",
-          "\tclassName: \"#{@migration_name}\",",
-          "\tmodels: [\"models.#{@model_name}\"]",
+          "\tmodels: [\"#{model_ref}\"]",
           "})",
           "class #{@migration_name} extends Migration {",
           "\tstatic final model:Class<#{@model_name}> = #{@model_name};",
@@ -577,239 +507,21 @@ module HXRuby
         ].join("\n")
       end
 
+      # A second run keeps the version of the migration. A database can have run it.
+      def migration_version(source)
+        (File.read(source)[/\bversion:\s*"([0-9.]+)"/, 1] if File.file?(source)) || RailsApp.migration_version(@output_dir)
+      end
+
       def render_build
         [
           "-D reflaxe_runtime",
           "-D reflaxe_ruby_rails",
           "-cp src_haxe",
           ("-cp ." if @with_tests),
-          "-main Main",
+          "--macro reflaxe.ruby.AppSources.include(\"src_haxe\", [\"client\", \"tools\"])",
+          ("--macro include(\"test_haxe\")" if @with_tests),
           "",
         ].compact.join("\n")
-      end
-
-      def render_hotwire_hooks
-        [
-          "package shared;",
-          "",
-          "/**",
-          "\tBrowser-safe selectors for the generated #{@model_name} realtime resource.",
-          "",
-          "\tThe macro derives typed accessors shared by HHX, Haxe browser code,",
-          "\tand Playwright without importing the server-only row template.",
-          "**/",
-          "@:hotwireHooks",
-          "class #{hotwire_hooks_class} {",
-          "\tstatic final stream:#{@model_name}HotwireStream = \"#{@table_name}\";",
-          "\tstatic final target:#{@model_name}HotwireDomId = \"#{@table_name}_list\";",
-          "\tstatic final ready:#{@model_name}HotwireSelector = \"turbo-cable-stream-source[connected]\";",
-          "}",
-          "",
-          "abstract #{@model_name}HotwireStream(String) from String to String {}",
-          "abstract #{@model_name}HotwireDomId(String) from String to String {}",
-          "abstract #{@model_name}HotwireSelector(String) from String to String {}",
-          "",
-        ].join("\n")
-      end
-
-      def render_hotwire_contract
-        [
-          "package shared;",
-          "",
-          "import models.#{@model_name};",
-          "import rails.action_view.Template;",
-          "import rails.turbo.TurboStreams;",
-          "import shared.#{hotwire_hooks_class};",
-          "import views.#{@table_name}.#{hotwire_row_view_class};",
-          "import views.#{@table_name}.#{hotwire_row_view_class}.#{hotwire_row_locals};",
-          "",
-          "/**",
-          "\tServer-side stream, target, template, and locals contract.",
-          "",
-          "\tGenerated controller actions call `broadcastCreated` only after",
-          "\tActiveRecord confirms persistence; Rails receives an ordinary",
-          "\tTurbo::StreamsChannel server-rendered partial broadcast.",
-          "**/",
-          "@:hotwireContract",
-          "class #{hotwire_contract_class} {",
-          "\tstatic final stream = #{hotwire_hooks_class}.streamName();",
-          "\tstatic final target = #{hotwire_hooks_class}.targetId();",
-          "\tstatic final row:Template<#{hotwire_row_locals}> = Template.of(#{hotwire_row_view_class});",
-          "",
-          "\tpublic static inline function rowLocals(#{@resource_name}:#{@model_name}):#{hotwire_row_locals} {",
-          "\t\treturn {#{@resource_name}: #{@resource_name}};",
-          "\t}",
-          "",
-          "\tpublic static inline function broadcastCreated(#{@resource_name}:#{@model_name}):Void {",
-          "\t\tTurboStreams.broadcastPrependTo(streamName(), streamTarget(), rowTemplate(), rowLocals(#{@resource_name}));",
-          "\t}",
-          "}",
-          "",
-        ].join("\n")
-      end
-
-      def render_hotwire_row_view
-        value = @fields.first
-        value_markup = value ? "<span>${locals.#{@resource_name}.#{value.fetch(:name)}}</span>" : "<span>Generated #{@model_name} row</span>"
-        [
-          "package views.#{@table_name};",
-          "",
-          "import models.#{@model_name};",
-          "import rails.action_view.HtmlNode;",
-          "",
-          "typedef #{hotwire_row_locals} = {",
-          "\tvar #{@resource_name}:#{@model_name};",
-          "}",
-          "",
-          "/** Typed row partial reused for initial render and Turbo broadcasts. */",
-          "@:railsTemplate(\"#{@table_name}/_#{@resource_name}\")",
-          "@:railsTemplateAst(\"render\")",
-          "class #{hotwire_row_view_class} {",
-          "\tpublic static function render(locals:#{hotwire_row_locals}):HtmlNode {",
-          "\t\treturn <li>#{value_markup}</li>;",
-          "\t}",
-          "}",
-          "",
-        ].join("\n")
-      end
-
-      def render_hotwire_exporter
-        [
-          "package tools;",
-          "",
-          "import haxe.Json;",
-          "import shared.#{hotwire_hooks_class};",
-          "import StringTools;",
-          "import sys.FileSystem;",
-          "import sys.io.File;",
-          "",
-          "/** Exports the macro-derived selectors consumed by Playwright. */",
-          "class Export#{@model_name}HotwireHooks {",
-          "\tpublic static function main():Void {",
-          "\t\tif (!FileSystem.exists(\"test\")) FileSystem.createDirectory(\"test\");",
-          "\t\tif (!FileSystem.exists(\"test/e2e\")) FileSystem.createDirectory(\"test/e2e\");",
-          "\t\tfinal path = \"test/e2e/#{@resource_name}_hotwire_hooks.ts\";",
-          "\t\tfinal owner = \"// Generated from shared.#{hotwire_hooks_class}; do not edit.\";",
-          "\t\t// The exporter may refresh its own artifact, but must not take over",
-          "\t\t// an app-owned Playwright module at the deterministic output path.",
-          "\t\tif (FileSystem.exists(path) && !StringTools.startsWith(File.getContent(path), owner))",
-          "\t\t\tthrow \"Refusing to overwrite non-RailsHx-owned Hotwire hook export \" + path;",
-          "\t\tFile.saveContent(path, [",
-          "\t\t\towner,",
-          "\t\t\t\"export const #{@resource_name}Hotwire = {\",",
-          "\t\t\t\"  stream: \" + Json.stringify(#{hotwire_hooks_class}.streamName()) + \",\",",
-          "\t\t\t\"  target: \" + Json.stringify(#{hotwire_hooks_class}.targetSelector()) + \",\",",
-          "\t\t\t\"  ready: \" + Json.stringify(#{hotwire_hooks_class}.readySelector()),",
-          "\t\t\t\"} as const\",",
-          "\t\t\t\"\",",
-          "\t\t].join(\"\\n\"));",
-          "\t}",
-          "}",
-          "",
-        ].join("\n")
-      end
-
-      # `hotwire-hooks.hxml` is one file for all `--hotwire` scaffolds of the
-      # app: `haxe hotwire-hooks.hxml` runs the exporter of each.
-      #
-      # - Absent: write it.
-      # - It runs this exporter already: keep it.
-      # - It is the unedited file of an earlier scaffold (the manifest
-      #   checksum matches): add a `--next` block for this exporter.
-      # - Anything else is the user's file. Keep it, also with `--force`, and
-      #   print the block to add.
-      def write_hotwire_export_build
-        path = File.join(@output_dir, HOTWIRE_HOOKS_BUILD_PATH)
-        unless shared_file?(path)
-          write(HOTWIRE_HOOKS_BUILD_PATH, render_hotwire_export_build)
-          return
-        end
-
-        existing = File.symlink?(path) ? nil : File.read(path)
-        return if existing&.match?(/(?<![A-Za-z0-9_.])#{Regexp.escape(hotwire_exporter_class)}(?![A-Za-z0-9_])/)
-
-        entry = existing && Common.manifest_entry(Common.read_manifest(@output_dir), @output_dir, path)
-        if entry && Common.manifest_checksum_matches?(entry, path)
-          merged = "#{hotwire_blocks_without_run(existing).rstrip}\n\n--next\n#{render_hotwire_export_build}"
-          write(HOTWIRE_HOOKS_BUILD_PATH, merged)
-          return
-        end
-
-        @notices << "Kept the existing #{HOTWIRE_HOOKS_BUILD_PATH}. It does not export the #{@model_name} hooks yet. Add these lines to the end of it:"
-        ["--next", *render_hotwire_export_build.lines.map(&:chomp)].each { |line| @notices << "  #{line}" }
-        if existing&.match?(/^\s*--run\b/)
-          @notices << "First replace each `--run <class>` line of it with `--main <class>` and `--interp`: Haxe gives every line after `--run` to that program as an argument."
-        end
-      end
-
-      # Older scaffolds wrote `--run <class>`. Haxe gives everything after
-      # `--run` to the program, so a `--next` block after it never runs.
-      # `--main <class>` with `--interp` is the same run without that rule.
-      def hotwire_blocks_without_run(build)
-        build.gsub(/^--run[ \t]+(\S+)[ \t]*$/) { "--main #{Regexp.last_match(1)}\n--interp" }
-      end
-
-      def render_hotwire_export_build
-        [
-          "-cp src_haxe",
-          "-lib railshx.client",
-          "--main #{hotwire_exporter_class}",
-          "--interp",
-          "",
-        ].join("\n")
-      end
-
-      def render_hotwire_test
-        [
-          "package test_haxe.controllers;",
-          "",
-          "import rails.test.ActionCableAssert.assertBroadcasts;",
-          "import rails.test.Dsl.*;",
-          "import rails.test.ModelTestCase;",
-          "import rails.turbo.TurboStreams;",
-          "import shared.#{hotwire_contract_class};",
-          "",
-          "/**",
-          "\tVerifies the generated stream through Rails' native ActionCable helper.",
-          "\tController behavior and the assertion share the same typed contract.",
-          "**/",
-          "@:railsTest(\"controllers/#{@resource_name}_hotwire_haxe_test\")",
-          "class #{hotwire_test_class} extends ModelTestCase {",
-          "\t@:railsTests",
-          "\tstatic function define():Void {",
-          "\t\ttest(\"generated Hotwire stream broadcasts\", () -> {",
-          "\t\t\tassertBroadcasts(#{hotwire_contract_class}.streamName(), 1, () -> {",
-          "\t\t\t\tTurboStreams.broadcastRemoveTo(#{hotwire_contract_class}.streamName(), #{hotwire_contract_class}.streamTarget());",
-          "\t\t\t});",
-          "\t\t});",
-          "\t}",
-          "}",
-          "",
-        ].join("\n")
-      end
-
-      def hotwire_hooks_class
-        "#{@model_name}HotwireHooks"
-      end
-
-      def hotwire_exporter_class
-        "tools.Export#{@model_name}HotwireHooks"
-      end
-
-      def hotwire_contract_class
-        "#{@model_name}HotwireContract"
-      end
-
-      def hotwire_row_view_class
-        "#{@model_name}RowView"
-      end
-
-      def hotwire_row_locals
-        "#{@model_name}RowLocals"
-      end
-
-      def hotwire_test_class
-        "#{@model_name}HotwireHaxeTest"
       end
     end
   end

@@ -322,5 +322,27 @@ module MigrationDatabaseScenarios
         t.json :settings, null: false, default: {}
       end
     RUBY
+    scenario("JsonDefaultChanges", <<~RUBY, mysql: invalid("can't have a default value", partial: true)),
+      add_column :accounts, :settings, :json
+      change_column_default :accounts, :settings, from: nil, to: {}
+      change_column_default :accounts, :settings, from: {}, to: { "tags" => ["it's"] }
+      add_column :accounts, :state, :json
+      change_column_default :accounts, :state, from: nil, to: "draft"
+    RUBY
+    scenario("SqlColumnDefaults", <<~RUBY),
+      create_table :visits do |t|
+        t.datetime :seen_at, null: false, default: -> { "(CURRENT_TIMESTAMP)" }
+        t.date :seen_on, default: -> { "(CURRENT_DATE)" }
+      end
+    RUBY
+    scenario("SqlDefaultChanges", <<~RUBY),
+      add_column :accounts, :joined_on, :date
+      add_column :accounts, :seen_at, :datetime
+      change_column_default :accounts, :joined_on, from: nil, to: -> { "(CURRENT_DATE)" }
+      change_column_default :accounts, :seen_at, from: nil, to: -> { "(CURRENT_TIMESTAMP)" }
+    RUBY
+    scenario("SqlDefaultAddColumn", <<~RUBY, sqlite: invalid("non-constant default")),
+      add_column :accounts, :joined_on, :date, null: false, default: -> { "(CURRENT_DATE)" }
+    RUBY
   ].freeze
 end

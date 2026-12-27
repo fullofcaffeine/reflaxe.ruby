@@ -39,6 +39,7 @@ class Main {
 		UpstreamUnitStdMacro.assertSpec("Reflect.unit.hx");
 		UpstreamUnitStdMacro.assertSpec("Std.unit.hx");
 		UpstreamUnitStdMacro.assertSpec("Type.unit.hx");
+		UpstreamUnitStdMacro.assertSpec("UnicodeString.unit.hx");
 		UpstreamUnitStdMacro.assertSpec("haxe/DynamicAccess.unit.hx");
 		UpstreamUnitStdMacro.assertSpec("haxe/EnumFlags.unit.hx");
 		UpstreamUnitStdMacro.assertSpec("haxe/Log.unit.hx");

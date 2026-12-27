@@ -43,6 +43,7 @@ try {
     "-D reflaxe_ruby_rails",
     "-D reflaxe_ruby_rails_output_root=engines/blog/app/haxe_gen",
     "-cp app_haxe",
+    '--macro reflaxe.ruby.AppSources.include("app_haxe", ["client", "tools"])',
     // Compiles the Haxe-authored tests under test_haxe/. See
     // expectGeneratedHaxeTestRuns for the proof that Rails then runs them.
     '--macro include("test_haxe")',
@@ -50,30 +51,24 @@ try {
   ]);
   expectFile("app_haxe/Boot.hx", [
     "class Boot",
-    "import controllers.HomeController;",
-    "import routes.AppRoutes;",
-    "import views.ApplicationLayoutView;",
-    "import views.HomeIndexView;",
+    "static function main() {}",
   ]);
   expectFile("app_haxe/controllers/HomeController.hx", [
     "package controllers;",
     "@:railsController",
     "class HomeController extends rails.action_controller.Base",
-    "ViewMacro.renderTemplateWithLayout",
-    "Template.layout(ApplicationLayoutView)",
+    'renderView(HomeIndexView, {appName: "TypedTasks"}, {layout: ApplicationLayoutView});',
   ]);
   expectFile("app_haxe/views/ApplicationLayoutView.hx", [
     "package views;",
     '@:railsTemplate("layouts/application")',
-    '@:railsTemplateAst("render")',
     "<csrf_meta_tags />",
     "<rails_yield />",
   ]);
   expectFile("app_haxe/views/HomeIndexView.hx", [
     "package views;",
     '@:railsTemplate("controllers/home/index")',
-    '@:railsTemplateAst("render")',
-    "${locals.appName}",
+    "${appName}",
     "bin/railshx-dev",
   ]);
   expectFile("app_haxe/routes/AppRoutes.hx", [
@@ -152,7 +147,7 @@ try {
   expectFileOmits("docs/railshx/gem_layers.md", ["GPT", "gpt55"]);
   expectFile("docs/railshx/hotwire.md", [
     "RailsHx Typed Hotwire Scaffold",
-    "bin/rails generate hxruby:scaffold Message body:String --controller --hotwire",
+    "bin/rails generate hxruby:scaffold Message body:string! --hotwire",
     "haxe hotwire-hooks.hxml",
     "@:hotwireHooks",
     "@:hotwireContract",
@@ -178,13 +173,13 @@ try {
     "request.format().json()",
     "response.status()",
     "Target-shaped Haxe is valid when intentional",
-    "generated Ruby or ERB path and line",
+    "bundle exec rake hxruby:trace FORMAT=json < trace.txt",
     "The client build writes a source map beside each module",
     // This run uses a custom output root, which selects the legacy layout.
     "generated Ruby in `engines/blog/app/haxe_gen/**`",
     "## Reading A Compile Error",
     "app_haxe/controllers/HomeController.hx:12: characters 5-20 : message",
-    "Ignore a trailing `Build failure` line",
+    "Read the `[hxruby] hint:` line after them",
     "-D message.reporting=pretty",
     "## Common Slips",
     "bundle exec rake hxruby:gen:routes",
@@ -205,6 +200,7 @@ try {
     "## Claude Code notes",
     "bundle exec rake hxruby:check",
   ]);
+  expectFormatterSkipsViews();
   expectFile("Procfile.railshx.dev", [
     "dev: bundle exec rake hxruby:dev",
   ]);
@@ -234,6 +230,7 @@ try {
     ["bin/railshx-dev", "bin_script", "hxruby:install"],
     ["AGENTS.md", "app_scaffold", "hxruby:install"],
     ["CLAUDE.md", "app_scaffold", "hxruby:install"],
+    ["hxformat.json", "haxe_config", "hxruby:install"],
   ]);
   compileGeneratedStarter();
 
@@ -276,7 +273,8 @@ try {
     rmSync(collisionRoot, { force: true, recursive: true });
   }
 
-  expectClaudeFileProtection();
+  expectUserFileProtection("CLAUDE.md", "# My own Claude notes\n", (text) => `${text}\n- A note that the user added.\n`);
+  expectUserFileProtection("hxformat.json", "{}\n", (text) => text.replace("node_modules", "vendor"));
   expectExistingRailsAppInstall();
   expectPreflightLeavesNoHalfInstall();
 
@@ -338,7 +336,7 @@ function expectScaffoldAndOutputRoles() {
   if (!compiledRuby || !compiled.some((output) => output.endsWith(".erb"))) {
     fail("the compiled starter recorded no Ruby or ERB output in the manifest");
   }
-  for (const required of ["build.hxml", ".haxerc", "AGENTS.md", "CLAUDE.md", "haxe_libraries/genes.hxml", "app_haxe/Boot.hx", "app_haxe/client/Boot.hx", "app_haxe/routes/Routes.hx"]) {
+  for (const required of ["build.hxml", ".haxerc", "AGENTS.md", "CLAUDE.md", "hxformat.json", "haxe_libraries/genes.hxml", "app_haxe/Boot.hx", "app_haxe/client/Boot.hx", "app_haxe/routes/Routes.hx"]) {
     if (!scaffolds.includes(required)) {
       fail(`the install did not record the scaffold ${required}`);
     }
@@ -469,54 +467,64 @@ function expectFileOmits(relativePath, forbiddenParts) {
   }
 }
 
-// CLAUDE.md is the user's own agent configuration. The generator must keep a
-// hand-written file (even with --force) and a generated file that the user has
-// changed, and the rest of the install must still complete.
-function expectClaudeFileProtection() {
-  const claudeRoot = mkdtempSync(join(tmpdir(), "railshx-app-claude."));
-  const claudePath = join(claudeRoot, "CLAUDE.md");
+// The formatter breaks the HHX fragment `<>...</>`, so it must leave out the views and nothing else.
+function expectFormatterSkipsViews() {
+  const { excludes } = JSON.parse(readFileSync(join(tempRoot, "hxformat.json"), "utf8"));
+  const skips = (path) => excludes.some((pattern) => new RegExp(pattern).test(path));
+  if (!skips("app_haxe/views/HomeIndexView.hx") || !skips("app_haxe/views/todos/RowView.hx")) {
+    fail("hxformat.json does not exclude the views");
+  }
+  if (skips("app_haxe/controllers/HomeController.hx") || skips("app_haxe/models/Review.hx")) {
+    fail("hxformat.json excludes a file that is no view");
+  }
+}
+
+// CLAUDE.md and hxformat.json are the user's own configuration. The generator
+// must keep a hand-written file (even with --force) and a generated file that
+// the user has changed, and the rest of the install must still complete.
+function expectUserFileProtection(name, userContent, change) {
+  const appRoot = mkdtempSync(join(tmpdir(), "railshx-app-user-file."));
+  const path = join(appRoot, name);
   const generate = (extraArgs = []) => run(ruby, [
     "-I",
     join(root, "lib"),
     join(root, "scripts", "rails", "app.rb"),
     "--output",
-    claudeRoot,
+    appRoot,
     ...extraArgs,
   ]);
   try {
-    const userContent = "# My own Claude notes\n";
-    writeFileSync(claudePath, userContent);
+    writeFileSync(path, userContent);
     for (const extraArgs of [[], ["--force"]]) {
       const result = generate(extraArgs);
-      if (readFileSync(claudePath, "utf8") !== userContent) {
-        fail(`rails app generator overwrote a user CLAUDE.md (args: ${extraArgs.join(" ") || "none"})`);
+      if (readFileSync(path, "utf8") !== userContent) {
+        fail(`rails app generator overwrote a user ${name} (args: ${extraArgs.join(" ") || "none"})`);
       }
-      if (!result.stdout.includes("Kept the existing CLAUDE.md")) {
-        fail("rails app generator did not report the kept CLAUDE.md");
+      if (!result.stdout.includes(`Kept the existing ${name}`)) {
+        fail(`rails app generator did not report the kept ${name}`);
       }
     }
-    const manifest = JSON.parse(readFileSync(join(claudeRoot, ".railshx", "manifest.json"), "utf8"));
-    if (manifest.outputs.some((entry) => entry.output === "CLAUDE.md")) {
-      fail("rails app generator recorded a user CLAUDE.md as RailsHx-owned");
+    const manifest = JSON.parse(readFileSync(join(appRoot, ".railshx", "manifest.json"), "utf8"));
+    if (manifest.outputs.some((entry) => entry.output === name)) {
+      fail(`rails app generator recorded a user ${name} as RailsHx-owned`);
     }
     // The default layout is Rails-native, so the guidance must not name the
     // legacy output root.
-    const agents = readFileSync(join(claudeRoot, "AGENTS.md"), "utf8");
+    const agents = readFileSync(join(appRoot, "AGENTS.md"), "utf8");
     if (!agents.includes("app/lib/railshx/generated/**") || agents.includes("app/haxe_gen")) {
       fail("default-layout AGENTS.md does not describe the Rails-native generated paths");
     }
 
-    rmSync(claudePath);
+    rmSync(path);
     generate();
-    const note = "\n- A note that the user added.\n";
-    appendFileSync(claudePath, note);
+    const changed = change(readFileSync(path, "utf8"));
+    writeFileSync(path, changed);
     generate();
-    const edited = readFileSync(claudePath, "utf8");
-    if (!edited.startsWith("@AGENTS.md") || !edited.endsWith(note)) {
-      fail("rails app generator replaced a generated CLAUDE.md that the user had changed");
+    if (readFileSync(path, "utf8") !== changed) {
+      fail(`rails app generator replaced a generated ${name} that the user had changed`);
     }
   } finally {
-    rmSync(claudeRoot, { force: true, recursive: true });
+    rmSync(appRoot, { force: true, recursive: true });
   }
 }
 
@@ -647,7 +655,6 @@ function expectExistingRailsAppInstall() {
     for (const file of [
       "build.hxml",
       "build-client.hxml",
-      "src_haxe/Main.hx",
       "src_haxe/controllers/HomeController.hx",
       "src_haxe/views/HomeIndexView.hx",
       "src_haxe/routes/Routes.hx",
@@ -656,6 +663,7 @@ function expectExistingRailsAppInstall() {
       "lib/tasks/hxruby.rake",
       "bin/railshx-prod",
       "CLAUDE.md",
+      "hxformat.json",
     ]) {
       if (!existsSync(join(appRoot, file))) {
         fail(`install into an existing app did not write ${file}`);
@@ -668,7 +676,7 @@ function expectExistingRailsAppInstall() {
         fail(`install into an existing app wrote ${file} for a Rails-owned artifact`);
       }
     }
-    if (read("src_haxe/Main.hx").includes("ApplicationLayoutView") || read("src_haxe/controllers/HomeController.hx").includes("ApplicationLayoutView")) {
+    if (read("src_haxe/controllers/HomeController.hx").includes("ApplicationLayoutView")) {
       fail("the starter sources refer to a Haxe layout in an app with a Rails-owned layout");
     }
     if (!read("docs/railshx/agent_rules.md").includes("# RailsHx App Agent Instructions") || !read("CLAUDE.md").includes("@docs/railshx/agent_rules.md")) {
@@ -718,7 +726,7 @@ function expectExistingRailsAppInstall() {
     writeFileSync(controllerPath, installed["src_haxe/controllers/HomeController.hx"]);
 
     // haxe_ruby-z3lb.17: a test from `hxruby:test` must reach `bin/rails test`.
-    // The starter Main does not import it, so only the `include("test_haxe")`
+    // Nothing imports it, so only the `include("test_haxe")`
     // line of build.hxml makes the compiler emit it. Before that line, this
     // compile passed and wrote no test file.
     run(ruby, ["-I", join(root, "lib"), join(root, "scripts", "rails", "test.rb"), "models/starter", "--output", appRoot]);
@@ -732,12 +740,21 @@ function expectExistingRailsAppInstall() {
       abort("the watcher does not watch test_haxe: #{paths.inspect}") unless paths.include?(File.expand_path("test_haxe"))
     `], { cwd: appRoot });
 
+    // Nothing refers to this service, as in Rails. The build compiles it, and
+    // Zeitwerk finds it in `app/lib/railshx/generated`. There is no main class.
+    mkdirSync(join(appRoot, "src_haxe", "services"), { recursive: true });
+    writeFileSync(join(appRoot, "src_haxe", "services", "Greeter.hx"),
+      'package services;\n\nclass Greeter {\n\tpublic static function greet(name:String):String {\n\t\treturn "Hello " + name;\n\t}\n}\n');
+    if (existsSync(join(appRoot, "src_haxe", "Main.hx")) || read("build.hxml").includes("-main")) {
+      fail("the install wrote a main class without --main");
+    }
+
     compileServerBuild(appRoot);
     expectRailsOwnedIntact("the server compile");
     for (const file of [
       "app/controllers/home_controller.rb",
       "app/views/controllers/home/index.html.erb",
-      "app/lib/railshx/generated/main.rb",
+      "app/lib/railshx/generated/services/greeter.rb",
       generatedHaxeTest,
     ]) {
       if (!existsSync(join(appRoot, file))) {
@@ -827,7 +844,7 @@ function expectZeitwerkCheck(appRoot) {
   expectGeneratedHaxeTestRuns(appRoot, spawnOptions);
   rmSync(join(appRoot, "config", "initializers", "railshx_autoload.rb"));
   const withoutInitializer = zeitwerkCheck();
-  if (withoutInitializer.status === 0 || !`${withoutInitializer.stdout}${withoutInitializer.stderr}`.includes("Railshx::Generated::Main")) {
+  if (withoutInitializer.status === 0 || !`${withoutInitializer.stdout}${withoutInitializer.stderr}`.includes("Railshx::Generated::Services")) {
     process.stdout.write(withoutInitializer.stdout);
     process.stderr.write(withoutInitializer.stderr);
     fail("zeitwerk:check passed without config/initializers/railshx_autoload.rb, so it does not prove the autoload wiring");

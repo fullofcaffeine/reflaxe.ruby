@@ -73,13 +73,41 @@ class RubyEqualityLowering {
 	}
 
 	/**
+		Reports a type whose values have a text in Haxe and none in Ruby: an
+		instance of a Haxe-owned class, and an enum value. Ruby prints
+		`#<Name:0x...>` for them. `Date` is left out: its Ruby class has `to_s`.
+	**/
+	public static function hasOnlyHaxeText(type:Type):Bool {
+		return switch (TypeTools.followWithAbstracts(type)) {
+			case TInst(RubyTypeSnapshots.classOf(_) => classType, _): classifyClass(classType) == Reference && !(classType.pack.length == 0
+					&& (classType.name == "Array" || classType.name == "Date"));
+			case TEnum(_.get() => enumType, _): classifyEnum(enumType) != Native;
+			case _: false;
+		}
+	}
+
+	/** Reports an anonymous structure type. In a view its value can be a Rails model (docs/railshx-typed-views.md, "Structure-Typed Locals"). **/
+	public static function isStructure(type:Type):Bool {
+		return switch (TypeTools.follow(type)) {
+			case TAbstract(_.toString() => "Null", [inner]): isStructure(inner);
+			case TAnonymous(_): classify(type) == Reference;
+			case _: false;
+		}
+	}
+
+	/**
 		Builds the Ruby expression for a Haxe `==` (`negate` false) or `!=`.
 
 		`onRuntimeHelper` runs only when the helper is emitted, so the compiler
 		ships `hxruby/core.rb` only to programs that need it.
 	**/
 	public static function compare(negate:Bool, lhs:TypedExpr, rhs:TypedExpr, left:RubyExpr, right:RubyExpr, onRuntimeHelper:() -> Void):RubyExpr {
-		return switch (kindOf(lhs, rhs)) {
+		return compareAs(kindOf(lhs, rhs), negate, left, right, onRuntimeHelper);
+	}
+
+	/** `compare` for a comparison that the caller has decided. **/
+	public static function compareAs(kind:RubyEqualityKind, negate:Bool, left:RubyExpr, right:RubyExpr, onRuntimeHelper:() -> Void):RubyExpr {
+		return switch (kind) {
 			case RubyEquals:
 				RubyBinary(negate ? "!=" : "==", left, right);
 			case Identity:
@@ -196,7 +224,7 @@ class RubyEqualityLowering {
 			return Unknown;
 		}
 		return switch (TypeTools.follow(type)) {
-			case TInst(classRef, _): classifyClass(classRef.get());
+			case TInst(classRef, _): classifyClass(RubyTypeSnapshots.classOf(classRef));
 			case TAbstract(abstractRef, params): classifyAbstract(abstractRef.get(), params);
 			case TEnum(enumRef, _): classifyEnum(enumRef.get());
 			case TAnonymous(anonRef):
@@ -238,11 +266,11 @@ class RubyEqualityLowering {
 			return true;
 		}
 		for (implemented in classType.interfaces) {
-			if (implemented.t.get().isExtern) {
+			if (RubyTypeSnapshots.classOf(implemented.t).isExtern) {
 				return true;
 			}
 		}
-		return classType.superClass != null && isRubyOwnedClass(classType.superClass.t.get());
+		return classType.superClass != null && isRubyOwnedClass(RubyTypeSnapshots.classOf(classType.superClass.t));
 	}
 
 	static function isRubyOwnedPack(pack:Array<String>):Bool {

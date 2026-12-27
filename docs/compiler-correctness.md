@@ -91,8 +91,9 @@ compiled class. Extern classes are not changed.
 
 The error names both members and the Ruby name:
 
+<!-- error: member-names-collide -->
 ```text
-Main.hx:3: characters 3-26 : Members `fooBar` and `foo_bar` of CC both compile to the Ruby method name `foo_bar`. Rename one of them, or give one an explicit Ruby name with @:native("...").
+Main.hx:7: lines 7-9 : Static members `fooBar` and `foo_bar` of Labels both compile to the Ruby method name `foo_bar`. Rename one of them, or give one an explicit Ruby name with @:native("...").
 ```
 
 A Haxe `toString` method is `to_string` in Ruby and is not affected. To define
@@ -135,14 +136,44 @@ listed member from its Ruby name: for the field `_v` they look for `get__v`,
 not for `get_v`, which is the getter of the property `v`. The differential
 fixture `property_backing_field` checks these rules.
 
+The list also holds a variable or a method with `@:native`, so reflection finds
+it by its Haxe name and by its Ruby name, and `haxe.Json`, `haxe.Serializer`,
+and `Reflect.copy` keep its value. `Reflect.fields` and
+`Type.getInstanceFields` give the Haxe name. This is a difference from other
+targets: the interpreter and Python know such a member by its native name only.
+Two kinds are not in the list, and reflection does not find them by their Haxe
+name: a method with a name that Ruby cannot give to a variable (`save!`,
+`ready?`), and a variable or `dynamic` method that holds a function.
+`test/fixtures/ruby_interop/native_member_reflection` checks these rules.
+
+Haxe does not specify the order of `Reflect.fields`. For a structure, Ruby gives
+the order in which the fields were set, as JavaScript does and as
+`haxe.Json.stringify` writes them. `haxe.Serializer` writes the same order. The
+interpreter gives another order. The names of a class or an instance come in
+alphabetical order. Sort the list when the order matters.
+
+A `static inline var` has no Ruby member, because the compiler writes its value
+at each use. `Type.getClassFields` and `Reflect.fields` list it, as on other
+targets, and `Reflect.field` reads its value from the `inline` part of
+`self.__hx_fields`:
+
+```ruby
+def self.__hx_fields()
+  {instance: [], static: ["LIMIT", "check"], inline: {"LIMIT" => 9}}
+end
+```
+
+The differential fixture `static_inline_var_reflection` checks these rules.
+
 ### Types
 
 Each Ruby file and each Ruby constant belongs to one Haxe type
 (`RubyOutputLayout.claim`). Two types that map to one file or one constant
 stop the compile:
 
+<!-- error: type-names-collide -->
 ```text
-Main.hx:4: lines 4-6 : Types `Foo_Bar` and `FooBar` both compile to the Ruby file `foo_bar.rb`. Rename one of them, or give one a different Ruby name with @:native("...").
+Main.hx:16: lines 16-18 : Types `FooBar` and `Foo_Bar` both compile to the Ruby file `foo_bar.rb`. Rename one of them, or give one a different Ruby name with @:native("...").
 ```
 
 Rails-native classes under `app/` (models, controllers, mailers, jobs,
@@ -151,6 +182,11 @@ root: `controllers.admin.PostsController` is `Admin::PostsController` in
 `app/controllers/admin/posts_controller.rb`. Packages above the root do not
 namespace, so two classes can still map to one file. That stops the compile
 too, and the message says to move one class to a sub-package of the root.
+
+A type cannot take the file of something that the compiler writes itself, such
+as `run.rb` or `hxruby/core.rb`, and two Rails artifacts cannot write one path.
+Both stop the compile with `RHX2039` (see
+[Two writers for one file](railshx-generated-artifact-ownership.md#two-writers-for-one-file)).
 
 A type that has the name of a Ruby core or standard library constant gets a
 trailing underscore (`Queue` becomes `Queue_`, `app.URI` becomes `App::URI_`).
@@ -165,6 +201,51 @@ loader of default output puts the output directory first on `$LOAD_PATH` and
 `require "set"` would load the generated file. A rooted output
 (`-D reflaxe_ruby_namespace_root`) leaves the load path alone and keeps the
 same file names.
+
+Rails finds a class by its file name, and such a file name gives another
+constant: Zeitwerk expects `Signal` in `signal.rb`, and `Set` is `Set_` in
+`hx_set.rb`. No file name helps, because Zeitwerk reads `signal_.rb` as
+`Signal` too, and file and constant names do not change in 1.x. So a Rails
+build with such a type writes `config/initializers/railshx_constant_names.rb`.
+It gives the main autoloader the constant of each such path, for example
+`app/lib/railshx/generated/signal` with `Signal_`. The answer is for these paths only: your
+own `app/models/billing/signal.rb` still defines `Billing::Signal`. The same
+file covers acronyms (`HTTPClient` in `http_client.rb`), packages, private
+types, models, controllers, and jobs. An application that replaces the
+inflector must do that before this initializer runs.
+
+- A model with a reserved name (`models.Process`, constant `Process_`) keeps
+  the plain name for the keys that Rails derives: `params[:process]`,
+  `processes_path`, and `process_id`.
+- Rails cannot send a request to a controller in a package with a reserved
+  name (`controllers.signal.ReportsController`): it makes the constant from
+  the route, and `Signal` is a Ruby module. A typed route to it gets a warning.
+- A root type and a package cannot share a path with two constants (`HTTP` and
+  the package `http`). The build gives a warning.
+
+A type in a package can have the path of a library file too: `net.Http` is
+written to `net/http.rb`. Ruby code can require that path, so it does not
+change in 1.x. For such a build the loader puts the output directory last on
+`$LOAD_PATH`, with a comment that names the file. `require "net/http"` then
+loads Ruby's library. To load the generated class by name, use the loader or
+`require_relative`. `RubyOutputLayout.RUBY_LIBRARY_FILES` lists the files of
+the standard library and the bundled gems. It does not list other gems.
+
+A Haxe type can hide a root constant from the code around it. In a class of
+package `app`, `Std` means `App::Std` when a type `app.Std` exists. A private
+type of a module and an inherited nested type hide names in the same way.
+`RubyConstantScope` finds such names from the types of the build and writes
+the reference as `::Std` (`::MyLib::Std` in a rooted output). Every other
+reference keeps its short form.
+
+### Ruby Methods That The Compiler Calls
+
+The compiler calls some `Kernel` methods without a receiver: `raise`, `puts`,
+`print`, `exit`, and the `require_relative` of a nested type in a class body.
+A Haxe member with such a name hides the Ruby method.
+`RubyKernelCallLowering` then writes `Kernel.raise(...)`. A local named
+`raise` hides only a `raise` without an argument, which becomes `raise()`. A
+std `__ruby__` template marks such a call as `{Kernel#raise}`.
 
 ## Static Initialization Order
 
@@ -184,7 +265,29 @@ keeps the Haxe order in pure Ruby output:
   module named by `@:rubyInclude`, `@:rubyPrepend`, or `@:rubyExtend` load
   before the class that names them. The file of a private type is nested
   under its module's class (`owner/helper.rb` reopens `class Owner`), so the
-  owner file loads first; otherwise Ruby raises "superclass mismatch".
+  owner file loads first; otherwise Ruby raises "superclass mismatch". A
+  private interface or mixin of a class with a superclass is needed at the
+  `include` line, so the class body requires it in its first lines.
+- **Private base class.** `class Dog extends Animal`, with a private `Animal`
+  in the same module, cannot use the nested name: Ruby needs the superclass
+  before it can create `Dog`, and `Dog::Animal` needs `Dog`. All private types
+  of such a module go to a module beside the class: `DogPrivate::Animal` in
+  `dog_private/animal.rb`. If a type `DogPrivate` exists, the name is
+  `DogPrivatePrivate`. Reflection still gives the Haxe name `_Dog.Animal`.
+  Every other private type keeps its nested name and file. `RubyModuleNesting`
+  makes this decision, for pure Ruby and for Rails output.
+- **`__init__`.** The code of `static function __init__` runs once, after the
+  static variables of its own class and before those of the next class, as in
+  the Haxe interpreter. It is written to `def self.__hx_class_init`, which the
+  class body calls in its last line. The classes that it uses count for the
+  load order and for cycles. An extern class has no generated Ruby class, so
+  its `__init__` gets a compile warning and does not run.
+- **Overrides and interfaces.** An initializer can call a method through an
+  interface or a base class. The search for the load order does not follow the
+  override, because that would change the order of programs that work. If the
+  override names a class that loads later, the loader registers that class
+  with Ruby's `autoload` just before the initializer, and Ruby loads it on
+  first use.
 - **Requires.** A class file requires the classes and enums that its
   initializer expressions name. The names come from the typed expression. A
   file is required only if the build emitted it.
@@ -196,6 +299,12 @@ keeps the Haxe order in pure Ruby output:
   them, move into `def self.__hx_static_init`. The loader calls that method
   at the position of the class in the Haxe order. The method has a comment
   that gives the cause. All other classes keep plain class-level assignments.
+- **Rails output.** The generated initializer `railshx_haxe_std.rb` loads the
+  std files in the order of their paths, before the application code. The same
+  search for cycles runs on the std classes. Such a class, for example
+  `haxe.Unserializer`, gets `__hx_static_init`, and the initializer (and
+  `run.rb`) calls it after the last std file. Application classes load through
+  Zeitwerk, which finds their order itself.
 
 Entry files of pure Ruby output:
 
@@ -219,11 +328,18 @@ Entry files of pure Ruby output:
   only. The class file skips the require when the loader of its output is on
   the call stack. The loader skips the file of a deferred class when Ruby is
   requiring that file at that moment (the loader keeps those paths in the
-  local variable `loading`). No global variable or constant is involved, so
+  local variable `loading`). A class file whose superclass (or another type
+  above its class line) is deferred hands over in its first lines instead, if
+  the loader needs that class: it requires the loader and returns, and the
+  loader runs the file with `load` at its position. No global variable or constant is involved, so
   two compiled outputs in one Ruby process do not change each other's load
   order. What two outputs share is in
   [Two Outputs In One Process](getting-started.md#two-outputs-in-one-process).
   A program without deferred initializers has none of these lines.
+- **Another class file on its own** is not an entry file. It requires the types
+  that its class body needs, not the types that only its method bodies use. A
+  later call, or a static initializer that makes such a call, can then raise
+  `uninitialized constant`. Require `hx_loader.rb`, which loads every file.
 - **Reserved names.** A Haxe type cannot compile to `hx_loader.rb`, or to
   `run.rb` in a build with `Main.main`. The compile stops and names the type
   (for example a root class `HxLoader` or `Run`). Rename the type or use
@@ -235,9 +351,9 @@ Limits:
 - The dependency search also follows instance methods, because Ruby must load
   a constant before code can name it. Haxe does not follow them. A program
   that reads a static variable through an instance method before Haxe
-  initialized it gets `null` from Haxe and the initialized value here.
-- A method that is reached only through an override or an interface is not
-  followed.
+  initialized it gets `null` from Haxe and the initialized value here. The
+  same is true for a class that `autoload` loads. A program that works keeps
+  its load order in 1.x (differential fixture `static_init_dispatch_statics`).
 - The loader is the supported way to load the output. One class file
   requires only its superclass, its interfaces, its mixin modules, and the
   types that its inline initializers name. It does not require the types
@@ -247,18 +363,17 @@ Limits:
   of the class use that enum, the class body requires the file in its first
   lines, after the class line has declared the superclass. A require above
   the class would raise "superclass mismatch".
-- The direct load of a file with deferred initializers has one gap. If
-  another class file started the load (`require "<out>/child"`, where `Child`
-  extends a deferred class), the loader runs while `child.rb` is still
-  loading. Ruby does not load that file a second time, so an initializer
-  that needs `Child` raises `NameError`. Require the loader first.
+- The file of a nested private type (`owner/helper.rb`) is not a file to load
+  first. If the owner has a superclass, a later load of the owner raises
+  "superclass mismatch". Require the owner file or the loader.
 - After a direct load of a deferred class file, `ruby -w` can print "circular
   require considered harmful" when a subclass file requires that file again.
   The class is already defined at that point, so the warning has no effect.
 - Rails output has no loader and defers nothing: Zeitwerk owns the load
   order there. It keeps its earlier `run.rb` and `main.rb`.
   - An application class requires its superclass, its interfaces, and every
-    emitted class that its static initializers can run. The requires use the
+    emitted class that its static initializers can run. A private class of its
+    own module is required in the class body. The requires use the
     real output paths and never name a file that the build did not write.
     They never name a Rails-native artifact (`app/models/todo.rb`): Zeitwerk
     autoloads those.
@@ -271,14 +386,31 @@ Limits:
     Rails loads `Circle` first, the body of `Shape` runs before `Circle`
     exists. Compute such a value on first use, in a static function that
     caches its result.
-  - Not checked: the same shape in a Rails artifact class (a controller, a
-    job), and two classes whose initializers use each other without
-    inheritance.
+  - Two plain classes whose static initializers always use each other
+    (`Left.total = Right.seed + 1` and `Right.copy = Left.base`) get a
+    warning, because no load order works: the first use of either class raises
+    `NameError`, and so does eager loading in production. The warning names
+    each step of the cycle. `-D reflaxe_ruby_strict_rails_load_cycles` makes
+    it an error. A cycle through a branch, a loop, a `try`, or the body of a function
+    can work in some load orders, so it is not reported.
+  - `__init__` runs in the last line of the class body. Classes that only
+    `__init__` uses are required just above that line. The code is left out,
+    with a warning, when a class that it uses needs this class loaded first (a
+    subclass, for example): Rails can load that class first, and the code
+    would stop it from loading.
+  - Not checked: static initializers of a Rails artifact class (a controller,
+    a job) that use a subclass or each other.
+  - `ruby run.rb` has no autoloader. A class that is reached only through an
+    override or an interface is not registered there, as it is in
+    `hx_loader.rb`. In a Rails application Zeitwerk loads it.
   - A compiled std type keeps the earlier untyped requires.
 
   `npm run test:rails-autoload` covers these rules: it runs `run.rb`, loads
   the output with a Zeitwerk loader in every first-load order, and compiles
-  the negative fixture `test/fixtures/rails_autoload/invalid_static_cycle`.
+  the fixtures `invalid_static_cycle` and `certain_static_cycle` in
+  `test/fixtures/rails_autoload`. It also loads every reserved name through
+  the generated name initializer, and with `REQUIRE_RAILS=1` it boots
+  `test/fixtures/rails_constant_names` in a Rails application.
 
 The differential fixture `area_static_init` and the snapshot case
 `static_init_order` use one program for these cases. `npm run
@@ -288,6 +420,10 @@ loader, `run.rb`, `main.rb`, and a direct require of a deferred class file
 with the Haxe interpreter. It loads two separately compiled libraries into one
 Ruby process in both orders, runs a program whose `Main` has deferred
 initializers, and proves that the reserved file names stop the compile.
+The fixture `private_type_loading` has the private types: owners with a
+superclass, private base classes, and owners that are not a class. The loader
+lane requires each of its class files first, and `npm run test:rails-autoload`
+loads its Rails output.
 
 `npm run test:ruby-namespace-root` (`scripts/ci/ruby-namespace-root-smoke.js`)
 owns the opt-in output namespace

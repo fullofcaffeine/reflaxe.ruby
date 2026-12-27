@@ -7,6 +7,7 @@ require_relative "hxruby/data_define"
 # A class file with deferred static initializers requires this loader when it is
 # required on its own. Ruby is then still loading that file, and the loader must
 # not require it again. `loading` holds the files that Ruby is requiring now.
+# A file in that list that handed over at its first line has not run yet: `load` runs it.
 loading = caller_locations.select { |frame| frame.label == "<top (required)>" }.map(&:absolute_path)
 require_relative "any"
 require_relative "bool"
@@ -34,7 +35,7 @@ require_relative "xray"
 require_relative "yonder"
 require_relative "chain"
 require_relative "z_base" unless loading.include?(File.join(__dir__, "z_base.rb"))
-require_relative "child"
+loading.include?(File.join(__dir__, "child.rb")) ? load(File.join(__dir__, "child.rb")) : require_relative("child")
 # Deferred Haxe static initializers of ZBase; the class file says why.
 ZBase.__hx_static_init
 require_relative "journal"
@@ -52,10 +53,10 @@ require_relative "late"
 require_relative "early"
 require_relative "enum_value/enum_value_impl"
 require_relative "int_iterator"
-require_relative "machine"
+loading.include?(File.join(__dir__, "machine.rb")) ? load(File.join(__dir__, "machine.rb")) : require_relative("machine")
 require_relative "machine/state"
 require_relative "main"
-require_relative "nested"
+loading.include?(File.join(__dir__, "nested.rb")) ? load(File.join(__dir__, "nested.rb")) : require_relative("nested")
 require_relative "nested/mode"
 require_relative "nested/helper"
 require_relative "zulu"

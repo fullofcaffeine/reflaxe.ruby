@@ -1,0 +1,14 @@
+compile fails
+Main.hx:19: characters 3-33 : Could not find a suitable overload, reasons follow
+Main.hx:19: characters 3-33 : Overload resolution failed for (attrs : { ?role : Null<Role>, ?id : Null<Int> }) -> rails.active_record.Relation<Account, { ?role : Null<Role>, ?id : Null<Int> }>
+Main.hx:19: characters 24-31 : String should be Null<Role>
+Main.hx:19: characters 24-31 : ... For function argument 'attrs'
+Main.hx:19: characters 3-33 : Overload resolution failed for (predicate : rails.active_record.Predicate<Account>) -> rails.active_record.Relation<Account, { ?role : Null<Role>, ?id : Null<Int> }>
+Main.hx:19: characters 17-32 : { role : String } should be rails.active_record.Predicate<Account>
+Main.hx:19: characters 17-32 : ... For function argument 'predicate'
+Main.hx:19: characters 3-33 : End of overload failure reasons
+Main.hx:20: characters 29-34 : Abstract<Role> has no field Owner
+Main.hx:22: characters 15-38 : String should be Role
+Main.hx:22: characters 15-38 : ... For function argument 'value'
+Main.hx:23: characters 23-35 : Unmatched patterns: Admin
+Main.hx:23: characters 23-35 : ... For function argument 'value'

@@ -13,6 +13,7 @@ class Reflect {
 		return untyped __ruby__("HXRuby.reflect_field({0}, {1})", o, field);
 	}
 
+	/** On null this does nothing: Haxe leaves that case unspecified, and 1.x keeps the quiet answer (docs/profiles.md, "Fields Of A Structure"). **/
 	public static function setField(o:Dynamic, field:String, value:Dynamic):Void {
 		untyped __ruby__("HXRuby.reflect_set_field({0}, {1}, {2})", o, field, value);
 	}

@@ -76,8 +76,8 @@ the concrete migrator, backup behavior, and rollback fixture it actually needs.
 
 The manifest lists two types of file, and the entry's `source` says which one
 it is. Files that a generator wrote once (Haxe/HHX sources, `.hxml` files,
-`.haxerc`, `AGENTS.md`, `CLAUDE.md`, docs) are scaffolds: the app author owns
-them, `hxruby:check` does not report edits to them, and `hxruby:clean` keeps
+`.haxerc`, `hxformat.json`, `AGENTS.md`, `CLAUDE.md`, docs) are scaffolds: the
+app author owns them, `hxruby:check` does not report edits to them, and `hxruby:clean` keeps
 them. Compiler output is disposable output of Haxe/HHX source: `hxruby:check`
 reports a hand edit as drift, and `hxruby:clean` removes it. The rule reads the
 existing manifest fields, so manifests from earlier releases need no change.

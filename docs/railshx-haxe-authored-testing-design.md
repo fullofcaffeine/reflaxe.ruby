@@ -148,7 +148,10 @@ job, makes such an app with `rspec-rails` and `rails generate rspec:install`.
 It runs `bundle exec rspec --format documentation` on the spec of an
 `hxruby:scaffold --test-adapter rspec` model and on the two specs of
 `examples/rails_test_adapters`. Those two specs contain every RSpec expectation
-that the adapter emits, in model and request specs. The lane fails unless RSpec prints
+for a value, a response, and a page, in model and request specs. `REQUIRE_RAILS=1 npm run
+test:rails-test-helpers` does the same for the mail, job, time, flash, and session
+helpers, in Minitest and in RSpec, and it proves that each helper can fail. A lane
+fails unless RSpec prints
 a passing line for each example. ActionCable channel and connection tests have
 no RSpec form: the compiler rejects them.
 
@@ -182,7 +185,20 @@ Playwright still runs generated JavaScript from `e2e/generated/**`.
 | `assertRedirectedTo(Routes.todosPath())` | `assert_redirected_to "/todos"` |
 | `get(Routes.todosPath())` | `get "/todos"` |
 | `responseBody()` / `responseMediaType()` | `response.body` / `response.media_type` |
-| `post(path, {params: RequestParams.model(...)})` | ActionDispatch request with Rails params hash |
+| `post(path, {params: params(Todo, {title: "Ship"})})` | `post path, params: {"todo" => {title: "Ship"}}` |
+| `post(path, {params: {page: "2"}, as: "json"})` | `post path, params: {"page" => "2"}, as: :json` |
+| `followRedirect()` | `follow_redirect!` |
+| `assertSelect("h1", {text: "Todos"})` | `assert_select "h1", text: "Todos"` |
+| `includes(titles, "Ship")` | `assert_includes titles, "Ship"`, or `expect(titles).to include("Ship")` |
+| `equal("Saved", flash.notice())` | `assert_equal "Saved", flash[:notice]` |
+| `session().get(TodoSession.visitCount)` | `session[:visit_count]` |
+| `travelTo(time)`, `travel(2.days(), () -> ...)`, `freezeTime()` | `travel_to time`, `travel(2.days) { ... }`, `freeze_time` |
+| `assertRaises(RecordNotFound, () -> ...)` | `assert_raises(ActiveRecord::RecordNotFound) { ... }`, or `expect { ... }.to raise_error(...)` |
+| `assertEmails(1, () -> ...)` | `assert_emails(1) { ... }` |
+| `assertEnqueuedJobs(1, SomeJob, () -> ...)` | `assert_enqueued_jobs(1, only: SomeJob) { ... }`, or `expect { ... }.to have_enqueued_job(SomeJob).once` |
+| `params(User, {todosAttributes: [{title: "Ship"}]})` | `{"user" => {todos_attributes: {"0" => {title: "Ship"}}}}` |
+| `fixture(Todo, "ship")` | `todos(:ship)` |
+| `static var user:User;`, set in `setup` | `@user` |
 | `Todo.f.title`, `Todo.railsParamKey` | Rails symbols/param roots such as `:title`, `todo` |
 | `PW.testPage("...", page -> ...)` | Playwright `test("...", async ({ page }) => ...)` |
 | `TodoHooks.*` in browser tests | Shared selectors/ids/data attrs exported from Haxe |
@@ -199,14 +215,11 @@ through Genes, `PW.testPage(...)` hides Playwright's fixture-destructuring
 interop, and typed `Page`/`Locator`/`Expectation` externs cover the todoapp
 sentinel. This proves the path without replacing Playwright.
 
-Known ergonomic gaps. The fixture, request-param, and assertion items are
-tracked in `haxe_ruby-5ef1.46`, and the browser helpers in `haxe_ruby-5ef1.20`; track any
-new gap as a focused bead before widening APIs:
+Known gaps. The browser helpers are tracked in `haxe_ruby-5ef1.20`. Track a
+new gap as a focused bead before you widen an API:
 
-- Rails fixtures/factories: typed fixture lookup or typed FactoryBot wrappers.
-- Request params: richer nested/non-model builders beyond `RequestParams.model`.
-- Assertions: more adapter-aware Rails test helpers where examples currently
-  need raw Ruby-shaped checks.
+- FactoryBot has no typed wrapper. `Todo.create({...})` in a function of the test
+  class is checked by Haxe and gives the same result.
 - Browser tests: typed helpers for common Playwright waits, route assertions,
   Turbo lifecycle waits, and shared hook exports.
 - Output modes: decide later whether Haxe-authored browser tests need direct
@@ -259,16 +272,16 @@ require "test_helper"
 
 class TodoTest < ActiveSupport::TestCase
   test "incomplete returns incomplete todos" do
-    user = Models::User.create!(name: "owner")
-    Models::Todo.create!(title: "ship ruby", is_completed: false, user: user)
-    Models::Todo.create!(title: "done", is_completed: true, user: user)
+    user = User.create!(name: "owner")
+    Todo.create!(title: "ship ruby", is_completed: false, user: user)
+    Todo.create!(title: "done", is_completed: true, user: user)
 
-    assert_equal ["ship ruby"], Models::Todo.incomplete.pluck(:title)
+    assert_equal ["ship ruby"], Todo.incomplete.pluck(:title)
   end
 
   test "validates required title" do
-    user = Models::User.create!(name: "owner")
-    todo = Models::Todo.new(user: user, notes: "missing title", is_completed: false)
+    user = User.create!(name: "owner")
+    todo = Todo.new(user: user, notes: "missing title", is_completed: false)
 
     assert_not todo.valid?
     assert_includes todo.errors[:title], "can't be blank"
@@ -317,12 +330,40 @@ end
 Minitest runs only public `test_*` methods, so a helper is never a test,
 whatever its name. In an RSpec file the helper is a method of the `describe`
 block. A helper uses the adapter of its file, so an assertion in it emits
-`assert_*` or `expect(...)`. Limits, each a compile error at the use: the
-generated class has no variables, so a test cannot use a variable of its class
-(RHX2026: use a local, a `static inline final` constant, or a function), and a
-helper of another `@:railsTest` class is a private method of that class
-(RHX2027). Earlier releases emitted no helper, so such a call raised
+`assert_*` or `expect(...)`. A helper of another `@:railsTest` class is a private method of
+that class, so its use is a compile error (RHX2027). Earlier releases emitted no helper, so such a call raised
 NameError when the test ran (`haxe_ruby-5ef1.40`).
+
+A variable of the test class holds what `setup` makes. It is an instance
+variable of the Rails test, also when the Haxe variable is static, as it must be
+for a `@:railsTests` block:
+
+```haxe
+static var user:User;
+
+@:railsTests
+static function define():Void {
+	setup(() -> {
+		user = User.create({name: "Ada", email: "ada@example.test"});
+	});
+
+	test("shows the board", () -> {
+		get(Routes.todosPath());
+		includes(responseBody(), user.name);
+	});
+}
+```
+
+```ruby
+setup do
+  @user = User.create(name: "Ada", email: "ada@example.test")
+end
+```
+
+Rails makes a new test object for each test, so each test starts with an unset
+variable. For this reason, an initial value is an error (RHX2026): nothing would
+run it. A name that Rails uses for its own state, such as `response`, is the
+same error.
 
 Tests can share helpers through a Haxe base class that extends
 `ModelTestCase` (or another `rails.test` base) and that the `@:railsTest`
@@ -334,10 +375,10 @@ the test class, as Ruby finds it, so an override in the test class wins. The
 base itself gets no Ruby class: its superclass has no Ruby constant, so the
 file that earlier releases wrote raised NameError when Rails loaded it. A
 base that does not extend a `rails.test` class keeps its Ruby class, and its
-static members are reached through it. A variable of the base is RHX2026 as
-above; a `super` call, or two reached functions with the same Ruby name (a
-static function of the base and a nearer one), is RHX2030, because the one
-Ruby class holds one method for each name. Earlier releases emitted no
+static members are reached through it. A variable of the base is an
+instance variable of the test too. A `super` call, or two reached functions with
+the same Ruby name (a static function of the base and a nearer one), is RHX2030,
+because the one Ruby class holds one method for each name. Earlier releases emitted no
 inherited helper, so the call raised NoMethodError (`haxe_ruby-5ef1.47`).
 
 The Haxe API should prefer Rails-shaped concepts but typed RailsHx refs:
@@ -345,12 +386,13 @@ The Haxe API should prefer Rails-shaped concepts but typed RailsHx refs:
 - `Todo.f.title` instead of `:title` where the field is model-owned.
 - `Routes.todosPath()` instead of `"/todos"` where route helpers exist.
 - `Template.of(TodoIndexView)` where a template identity matters.
-- `Todo.railsParamKey` and typed params objects for request payload helpers.
+- `params(Todo, {...})` for the payload of a request.
 
 ## Rails Request Test API Shape
 
 Example source:
 
+<!-- unchecked: the example app is not in this repository; TodosHaxeRequestTest.hx of the todoapp has the same calls -->
 ```haxe
 package test.controllers;
 
@@ -358,7 +400,6 @@ import rails.action_controller.Status;
 import rails.test.RequestTestCase;
 import rails.test.Assert.*;
 import rails.test.Request.*;
-import rails.test.RequestParams;
 import models.Todo;
 import models.User;
 import routes.Routes;
@@ -372,7 +413,7 @@ class TodosControllerTest extends RequestTestCase {
 
 			assertDifference(() -> Todo.count(), 1, () -> {
 				post(Routes.todosPath(), {
-					todo: Todo.params({
+					params: params(Todo, {
 						title: "from params",
 						notes: "typed notes",
 						isCompleted: true,
@@ -390,26 +431,121 @@ class TodosControllerTest extends RequestTestCase {
 }
 ```
 
-The first implemented request helper slice exposes `rails.test.Request.get`,
-`post`, `patch`, and `delete` as compiler-erased Haxe calls. These lower to
-ordinary ActionDispatch request helpers and accept a Rails-shaped options object:
+`rails.test.Request` has `get`, `post`, `patch`, `put`, `delete`, and `head`.
+They lower to the ActionDispatch helpers and take a Rails-shaped options object:
 
+<!-- compile: request-test -->
 ```haxe
-get(Routes.todosPath());
-assertResponse(Status.ok);
-
-post(Routes.todosPath(), {
-	params: RequestParams.model(Todo.railsParamKey, {
-		title: "from haxe request",
-		notes: "typed request params"
-	})
-});
+post(Routes.todosPath(), {params: params(Todo, {title: "from haxe request", priority: Urgent})});
 assertRedirectedTo(Routes.todosPath());
+followRedirect();
+assertSelect("span.priority-pill", {text: "Urgent"});
 ```
 
-`RequestParams.model(Todo.railsParamKey, {...})` validates that the object keys
-are real `@:railsColumn` fields on `Todo`, then lowers to a normal Rails params
-hash with the model root and snake_case column keys.
+`params(Todo, {...})` checks each name against the columns and external
+attributes of `Todo`, and each value against the type of its column. A `String`
+is always correct, because a form sends text. It lowers to a params hash with
+the model root and snake_case keys. In Rails, a misspelled key is dropped and
+the test can pass without a check:
+
+<!-- error: request-params-field -->
+```text
+params field "titel" is not a column or an external attribute of Todo.
+```
+
+`RequestParams.model(Todo.railsParamKey, {...})` is the older form. It checks
+the names only.
+
+For params that are not a model form, pass a plain object. RailsHx sends its
+names as you write them, and nested objects stay nested:
+`get(path, {params: {filter: {due_on: "2027-01-01"}}})`.
+
+### Nested attributes
+
+A form with `fields_for` sends the attributes of an association too. Name them as
+Rails does, `<association>Attributes`: a list for a `@:hasMany`, and one object for
+a `@:hasOne` or a `@:belongsTo`. Each name and value is checked against the model of
+the association:
+
+<!-- unchecked: the todoapp has no nested attributes; test/fixtures/rails_test_helpers compiles and runs such a call -->
+```haxe
+patch("/boards/" + board.id, {
+	params: params(Board, {
+		cardsAttributes: [{id: first.id, _destroy: true}, {title: "Four"}]
+	})
+});
+```
+
+```ruby
+patch("/boards/#{board.id}", params: {"board" => {cards_attributes: {"0" => {id: first.id, _destroy: true}, "1" => {title: "Four"}}}})
+```
+
+Haxe has one limit. When all values in the whole call are literals, it reports
+`Arrays of mixed types` for records with different fields. Write one value as a
+variable, or give the records the same fields.
+
+A form numbers the records of a list in the same way. The association needs
+[`@:acceptsNestedAttributes`](railshx-query-guide.md#nested-attributes), and the
+action must permit the names. The compiler gives the warning `RHX2056` when the
+metadata is missing.
+
+### Flash, session and cookies
+
+`flash`, `session()` and `cookies()` read what the last request left, with the names
+that the controller uses. Declare a name once, with `FlashKey.of`, `CookieKey.of` or a
+factory of `SessionKey`. A misspelled name or a value of another type does not compile. See the
+[controller guide](railshx-controller-guide.md#stores-request-response-and-status):
+
+<!-- unchecked: the keys are in the controller guide; test/fixtures/rails_test_helpers compiles and runs these calls -->
+```haxe
+post(Routes.todosPath(), {params: params(Todo, {title: "Ship"})});
+equal("Todo created", flash.notice());
+nilValue(flash.get(TodoFlash.warning));
+equal(1, session().get(TodoSession.visitCount));
+equal("open", cookies().get(TodoCookies.filter));
+```
+
+```ruby
+assert_equal("Todo created", flash()[:notice])
+assert_nil(flash()[:warning])
+assert_equal(1, session()[:visit_count])
+assert_equal("open", cookies()[:todo_filter])
+```
+
+Read them after the first request. Before it, Rails has no session. A cookie that the
+controller deleted reads as an empty text, and one that no response sent is `null`. A
+signed or an encrypted cookie reads as its encoded text.
+
+### Encoders
+
+`as` names a request encoder of Rails: `"json"`, or `"turbo_stream"` with the
+`turbo-rails` gem. Earlier releases emitted the name as a String. Rails finds an
+encoder only by a Symbol, so such a test sent an ordinary form.
+
+## Rails Fixtures
+
+`import rails.test.Fixtures.*` gives typed access to the YAML fixtures that Rails
+owns:
+
+<!-- unchecked: the todoapp has no fixtures; the case fixture-label compiles this call -->
+```haxe
+equal("Ship", fixture(Todo, "ship").title);
+```
+
+It lowers to `todos(:ship)`, and the result is a `Todo`. The compiler reads
+`test/fixtures/todos.yml` or `spec/fixtures/todos.yml`. A missing file, or a
+label that is not in the file, does not compile:
+
+<!-- error: fixture-label -->
+```text
+fixture(Todo, "shpi"): todos.yml has no such label. It has: ship, write_docs.
+```
+
+Rails loads the files, so the test helper needs `fixtures :all`, which `rails new`
+writes. When a file has ERB, Rails makes labels at run time, and RailsHx does not
+check the label.
+
+## Assertions
 
 `assertDifference(() -> Todo.count(), 1, () -> { ... })` and
 `assertNoDifference(() -> Todo.count(), () -> { ... })` lower to Rails'
@@ -418,17 +554,75 @@ Haxe model/query expressions inside the measurement lambdas.
 
 Route helpers, model refs, assertions, and Devise test helper scopes remain
 typed Haxe inputs; Rails still receives normal Minitest/ActionDispatch output.
-Richer nested/non-model request-param builders remain follow-up work, tracked
-in `haxe_ruby-5ef1.46` (`haxe.ruby-skz`, closed, shipped the first request helpers).
+
+`includes(collection, value)` and `notIncludes(collection, value)` give the value the
+type of the elements, so `includes(roles, Admin)` needs no `Role.`. A value that the
+collection cannot have does not compile, because the check never passes:
+
+<!-- error: test-includes-type -->
+```text
+[RHX2053] The value has the type Int, and the collection has String values. This check cannot pass.
+```
+
+With `notIncludes` such a check always passes and tests nothing. When the collection
+is a String, Ruby raises a `TypeError` instead. Both are a warning, and
+`-D reflaxe_ruby_strict_test_values` makes it an error. The same warning is for a
+value that can be equal but that Haxe does not check, such as the text `"admin"` in a
+list of roles.
+
+### Mails and jobs
+
+`rails.test.ActionMailerAssert` has `assertEmails(count, body)` for the mails that
+the body sends, and `assertEnqueuedEmails(count, body)` for the mails that it puts in
+the queue. `rails.test.ActiveJobAssert` has `assertEnqueuedJobs(count, SomeJob, body)`
+and `performEnqueuedJobs(body)`. A spec gets the matchers of rspec-rails:
+
+```ruby
+expect { SendWelcomeEmailJob.perform_later(user) }.to have_enqueued_job(SendWelcomeEmailJob).once
+expect { user.save() }.not_to have_enqueued_mail
+```
+
+rspec-rails has no matcher for a mail that is sent. There `assertEmails` stays
+`assert_emails`, the method of Rails.
+
+### Time
+
+`rails.test.TimeTravel` changes the time that the app sees. A call with a function
+changes it for that function. A call without one changes it until the end of the
+test, and Rails then restores it:
+
+<!-- unchecked: the calls are in test/fixtures/rails_test_helpers, which compiles and runs them -->
+```haxe
+import rails.test.TimeTravel.*;
+import ruby.Date;
+
+using rails.active_support.Durations;
+
+freezeTime();
+travelTo(new Date(2026, 12, 24), () -> truthy(offer.isOpen()));
+travel(2.days(), () -> falsy(offer.isOpen()));
+```
+
+```ruby
+freeze_time()
+travel_to(Date.new(2026, 12, 24)) { assert(offer.is_open()) }
+travel(2.days()) { assert_not(offer.is_open()) }
+```
+
+`travelTo` takes a `ruby.Date`, a `ruby.Time`, or a
+`rails.active_support.TimeWithZone`, such as a column or `2.days().fromNow()`. It
+does not take the Haxe `Date`, which Rails cannot read. `travelBack()` restores the
+time before the end of the test. Rails does not allow `travelTo` with a function
+inside another one.
 
 Possible generated Minitest:
 
 ```ruby
 class TodosControllerTest < ActionDispatch::IntegrationTest
   test "create permits typed params and redirects" do
-    user = Models::User.create!(name: "owner")
+    user = User.create!(name: "owner")
 
-    assert_difference "Models::Todo.count", 1 do
+    assert_difference "Todo.count", 1 do
       post "/todos", params: {
         todo: {
           title: "from params",
@@ -440,7 +634,7 @@ class TodosControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to "/todos"
-    todo = Models::Todo.order(id: :asc).last
+    todo = Todo.order(id: :asc).last
     assert_equal "from params", todo.title
     assert_not todo.is_completed
   end

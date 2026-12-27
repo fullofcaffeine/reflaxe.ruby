@@ -1,0 +1,31 @@
+end|own|renamed|text|up|userId
+end true 1
+renamed true 2
+ruby_name true 2
+text true t
+rubyText true t
+userId true 3
+user_id true 3
+up true null
+Upper true null
+isReady true function
+rubyReady true function
+store false null
+save! false null
+onEvent false null
+own true 4
+missing false null
+false
+20 new
+21
+end|renamed|text|up|userId 2 t
+2 t 3
+21 new 4
+one one two
+LIMIT|save|total
+total true 5
+ruby_total true 5
+save true function
+ruby_save true function
+LIMIT true 6
+RUBY_LIMIT true 6

@@ -1,0 +1,2 @@
+compile fails
+Main.hx:5: lines 5-7 : @:railsScope must annotate a static model method.

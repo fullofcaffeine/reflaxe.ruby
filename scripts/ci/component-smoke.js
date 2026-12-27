@@ -97,7 +97,7 @@ const invalidLocals = compileComponents(invalidOutputDir, {
 if (invalidLocals.status === 0) {
   fail("Expected invalid component locals compile to fail.");
 }
-if (!/Int should be String|String should be Int|Cannot unify|tone/.test(invalidLocals.stderr + invalidLocals.stdout)) {
+if (!/Int should be views\.CardTone/.test(invalidLocals.stderr + invalidLocals.stdout)) {
   process.stdout.write(invalidLocals.stdout);
   process.stderr.write(invalidLocals.stderr);
   fail("Invalid component locals failed for an unexpected reason.");
@@ -323,7 +323,7 @@ if (strictComponentSlot.status === 0
 // -D reflaxe_ruby_strict_component_locals. A snapshot cannot own diagnostics.
 const componentOf = 'RailsComponent.of(ComponentCardView, "body")';
 const sometimesOf = 'RailsComponent.of(SometimesView, "body")';
-const correctLocals = 'title: "Card", tone: "warm", body: Slot.content()';
+const correctLocals = 'title: "Card", tone: Warm, body: Slot.content()';
 const correctErb = 'locals: {title: "Card", tone: "warm", body: railshx_component_body}';
 const localsMismatch = (view, rest) => new RegExp(`\\[RHX2009\\] Component\\.of\\(${view}\\) locals do not match the Component<TLocals> contract\\. ${rest}`);
 const localsCases = [
@@ -344,13 +344,13 @@ const localsCases = [
   {
     name: "Misspelled",
     component: componentOf,
-    locals: 'titel: "Card", tone: "warm", body: Slot.content()',
+    locals: 'titel: "Card", tone: Warm, body: Slot.content()',
     error: localsMismatch("ComponentCardView", "Missing: title\\. Not declared by the template: titel\\."),
   },
   // `tone` is read only through the view-local helper `cardClass(locals.tone)`.
   { name: "Missing", component: componentOf, locals: 'title: "Card", body: Slot.content()', error: localsMismatch("ComponentCardView", "Missing: tone\\.") },
   { name: "MissingInHelperCall", component: componentOf, locals: 'title: "Card", body: Slot.content()', helper: true, error: localsMismatch("ComponentCardView", "Missing: tone\\.") },
-  { name: "WrongSlotName", component: 'RailsComponent.of(ComponentCardView, "content")', locals: 'title: "Card", tone: "warm", content: Slot.content()', error: localsMismatch("ComponentCardView", "Missing: body\\.") },
+  { name: "WrongSlotName", component: 'RailsComponent.of(ComponentCardView, "content")', locals: 'title: "Card", tone: Warm, content: Slot.content()', error: localsMismatch("ComponentCardView", "Missing: body\\.") },
   { name: "SubsetAscription", component: `(${componentOf} : RailsComponent<{title:String, body:Slot}>)`, locals: 'title: "Card", body: Slot.content()', error: localsMismatch("ComponentCardView", "Missing: tone\\.") },
   { name: "MissingCondition", component: sometimesOf, locals: 'href: "/", unread: "", body: Slot.content()', error: localsMismatch("SometimesView", "Missing: linked\\.") },
   {
@@ -363,7 +363,7 @@ const localsCases = [
   {
     name: "WrongType",
     component: componentOf,
-    locals: 'title: 42, tone: "warm", body: Slot.content()',
+    locals: 'title: 42, tone: Warm, body: Slot.content()',
     warning: localsMismatch("ComponentCardView", "A local has the wrong type\\."),
     erb: correctErb.replace('"Card"', "42"),
   },
@@ -383,7 +383,7 @@ const localsCases = [
   },
   {
     name: "SupersetAscription",
-    component: `(${componentOf} : RailsComponent<{title:String, tone:String, body:Slot, note:String}>)`,
+    component: `(${componentOf} : RailsComponent<{title:String, tone:CardTone, body:Slot, note:String}>)`,
     locals: `note: "extra", ${correctLocals}`,
     warning: localsMismatch("ComponentCardView", "Not declared by the template: note\\."),
     erb: correctErb.replace("{", '{note: "extra", '),
@@ -428,6 +428,10 @@ checkStructureLocals();
 checkViewCoreMembers();
 checkViewGrouping();
 checkViewArithmetic();
+checkViewValues();
+checkViewInlineValues();
+checkViewRawText();
+checkUndeclaredLocals();
 
 console.log("[components] OK");
 
@@ -573,6 +577,141 @@ function checkViewArithmetic() {
   process.stdout.write(run("ruby", [join(fixtureDir, "render.rb"), outputDir]).stdout);
 }
 
+// Views that printed a wrong value without an error (haxe_ruby-5ef1.60, .62, .63,
+// and .64). The snapshot case `rails_view_values` owns the ERB. A state change in a
+// view is a warning, and an error with its strict define.
+function checkViewValues() {
+  const fixtureDir = join(root, "test", "fixtures", "rails_view_values");
+  const outputDir = join(root, "test", ".generated", "rails_view_values");
+  const options = { classPath: join(fixtureDir, "src_haxe"), includePackages: ["views"] };
+  const reports = (stderr) => [...stderr.matchAll(/ValueViews\.hx:(\d+): .*\[RHX2037\]/g)].map((match) => Number(match[1]));
+  const lines = readFileSync(join(fixtureDir, "src_haxe", "views", "ValueViews.hx"), "utf8").split("\n");
+  const expected = lines.flatMap((line, index) => (/locals\.\w+(\+\+|--| \+?= )|--locals|value \+= 1/.test(line) ? [index + 1] : []));
+
+  rmSync(outputDir, { force: true, recursive: true });
+  const warned = reports(compileComponents(outputDir, options).stderr).sort((a, b) => a - b);
+  // The argument of `stepped` belongs to the helper, so its change is no state of the view.
+  const changes = expected.filter((line) => !lines[line - 1].includes("value += 1"));
+  if (changes.length !== 10 || JSON.stringify(warned) !== JSON.stringify(changes)) {
+    fail(`each state change in a view must have one RHX2037 warning, expected lines ${changes}, got ${warned}`);
+  }
+  const strictDir = join(root, "test", ".generated", "rails_view_values_strict");
+  const strict = compileComponents(strictDir, { ...options, defines: ["reflaxe_ruby_strict_view_state"], allowFailure: true });
+  if (strict.status === 0 || reports(strict.stderr).length === 0 || /next major release/.test(strict.stderr)) {
+    fail(`-D reflaxe_ruby_strict_view_state must make RHX2037 an error:\n${strict.stderr}`);
+  }
+  if (process.env.REQUIRE_RAILS !== "1") {
+    console.log("[components] Skipped the view values render; npm run test:rails-component-runtime runs it.");
+    return;
+  }
+  const oracle = run("haxe", ["-cp", join(fixtureDir, "oracle"), "-cp", options.classPath, "-main", "Oracle", "--interp"]).stdout;
+  writeFileSync(join(outputDir, "oracle.json"), oracle);
+  process.stdout.write(run("ruby", [join(fixtureDir, "render.rb"), outputDir]).stdout);
+}
+
+// Inline functions and enum constructors in views (haxe_ruby-fj0j.21 and .26). The
+// snapshot case `rails_view_inline_values` owns the ERB.
+function checkViewInlineValues() {
+  renderWithOracle("rails_view_inline_values", ["shop", "views"]);
+}
+
+// Literal text in `<script>` and `<style>` (haxe_ruby-fj0j.14 and .22). The snapshot
+// case `rails_view_raw_text` owns the ERB. A value or a helper tag in a script stays
+// an error, and Rails must not read a text as a strict-locals comment, which it runs.
+function checkViewRawText() {
+  const workDir = join(root, "test", ".generated", "rails_view_raw_text_errors");
+  const literalOnly = /Rails HHX <script> body accepts literal text only/;
+  const strictLocals = /This view contains the text "# locals: \(\.\.\.\)"\. Rails reads that text as a strict-locals comment/;
+  const script = (child) => `HtmlNode.Element("SCRIPT", [], [HtmlNode.Text("<%"), ${child}])`;
+  const cases = [
+    ["<script>if (1 < ${locals.note}) {}</script>", literalOnly],
+    ['<script>"<%" <link_to url="/">x</link_to></script>', literalOnly],
+    ["<script>${helper()}</script>", literalOnly],
+    ['<script>${H.partial(Template.named("a/b"), {})}</script>', literalOnly],
+    [script("HtmlNode.ExprText(locals.note)"), literalOnly],
+    [script("HtmlNode.If(true, HtmlNode.ExprText(locals.note), null)"), literalOnly],
+    ["<p># locals: (a: `boom`)\n</p>", strictLocals],
+    ['<script>// # locals: (a: `boom`)\n</script>', strictLocals],
+    ['<p title="# locals: (a: 1)">x</p>', strictLocals],
+    ['<p>${locals.note + "# locals: (a:)"}</p>', strictLocals],
+    ["<p>#locals: (a: 1) # local: (b) &#35; locals: (c)\n</p>", null],
+    ["<p>1 < 2</p>", /Expected tag or attribute name/],
+  ];
+  cases.forEach(([markup, expected], index) => {
+    const sourceDir = join(workDir, String(index));
+    rmSync(sourceDir, { force: true, recursive: true });
+    mkdirSync(join(sourceDir, "views"), { recursive: true });
+    writeFileSync(join(sourceDir, "Main.hx"), "import views.TextView;\nclass Main { static function main():Void {} }\n");
+    writeFileSync(join(sourceDir, "views", "TextView.hx"), [
+      "package views;",
+      "import rails.action_view.H;",
+      "import rails.action_view.HtmlNode;",
+      "import rails.action_view.Template;",
+      '@:railsTemplate("raw/text") @:railsTemplateAst("render")',
+      "class TextView {",
+      "\tstatic function helper():HtmlNode return <b>text</b>;",
+      `\tpublic static function render(locals:{note:String}):HtmlNode { return ${markup}; }`,
+      "}",
+      "",
+    ].join("\n"));
+    const result = compileComponents(join(sourceDir, "out"), { classPath: sourceDir, allowFailure: true });
+    if (expected === null ? result.status !== 0 : result.status === 0 || !expected.test(result.stderr)) {
+      fail(`${markup} must ${expected === null ? "compile" : `fail with ${expected}`}, got ${result.status}:\n${result.stderr}`);
+    }
+  });
+  renderWithOracle("rails_view_raw_text", ["views"]);
+}
+
+// A local that a render passes and the view does not declare (haxe_ruby-5ef1.52) is a
+// warning, and an error with its strict define. The layout reads the locals too.
+function checkUndeclaredLocals() {
+  const fixtureDir = join(root, "test", "fixtures", "rails_undeclared_locals");
+  const outputDir = join(root, "test", ".generated", "rails_undeclared_locals");
+  const sourceDir = join(fixtureDir, "src_haxe");
+  const options = { classPath: sourceDir, includePackages: ["views"] };
+  const reports = (stderr) => [...stderr.matchAll(/(\w+)\.hx:(\d+): .*\[RHX2009\] .* passes locals that the template does not declare: ([\w, ]+)\./g)]
+    .map(([, file, line, names]) => `${file}:${line} ${names}`).sort();
+  const expected = ["controllers/PagesController", "mailers/PageMailer"].flatMap((file) =>
+    readFileSync(join(sourceDir, `${file}.hx`), "utf8").split("\n").flatMap((line, index) => {
+      const names = / \/\/ warning: (.*)$/.exec(line);
+      return names ? [`${file.split("/")[1]}:${index + 1} ${names[1]}`] : [];
+    })).sort();
+
+  rmSync(outputDir, { force: true, recursive: true });
+  const warned = compileComponents(outputDir, options);
+  if (expected.length !== 7 || JSON.stringify(reports(warned.stderr)) !== JSON.stringify(expected) || !/next major release/.test(warned.stderr)) {
+    fail(`each undeclared local must have one RHX2009 warning, expected ${expected}, got:\n${warned.stderr}`);
+  }
+  const strict = compileComponents(`${outputDir}_strict`, { ...options, defines: ["reflaxe_ruby_strict_undeclared_locals"], allowFailure: true });
+  if (strict.status === 0 || reports(strict.stderr).length === 0 || /next major release/.test(strict.stderr)) {
+    fail(`-D reflaxe_ruby_strict_undeclared_locals must make an undeclared local an error:\n${strict.stderr}`);
+  }
+  const missing = compileComponents(`${outputDir}_missing`, { ...options, defines: ["missing_local"], allowFailure: true });
+  if (missing.status === 0 || !/locals must include at least one named local/.test(missing.stderr)) {
+    fail(`an empty render of a view with a required local must fail:\n${missing.stderr}`);
+  }
+  if (process.env.REQUIRE_RAILS !== "1") {
+    console.log("[components] Skipped the undeclared locals render; npm run test:rails-component-runtime runs it.");
+    return;
+  }
+  process.stdout.write(run("ruby", [join(fixtureDir, "render.rb"), outputDir]).stdout);
+}
+
+/** Compiles the fixture `name`, and in the Rails lane compares its render with the Haxe interpreter. */
+function renderWithOracle(name, includePackages) {
+  const fixtureDir = join(root, "test", "fixtures", name);
+  const outputDir = join(root, "test", ".generated", name);
+  const classPath = join(fixtureDir, "src_haxe");
+  rmSync(outputDir, { force: true, recursive: true });
+  compileComponents(outputDir, { classPath, includePackages });
+  if (process.env.REQUIRE_RAILS !== "1") {
+    console.log(`[components] Skipped the ${name} render; npm run test:rails-component-runtime runs it.`);
+    return;
+  }
+  writeFileSync(join(outputDir, "oracle.json"), run("haxe", ["-cp", join(fixtureDir, "oracle"), "-cp", classPath, "-main", "Oracle", "--interp"]).stdout);
+  process.stdout.write(run("ruby", [join(fixtureDir, "render.rb"), outputDir]).stdout);
+}
+
 function compileComponents(targetDir, options = {}) {
   const args = [
     "-D",
@@ -674,7 +813,7 @@ function writeInvalidFixtures() {
     "\tpublic static function render():HtmlNode {",
     "\t\treturn <component component=${(RailsComponent.of(ComponentCardView, CardSlots.body) : RailsComponent<ComponentCardLocals>)} locals=${{",
     "\t\t\ttitle: \"String slot\",",
-    "\t\t\ttone: \"warm\",",
+    "\t\t\ttone: Warm,",
     "\t\t\tbody: \"not a slot\"",
     "\t\t}}>Children</component>;",
     "\t}",
@@ -698,7 +837,7 @@ function writeInvalidFixtures() {
     "\tpublic static function render():HtmlNode {",
     "\t\treturn <partial template=${Template.of(ComponentCardView)} locals=${{",
     "\t\t\ttitle: \"Plain text slot\",",
-    "\t\t\ttone: \"cool\",",
+    "\t\t\ttone: Cool,",
     "\t\t\tbody: \"Plain text, escaped by ERB\"",
     "\t\t}} />;",
     "\t}",
@@ -723,7 +862,7 @@ function writeInvalidFixtures() {
     "\tpublic static function render():HtmlNode {",
     "\t\treturn <partial template=${Template.of(ComponentCardView)} locals=${{",
     "\t\t\ttitle: \"Plain text slot\",",
-    "\t\t\ttone: \"cool\",",
+    "\t\t\ttone: Cool,",
     "\t\t\tbody: Slot.text(\"Plain text, escaped by ERB\")",
     "\t\t}} />;",
     "\t}",
@@ -750,7 +889,7 @@ function writeInvalidFixtures() {
     "\tpublic static function render():HtmlNode {",
     "\t\treturn <component component=${(RailsComponent.of(ComponentCardView, CardSlots.body) : RailsComponent<ComponentCardLocals>)} locals=${{",
     "\t\t\ttitle: \"Text slot\",",
-    "\t\t\ttone: \"warm\",",
+    "\t\t\ttone: Warm,",
     "\t\t\tbody: Slot.text(\"dropped in a component\")",
     "\t\t}}>Children</component>;",
     "\t}",
@@ -776,7 +915,7 @@ function writeInvalidFixtures() {
     "\tpublic static function render():HtmlNode {",
     "\t\treturn <component component=${(RailsComponent.of(ComponentCardView, \"content\") : RailsComponent<ComponentCardLocals>)} locals=${{",
     "\t\t\ttitle: \"Bad slot\",",
-    "\t\t\ttone: \"warm\",",
+    "\t\t\ttone: Warm,",
     "\t\t\tbody: Slot.content()",
     "\t\t}}>Bad slot</component>;",
     "\t}",
@@ -834,7 +973,7 @@ function writeInvalidFixtures() {
     "\tpublic static function render():HtmlNode {",
     "\t\treturn <component component=${(RailsComponent.of(PlainView, \"body\") : RailsComponent<ComponentCardLocals>)} locals=${{",
     "\t\t\ttitle: \"Bad template\",",
-    "\t\t\ttone: \"warm\",",
+    "\t\t\ttone: Warm,",
     "\t\t\tbody: Slot.content()",
     "\t\t}}>Bad template</component>;",
     "\t}",
@@ -859,7 +998,7 @@ function writeInvalidFixtures() {
     "\tpublic static function render():HtmlNode {",
     "\t\treturn <component component=${(RailsComponent.existing(\"legacy/missing_card\", \"body\") : RailsComponent<ComponentCardLocals>)} locals=${{",
     "\t\t\ttitle: \"Missing component\",",
-    "\t\t\ttone: \"warm\",",
+    "\t\t\ttone: Warm,",
     "\t\t\tbody: Slot.content()",
     "\t\t}}>Missing component</component>;",
     "\t}",
@@ -885,7 +1024,7 @@ function writeInvalidFixtures() {
     "\tpublic static function render():HtmlNode {",
     "\t\treturn <component component=${(RailsComponent.of(ComponentCardView, \"bad-slot\") : RailsComponent<ComponentCardLocals>)} locals=${{",
     "\t\t\ttitle: \"Bad slot name\",",
-    "\t\t\ttone: \"warm\",",
+    "\t\t\ttone: Warm,",
     "\t\t\tbody: Slot.content()",
     "\t\t}}>Bad slot name</component>;",
     "\t}",

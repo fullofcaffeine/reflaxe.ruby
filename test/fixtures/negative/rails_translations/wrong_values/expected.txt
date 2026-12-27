@@ -1,0 +1,9 @@
+compile fails
+Main.hx:5: characters 9-34 : Not enough arguments, expected values:{ count : Int }
+Main.hx:6: characters 37-47 : Object requires field author
+Main.hx:6: characters 37-47 : ... For function argument 'values'
+Main.hx:7: characters 45-48 : String should be Int
+Main.hx:7: characters 45-48 : ... For function argument 'values'
+Main.hx:8: characters 55-63 : { lastName : String, firstName : rails.i18n.TextValue } has extra field lastName
+Main.hx:8: characters 55-63 : ... For function argument 'values'
+Main.hx:9: characters 33-46 : Too many arguments

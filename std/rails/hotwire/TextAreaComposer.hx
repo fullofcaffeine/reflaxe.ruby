@@ -2,7 +2,6 @@ package rails.hotwire;
 
 import js.html.Element;
 import js.html.KeyboardEvent;
-import js.html.TextAreaElement;
 import rails.dom.Forms;
 
 class TextAreaComposer {
@@ -22,19 +21,18 @@ class TextAreaComposer {
 			// so the browser keeps owning multiline text editing.
 			// requestSubmit preserves validation, Rails CSRF, Turbo form
 			// submission, and turbo:submit-* events.
-			Forms.requestSubmit(cast form);
+			Forms.requestSubmitElement(form);
 		});
 	}
 
 	public static function clear(form:Element, ?textareaSelector:String):Void {
 		var textarea = findTextarea(form, textareaSelector);
 		if (textarea != null) {
-			textarea.value = "";
+			Forms.setValue(textarea, "");
 		}
 	}
 
-	static function findTextarea(form:Element, ?textareaSelector:String):Null<TextAreaElement> {
-		var textarea = form.querySelector(textareaSelector == null ? "textarea" : textareaSelector);
-		return textarea == null ? null : cast textarea;
+	static function findTextarea(form:Element, ?textareaSelector:String):Null<Element> {
+		return form.querySelector(textareaSelector == null ? "textarea" : textareaSelector);
 	}
 }

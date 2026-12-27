@@ -37,8 +37,12 @@ class FileSystem {
 		return haxe.io.Path.isAbsolute(relPath) ? relPath : untyped __ruby__("::File.join(::Dir.pwd, {0})", relPath);
 	}
 
+	// The API of Haxe says that an exception is thrown for a path that does not
+	// exist, and the Java and C# targets do so. The interpreter, Python, PHP, Lua
+	// and HashLink return false. `File.directory?` returns false too, so the
+	// check comes first. Test with `exists` before you call this function.
 	public static inline function isDirectory(path:String):Bool {
-		return untyped __ruby__("(raise Errno::ENOENT, {0} unless (::File.exist?({0}) || ::File.symlink?({0})); ::File.directory?({0}))", path);
+		return untyped __ruby__("({Kernel#raise} Errno::ENOENT, {0} unless (::File.exist?({0}) || ::File.symlink?({0})); ::File.directory?({0}))", path);
 	}
 
 	public static inline function createDirectory(path:String):Void {
@@ -54,7 +58,7 @@ class FileSystem {
 	}
 
 	public static inline function readDirectory(path:String):Array<String> {
-		return untyped __ruby__("(raise Errno::ENOENT, {0} unless ::File.directory?({0}); ::Dir.children({0}))", path);
+		return untyped __ruby__("({Kernel#raise} Errno::ENOENT, {0} unless ::File.directory?({0}); ::Dir.children({0}))", path);
 	}
 
 	static inline function rubyTimeToDate(value:RubyTime):Date {

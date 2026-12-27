@@ -43,11 +43,16 @@ class FieldTools {
 		return Aggregate.count(field);
 	}
 
-	public static function sum<TModel>(field:Field<TModel, Int>):Expr<TModel, Int> {
+	/** The number of different values, for example of the source rows that a join repeats. **/
+	public static function countDistinct<TModel, TValue>(field:Field<TModel, TValue>):Expr<TModel, Int> {
+		return Aggregate.countDistinct(field);
+	}
+
+	public static function sum<TModel, TValue:Float>(field:Field<TModel, TValue>):Expr<TModel, TValue> {
 		return Aggregate.sum(field);
 	}
 
-	public static function average<TModel>(field:Field<TModel, Int>):Expr<TModel, Float> {
+	public static function average<TModel, TValue:Float>(field:Field<TModel, TValue>):Expr<TModel, Float> {
 		return Aggregate.average(field);
 	}
 

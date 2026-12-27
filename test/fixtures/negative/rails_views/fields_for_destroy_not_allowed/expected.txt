@@ -1,0 +1,2 @@
+compile passes
+Main.hx:10: characters 125-140 : Warning : [RHX2056] Rails ignores _destroy for Board.cover. Write @:acceptsNestedAttributes({allowDestroy: true}) on cover. Define reflaxe_ruby_strict_nested_attributes to make this an error.

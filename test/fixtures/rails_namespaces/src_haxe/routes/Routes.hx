@@ -1,5 +1,7 @@
 package routes;
 
+import models.billing.Invoice;
+
 // Typed externs for the route helpers that `AppRoutes` makes Rails define.
 //
 // An app generates this file from `bin/rails routes` (`hxruby:routes`); the
@@ -14,4 +16,7 @@ extern class Routes {
 
 	@:native("new_billing_invoice_path")
 	public static function newBillingInvoicePath():String;
+
+	@:native("number_billing_invoice_path")
+	public static function numberBillingInvoicePath(invoice:Invoice):String;
 }

@@ -93,6 +93,23 @@ module Haxe
       def self.__hx_name
         "haxe.ds.IntMap"
       end
+
+      # A whole Float key is the Int that Haxe sees; see HXRuby.int_key.
+      def set(key, value)
+        super(key.is_a?(Float) ? HXRuby.int_key(key) : key, value)
+      end
+
+      def get(key)
+        super(key.is_a?(Float) ? HXRuby.int_key(key) : key)
+      end
+
+      def exists(key)
+        super(key.is_a?(Float) ? HXRuby.int_key(key) : key)
+      end
+
+      def remove(key)
+        super(key.is_a?(Float) ? HXRuby.int_key(key) : key)
+      end
     end
   end
 end

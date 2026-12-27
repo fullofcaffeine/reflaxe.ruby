@@ -65,7 +65,7 @@ class Main
       ((("bounds " + HXRuby.stringify(HXRuby.value_field(limits, "lowest"))) + "..") + HXRuby.stringify(HXRuby.value_field(limits, "highest")))
     when 4
       ops = payload.ops
-      (((HXRuby.value_field(ops, "label") || "null") + "=") + HXRuby.stringify(HXRuby.reflect_field(ops, "step").call(Main.ret(4))))
+      (((HXRuby.value_field(ops, "label") || "null") + "=") + HXRuby.stringify(HXRuby.function_field(ops, "step").call(Main.ret(4))))
     end
   end
   def self.bump(outer)
@@ -144,7 +144,7 @@ class Main
     end
     puts(entries.join(" "))
     parsed = Haxe::Json.parse("{\"title\":\"json\",\"priority\":4}")
-    puts((((HXRuby.value_field(parsed, "title") || "null") + " ") + HXRuby.stringify(HXRuby.dynamic_add(HXRuby.value_field(parsed, "priority"), 1))))
+    puts(((HXRuby.stringify(HXRuby.value_field(parsed, "title")) + " ") + HXRuby.stringify(HXRuby.dynamic_add(HXRuby.value_field(parsed, "priority"), 1))))
     loose = {"title" => "dyn", "priority" => 6}
     puts(((HXRuby.stringify(HXRuby.attribute_field(loose, "title")) + " ") + HXRuby.stringify(HXRuby.attribute_field(loose, "priority"))))
     loose_object = Spot.new(7, 8)

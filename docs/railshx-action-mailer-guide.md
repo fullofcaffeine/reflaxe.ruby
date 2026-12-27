@@ -4,6 +4,41 @@ RailsHx mailers are Haxe-authored Rails mailers. The compiler emits ordinary
 `ActionMailer::Base` subclasses and ordinary ERB templates under `app/views`;
 HHX and macros are the typed authoring layer, not a replacement mail runtime.
 
+## The Short Form
+
+`mailViews` builds a mail from its view classes. `import
+rails.macros.MailerDsl.*` brings it:
+
+```haxe
+@:railsMailer
+@:railsMailerParams(UserMailerParams)
+class UserMailer extends rails.action_mailer.Base {
+	static final lifecycle = {
+		defaults({from: "railshx@example.test"});
+	};
+
+	public function welcome():MessageDelivery {
+		var user = param(p.user);
+		return mailViews({to: user.email, subject: "Welcome"}, {html: WelcomeEmailHtmlView, text: WelcomeEmailTextView},
+			{name: user.name, roleLabel: user.roleLabel()});
+	}
+}
+```
+
+- The second argument names the view of each part: `html`, `text`, or both.
+- The third argument has the locals of both views. Each view gets the ones that
+  it declares. Haxe evaluates each value once. Leave the argument out when the
+  views have no locals.
+- A missing local, or one that no view declares, is an error (`RHX2009`). Rails
+  reports a missing local when a job renders the mail.
+- The view of the `text` part has a path that ends with `.text.erb`. Another
+  view is an error. Rails would raise `ActionView::MissingTemplate`.
+
+The output is the same `mail(...) do |format|` block as the block of
+`MailerMacro.mailMultipart`, which stays available. Use `MailerMacro` for a
+`Template.existing(...)` reference to a Rails-owned ERB file, or for different
+locals in each part.
+
 ## Mailer Classes
 
 Annotate a Haxe class with `@:railsMailer` and extend
@@ -109,8 +144,9 @@ mailer's action list and the preview list in Rails.
 
 ## Lifecycle Callbacks And Defaults
 
-ActionMailer's class macros `default`, `before_action`, `after_action`, and
-`around_action` have a typed form in the contextual lifecycle block that
+ActionMailer's class macros `default`, `before_action`, `after_action`,
+`around_action`, `before_deliver`, `after_deliver`, `around_deliver`, and
+`rescue_from` have a typed form in the contextual lifecycle block that
 controllers and jobs use (`haxe_ruby-5ef1.49`). Haxe class bodies cannot hold
 naked calls, so the declarations go in `static final lifecycle = { ... }`,
 with `import rails.macros.MailerDsl.*`:
@@ -187,9 +223,8 @@ end
   snake_case (`replyTo` to `reply_to`). An unknown key, a header that two
   `defaults` declarations set, or a value that is not known at compile time
   is an error (`RHX2032`); a value of the wrong type is an ordinary Haxe type
-  error. A value is a literal or a `static inline final` constant, because
-  Ruby sets the default once, when it loads the mailer. Pass a value that
-  changes per message to `mail(...)` in the action; a header that
+  error. A value is a literal, a `static inline final` constant, or a method
+  (see [Defaults For Each Message](#defaults-for-each-message)). A header that
   `mail(...)` passes wins over the default.
 
 `actionName()` returns Rails' `action_name`, the Ruby name of the mail action
@@ -200,38 +235,121 @@ constructor: constructor code, or an instance variable with an initial value,
 is an error (`RHX2029`) that points at a `beforeAction` callback. A mailer
 without a `lifecycle` field emits what it emitted before.
 
-Not typed yet: the delivery callbacks `before_deliver`, `after_deliver`, and
-`around_deliver`, `rescue_from`, and per-message defaults (a Ruby Proc such as
-`default from: -> { ... }`). An instance variable of a mailer is emitted as a
-public `attr_accessor`, which ActionMailer also lists as a mail action, so
-keep callback state in attachments, headers that `mail(...)` passes, or
-locals rather than in a mailer variable.
+### Defaults For Each Message
+
+Name a private method without arguments to compute a default. Rails calls it
+for each message that does not pass the header:
+
+```haxe
+static final lifecycle = {
+	defaults({from: accountAddress, replyTo: "support@example.test"});
+};
+
+function accountAddress():String {
+	return param(p.account) + "@example.test";
+}
+```
+
+```ruby
+default from: -> { account_address() }, reply_to: "support@example.test"
+```
+
+The method returns the type of the header. A method that returns an `Int` for
+`from` does not compile.
+
+### Delivery Callbacks
+
+`beforeDeliver`, `afterDeliver`, and `aroundDeliver` run around the delivery,
+after the mail action has built the message. `message()` reads that message.
+`Callbacks.abort()` in a `beforeDeliver` method is Rails' `throw :abort`: Rails
+does not send the mail.
+
+```haxe
+import rails.active_support.Callbacks;
+
+static final lifecycle = {
+	beforeDeliver(stopBlocked);
+	afterDeliver(recordDelivery);
+	aroundDeliver(timeDelivery);
+};
+
+function stopBlocked():Void {
+	var to = message().to();
+	if (to != null && to.contains("blocked@example.test")) {
+		Callbacks.abort();
+	}
+}
+
+@:rubyBlockArg
+function timeDelivery(delivery:Void->Void):Void {
+	delivery();
+}
+```
+
+The methods follow the rules of the action callbacks. There are no options.
+Rails accepts `only:` and `except:` here, ignores them, and runs the callback
+for each message. So RailsHx reports them (`RHX2031`). Test `actionName()` in
+the method.
+
+`deliverNow()` runs these callbacks also when a `rescueFrom` method handled an
+exception of the mail action. There is no message then, so `message().to()` is
+null.
+
+### Exceptions
+
+`rescueFrom` names a private method for an exception of a mail action or of a
+delivery. The method takes no argument, or the exception:
+
+```haxe
+static final lifecycle = {
+	rescueFrom(RecordNotFound, recordMissing);
+	rescueFromNamed("Net::SMTPServerBusy", recordBusyServer);
+};
+
+function recordMissing(error:RecordNotFound):Void {
+	trace(error.message());
+}
+
+function recordBusyServer():Void {}
+```
+
+```ruby
+rescue_from ActiveRecord::RecordNotFound, with: :record_missing
+rescue_from Net::SMTPServerBusy, with: :record_busy_server
+```
+
+Haxe checks that the argument type fits the exception. `rescueFromNamed` takes
+the Ruby name of an exception class that has no Haxe extern. Ruby checks that
+name when it loads the mailer.
+
+Rails handled the exception, so the delivery job does not run again.
+
+`rescueFrom(DeserializationError, ...)` is an error. Rails raises this exception
+before it creates the mailer, so it cannot call a method of the mailer. Send
+such a mail from a job with `discardOn(DeserializationError)`, as
+`SendWelcomeEmailJob` of the todoapp does.
 
 `npm run test:action-mailer` compiles a fixture for each rejected
 declaration and, in the Rails runtime lane, checks that Rails applies the
 defaults, runs the callbacks in order, keeps the around callback off the
-action that `only` leaves out, and builds the message inside it. The
-`rails_mailer_lifecycle` snapshot pins every header option.
+action that `only` leaves out, and builds the message inside it. It also runs
+the delivery callbacks, `rescueFrom`, and the computed defaults of
+`test/fixtures/rails_mailer_lifecycle`. The `rails_mailer_lifecycle` snapshot
+pins every header option. `npm run test:negative -- rails_mailers` has the
+declarations of the delivery part that must not compile.
 
 ## Typed Templates
 
 Mailer templates use the same Rails HHX path as ActionView:
 
 ```haxe
-typedef WelcomeEmailLocals = {
-	var name:String;
-	var message:String;
-	var productName:String;
-}
-
 @:railsTemplate("mailers/user_mailer/welcome")
-@:railsTemplateAst("render")
 class WelcomeEmailHtmlView {
-	public static function render(locals:WelcomeEmailLocals):HtmlNode {
+	public static function render(name:String, message:String, productName:String):HtmlNode {
 		return <section>
-			<p>Hello ${locals.name},</p>
-			<h1>${locals.productName} mailers are typed.</h1>
-			<p>${locals.message}</p>
+			<p>Hello ${name},</p>
+			<h1>${productName} mailers are typed.</h1>
+			<p>${message}</p>
 		</section>;
 	}
 }
@@ -243,6 +361,10 @@ that the view declares. `MailerMacro.mailHtml`,
 `MailerMacro.mailText`, and `MailerMacro.mailMultipart` check the locals value
 against `Template<TLocals>` before Ruby is emitted, then lower Haxe camelCase
 locals such as `productName` to Rails locals such as `product_name`.
+
+A local that the view does not declare is warning `RHX2009`, and an error with
+`-D reflaxe_ruby_strict_undeclared_locals`. See
+[Rendering Typed Templates](railshx-controller-guide.md#rendering-typed-templates).
 
 A `render({template: "path", locals: {...}})` written by hand inside a mail
 format block has no `Template<TLocals>` to check the locals against, so Rails
@@ -343,9 +465,9 @@ class UserMailer extends rails.action_mailer.Base {
 	// lower to Rails `.with(...)` and `params[:...]`.
 
 	public function welcomeFromParams():MessageDelivery {
-		var email = param(UserMailer.p.email);
-		var name = param(UserMailer.p.name);
-		var message = param(UserMailer.p.message);
+		var email = param(p.email);
+		var name = param(p.name);
+		var message = param(p.message);
 		var locals:WelcomeEmailLocals = {
 			name: name,
 			message: message,
@@ -437,11 +559,42 @@ Haxe-authored preview, and a Haxe-authored Rails test. Rails still owns the
 runtime: after compile, Rails discovers normal `ActionMailer::Base`,
 `ActionMailer::Preview`, ERB templates, and Minitest artifacts.
 
+`hxruby:mailer admin/notice` writes `mailers.admin.NoticeMailer`. Its views are in
+`app/views/admin/notice_mailer/`, where Rails also finds them for a `mail` that
+names no template. For the location of the other views, see
+[Views where Rails looks for them](railshx-generator-workflows.md#views-where-rails-looks-for-them).
+
+## Test A Mail
+
+Rails builds a mail lazily. `UserMailer.withParams({...}).welcome()` returns an
+object that has not run the mail action. The first read runs it and renders the
+templates. So a test must read the mail; `notNil(mail)` passes even when a
+template is missing. The generated test reads the subject, the recipients, and
+both parts:
+
+<!-- snippet: fragment -->
+```haxe
+var mail = UserMailer.withParams({email: "reader@example.test", name: "Reader", message: "Hi"}).welcome();
+
+equal("Welcome from typed RailsHx", mail.subject());
+equal(["reader@example.test"], mail.to());
+includes(mail.htmlPart().body().decoded(), "<h1>Hello Reader</h1>");
+includes(mail.textPart().body().decoded(), "Hello Reader");
+```
+
+`rails.action_mailer.MailMessage` declares the readers: `subject`, `to`,
+`from`, `cc`, `bcc`, `replyTo`, `isMultipart`, `htmlPart`, `textPart`, and
+`body`. `htmlPart()` and `textPart()` are `null` for a mail with one body.
+
+A test of delivered mail reads `rails.test.MailDeliveries.all()`, the typed
+`ActionMailer::Base.deliveries`. See `WelcomeMailHaxeTest` in
+`examples/todoapp_rails` for a mail that a job sends when a user is created.
+
 Preview classes can also be Haxe-authored and compiler-erased into normal
 Rails preview artifacts:
 
 ```haxe
-@:railsMailerPreview(UserMailer)
+@:railsMailerPreview
 class UserMailerPreview extends rails.action_mailer.Preview {
 	public function welcome():rails.action_mailer.MessageDelivery {
 		var user = User.previewFixture();
@@ -453,6 +606,11 @@ class UserMailerPreview extends rails.action_mailer.Preview {
 	}
 }
 ```
+
+Rails finds the mailer of a preview by its name. When
+`mailers.admin.NoticeMailer` exists, `previews.admin.NoticeMailerPreview` is
+`Admin::NoticeMailerPreview`, with the page `/rails/mailers/admin/notice_mailer`.
+Without such a mailer, the packages below `previews` have no effect on the name.
 
 The compiler should emit `ActionMailer::Preview` subclasses under
 `test/mailers/previews`, and the runtime lane loads the generated preview and

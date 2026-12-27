@@ -1,0 +1,7 @@
+compile fails
+Main.hx:12: characters 29-38 : String should be rails.action_controller.FlashKey
+Main.hx:12: characters 29-38 : ... For function argument 'key'
+Main.hx:13: characters 41-53 : FlashKey.of needs the name of the message as a text of lowercase letters, digits and underscores, for example FlashKey.of("warning").
+Main.hx:14: characters 25-30 : rails.test.RequestFlash has no field notce (Suggestion: notice)
+Main.hx:15: characters 13-27 : Null<String> should be Int
+Main.hx:15: characters 13-27 : ... For function argument 'actual'

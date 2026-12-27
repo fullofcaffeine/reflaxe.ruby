@@ -334,9 +334,22 @@ module MigrationDatabaseParity
       {
         "schema.rb" => schema.string,
         "catalog" => @database.catalog,
-        "rows" => (DATA_TABLES & connection.tables).to_h { |table| [table, connection.select_all("SELECT * FROM #{table} ORDER BY id").to_a] },
+        "rows" => (DATA_TABLES & connection.tables).to_h { |table| [table, rows(table)] },
         "versions" => ActiveRecord::Base.connection_pool.schema_migration.versions,
       }
+    end
+
+    # The two sides run some seconds apart, so a time that a CURRENT_TIMESTAMP
+    # default wrote in this run becomes one mark.
+    def rows(table)
+      connection.select_all("SELECT * FROM #{table} ORDER BY id").to_a.map do |row|
+        row.transform_values { |value| recent_time?(value) ? "a time of this run" : value }
+      end
+    end
+
+    def recent_time?(value)
+      time = value.is_a?(String) && value.match?(/\A\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/) ? Time.parse("#{value} UTC") : value
+      time.is_a?(Time) && (Time.now - time).abs < 3600
     end
 
     def connection = @database.connection

@@ -59,7 +59,7 @@ the generated file and then tells you that the program did not run.
 
 Then break it. In `examples/hello_world/Main.hx`, change `puts` to `putz` and
 run `npm run hello` again. The compile stops with
-`Main.hx:18: characters 3-7 : Unknown identifier : putz`, and no Ruby runs.
+`Main.hx:19: characters 3-7 : Unknown identifier : putz`<!-- error: puts-typo -->, and no Ruby runs.
 
 For a Rails controller, run `npm run hello:rails`. It compiles the server
 source of the todo application and prints the generated
@@ -169,6 +169,15 @@ source-checkout classpaths and macro wiring. See
 - `reflaxe_runtime`: emits/copies required `hxruby` helpers.
 - `reflaxe_ruby_profile=ruby_first|portable`: selects the semantic profile.
   `ruby_first` is the default; `idiomatic` remains a compatibility alias.
+- `railshx_force_output_ownership`: lets one compile replace files at emitted
+  paths that the compiler did not write, in Rails mode and in pure Ruby output.
+  Without it such a file stops the compile (`RHX2020`, `RHX2038`). Use it once
+  on the command line, not in an `.hxml` file (see
+  [Pure Ruby output](railshx-generated-artifact-ownership.md#pure-ruby-output)).
+- `reflaxe_ruby_strict_output_ownership`: in pure Ruby output, makes the
+  `RHX2038` warning an error. The compiler prints the warning when it replaces
+  a file that has no generated header but can still be old compiler output. A
+  file that is certainly hand-written is always an error.
 - `reflaxe_ruby_rails`: enables Rails output. The default layout is
   Rails-native: models, controllers, views, migrations, and routes go to
   `app/models`, `app/controllers`, `app/views`, `db/migrate`, and
@@ -182,14 +191,26 @@ source-checkout classpaths and macro wiring. See
 - `reflaxe_ruby_rails_output_root=<path>`: chooses a safe relative output root
   for the legacy layout, including engine/plugin layouts. Setting it without
   `reflaxe_ruby_rails_layout` selects the legacy layout.
+- `reflaxe_ruby_source_map`: gives pure Ruby output a map from Ruby lines to
+  Haxe lines. Rails output has one without a define, and
+  `reflaxe_ruby_no_source_map` turns it off. See
+  [Haxe Lines In Ruby Errors](debugging.md#haxe-lines-in-ruby-errors).
 - `reflaxe_ruby_strict_examples`: rejects raw `__ruby__` injection in repository
   examples and snapshots.
 - `reflaxe_ruby_strict`: rejects raw `__ruby__` injection in user/project
   sources.
+- `reflaxe_ruby_strict_types`: makes `Dynamic`, `Any`, an unchecked `cast`,
+  `untyped`, `Reflect` access by name, and `js.Syntax.code` a compile error
+  (`RHX2048`) in the source of the app, for Ruby and for browser code. See
+  [Strict Types For App Code](strict-types.md).
 - `reflaxe_ruby_strict_policy=auto|on|off`: controls the strict boundary policy.
 - `reflaxe_ruby_strict_erased_values`: in Rails mode, makes a runtime use of a
   class that has no Ruby constant (a view, routes, migration, test, or mailer
-  preview class) a compile error. Without it the compiler prints a warning.
+  preview class) a compile error. The same rule covers a class under `rails.*`:
+  RailsHx writes none of them, so an application class in such a package, or a
+  RailsHx function that is stored and not called, has no Ruby constant. A class
+  with `@:native` or an extern class names real Ruby code and is not reported.
+  Without the define the compiler prints a warning.
   The error becomes the default in the next major release.
 - `reflaxe_ruby_strict_duplicate_foreign_keys`: in Rails mode, makes a second
   foreign key on the same column a compile error. The compiler replays the
@@ -231,6 +252,27 @@ source-checkout classpaths and macro wiring. See
   deletes or nullifies the child rows; see
   [SQLite table rebuilds](railshx-generator-workflows.md#sqlite-table-rebuilds-and-on-delete-actions).
   Without the define it prints a warning.
+- `reflaxe_ruby_strict_migration_defaults`: in Rails mode, makes a migration
+  default that does not fit its column a compile error:
+  `ChangeDefault(..., StringDefault("CURRENT_TIMESTAMP"))` on a date or time
+  column (`RHX2036`), which leaves the column without a default, and
+  `StringDefault("{}")` on a JSON column (`RHX2042`), which stores a JSON string.
+  Without the define the compiler prints a warning. See
+  [Defaults](railshx-generator-workflows.md#defaults).
+- `reflaxe_ruby_strict_migration_keys`: in Rails mode, makes a migration that
+  leaves the column or the table of a foreign key to Rails, when Rails derives
+  the wrong one, a compile error (`RHX2047`). Without the define it prints a
+  warning. See
+  [Foreign keys](railshx-generator-workflows.md#foreign-keys).
+- `reflaxe_ruby_strict_migration_models`: in Rails mode, makes two faults of a
+  table that `models: [...]` creates a compile error: a `unique: true` column
+  without a unique index (`RHX2060`), and a later migration that removes or
+  renames a column that a new database never gets (`RHX2061`). Without the
+  define it prints a warning. See
+  [Tables from models](railshx-generator-workflows.md#tables-from-models).
+- `reflaxe_ruby_strict_sqlite_existence`: in Rails mode, makes `ifNotExists` on
+  a foreign key or a check constraint a compile error (`RHX2062`), because Rails
+  before 8.2 ignores it on SQLite. Without the define it prints a warning.
 - `reflaxe_ruby_strict_view_roots`: makes `Template.existing`,
   `Component.existing`, or `StreamTarget.existing` a compile error (`RHX2015`)
   when it finds its Rails ERB file only outside the project, for example in an
@@ -247,6 +289,24 @@ source-checkout classpaths and macro wiring. See
   is still being built) and whose type the file neither imports nor writes
   with its full path, for example a type named only by an `import.hx`.
   Without the define the compiler prints a warning.
+- `reflaxe_ruby_strict_model_table_names`: in Rails mode, makes a bare
+  `@:railsModel` a compile error (`RHX2050`) when Rails has another plural for
+  the class. RailsHx adds an `s` to such a name, so `Category` uses `categorys`.
+  Without the define the compiler prints a warning and keeps that table. See
+  [Names](railshx-generator-workflows.md#names).
+- `reflaxe_ruby_strict_date_columns`: in Rails mode, makes a `@:railsColumn` of
+  the Haxe type `Date` a compile error (`RHX2051`). Rails returns a `ruby.Date`
+  or a `rails.active_support.TimeWithZone`, so `getTime()` fails when the code
+  runs. Without the define the compiler prints a warning.
+- `reflaxe_ruby_strict_test_values`: makes an `includes` or `notIncludes` in a
+  Haxe-authored test a compile error (`RHX2053`) when the value has another type
+  than the collection and the test can still pass. Without the define the compiler
+  prints a warning. A test that never passes is an error in each case.
+- `reflaxe_ruby_strict_resource_names`: in Rails mode, makes `resource(Model)`
+  in Haxe routes a compile error (`RHX2052`) when its name is not the singular
+  of Rails. RailsHx only removes the last `s` of the table, so `Person` gives
+  the URL `/people`. Without the define the compiler prints a warning and keeps
+  the URL. Write `resourceName("person")` to choose the name.
 - `reflaxe_ruby_strict_model_criteria`: in Rails mode, makes a query criteria
   call (`where`, `whereNot`, `rewhere`, `findBy`, `exists`) on a model that
   declares no `@:railsColumn` a compile error. Without columns the compiler
@@ -254,6 +314,17 @@ source-checkout classpaths and macro wiring. See
   `Dynamic` criteria of earlier releases and gets warning `RHX2017`. With the
   define its criteria are `rails.active_record.UndeclaredCriteria`, which
   accepts no object. Declare the columns that Haxe code queries.
+- `reflaxe_ruby_strict_associations`: in Rails mode, makes an association
+  mistake that Rails does not report a compile error (`RHX2045`): an
+  `inverseOf` that leads to a third model, a `touch: true` whose target has no
+  timestamps, and a `through` name that Rails can only resolve with an
+  inflection of the app. Without the define the compiler prints a warning. See
+  [Model Metadata Diagnostics](railshx-query-guide.md#model-metadata-diagnostics).
+- `reflaxe_ruby_strict_rails_owned_models`: in Rails mode, makes
+  `@:railsClassMacro` or `@:devise` on an `extern` `@:railsModel` a compile
+  error (`RHX2046`). RailsHx emits no Ruby for such a model, so the class macro
+  must be in the Ruby model file. Without the define the compiler prints a
+  warning.
 - `reflaxe_ruby_strict_slots`: makes a `String` used as a
   `rails.action_view.Slot` a compile error, and a `<component>` slot local
   other than `Slot.content()` too. Earlier releases declared `Slot` over
@@ -270,6 +341,13 @@ source-checkout classpaths and macro wiring. See
   always read is a warning, because Rails can render that call and earlier
   releases accepted it. See
   [Locals Checks](railshx-components-guide.md#locals-checks).
+- `reflaxe_ruby_strict_rails_load_cycles`: makes it an error when static
+  initializers of Rails application classes always need each other.
+- `reflaxe_ruby_strict_undeclared_locals`: makes a local that a
+  `ViewMacro.renderTemplate*` or `MailerMacro.mail*` call passes and the view
+  does not declare a compile error (`RHX2009`). Without the define it is a
+  warning, because Rails ignores such a local and earlier releases accepted it.
+  A local that the layout view of the render declares is not reported.
 - `reflaxe_ruby_strict_turbo_streams`: makes the two compatibility
   conversions of Turbo Stream actions compile errors: markup in
   `render({turboStream: "..."})`, which Rails sends unescaped (write
@@ -287,6 +365,11 @@ source-checkout classpaths and macro wiring. See
   converts with a deprecation warning that names `MailerMacro.mailHtml`,
   `mailText`, and `mailMultipart`. Write `MailRenderLocals.unchecked({...})` to
   keep the unchecked render explicitly.
+- `reflaxe_ruby_strict_event_names`: makes a `String` used as a
+  `rails.active_support.EventName` a compile error. Such a name has no payload
+  type, so a misspelled event name compiles. Without the define it converts, as
+  in earlier releases. Declare each event once, for example
+  `static inline final shipped:EventName<Payload> = EventName.named("todo.shipped");`.
 - `reflaxe_ruby_strict_session_values`: makes the `String` keys of
   `session()` (`session().get("userId")`, `set`, `delete`) compile errors, and
   the session no longer a `KeyValueStore<Dynamic>`. Earlier releases typed the
@@ -314,8 +397,21 @@ source-checkout classpaths and macro wiring. See
   without `public`, or with `(default, null)`, and its accessor is a private
   Ruby method (see the
   [controller guide](railshx-controller-guide.md#instance-variables)).
-- `reflaxe_ruby_no_sqlite_migrations`: turns the `RHX2014` check off, for an
-  app that never runs its migrations on SQLite. PostgreSQL and MySQL change a
+- `reflaxe_ruby_strict_view_state`: makes `++`, `--`, and an assignment in an
+  HHX expression a compile error (`RHX2037`). Without the define the compiler
+  prints a warning, and the generated Ruby changes the value as Haxe does (see
+  [typed views](railshx-typed-views.md#a-view-does-not-change-state)).
+- `reflaxe_ruby_strict_url_origins`: makes a URL in HHX that leaves its host
+  open a compile error (`RHX2041`): `"https://example.com" + value`, where a
+  value such as `.evil.example` changes the host; `Routes.rootPath() + "/notes"`,
+  which gives `//notes`; `SafeUrl.checked(value)` in a frame or an embedded
+  document; a `SafeUrl` of unknown source in a stylesheet or another place that
+  loads page content; a `String` value for a route whose path starts with a glob
+  (`/*page`); a `String` target in `<meta http-equiv="refresh">`; and a `String`
+  in an SVG animation whose `attributeName` is `${...}`. Without the define the compiler prints a
+  warning. See [typed views](railshx-typed-views.md#the-host-of-a-url).
+- `reflaxe_ruby_no_sqlite_migrations`: turns the `RHX2014` and `RHX2062` checks
+  off, for an app that never runs its migrations on SQLite. PostgreSQL and MySQL change a
   table in place.
 - `reflaxe_ruby_namespace_root=<Module>`: in pure Ruby output, declares every
   generated type, package module, and the `hxruby` runtime below one Ruby
@@ -394,7 +490,11 @@ With `reflaxe_ruby_namespace_root=MyLib`:
   (`require_relative "vendor/my_lib/hx_loader"`), or adds the directory to
   the load path itself. Without the define, the loader puts the directory
   first on `$LOAD_PATH`, so a generated `std.rb` or `report.rb` answers
-  `require "std"` or `require "report"` of the host.
+  `require "std"` or `require "report"` of the host. It puts the directory
+  last when a generated file has the path of a Ruby library file, such as
+  `net/http.rb` for a class `net.Http`.
+- Require the loader, not one class file. A class file does not load the types
+  that only its method bodies use, so a call can raise `uninitialized constant`.
 - Haxe names do not change. `Type.getClassName` still answers `"app.Report"`,
   and `Type.resolveClass("app.Report")` finds `MyLib::App::Report`.
   Ruby's own reflection shows the Ruby name: `Module#name` answers
@@ -476,7 +576,7 @@ Without the define, both outputs declare the same top-level constants:
   replaced Ruby class, so `Type.enumEq` no longer finds it equal to the same
   value made after.
 - Two of your own types with the same Haxe name are one Ruby class.
-- Both loaders put their directory first on `$LOAD_PATH`.
+- Both loaders put their directory on `$LOAD_PATH`, normally first.
 
 Two outputs with the same root are one namespace, as two outputs without a
 root are. The runtime check above then works the same way, below the root.
@@ -518,6 +618,9 @@ metadata stays when that code:
 - calls `Type` or `Reflect` functions that read the metadata
   (`Type.getClassName`, `Reflect.field`) or that can create any object
   (`Type.createInstance`), or `haxe.Json.stringify`;
+- calls `Type.resolveClass` or `Type.resolveEnum` in a program with a class
+  whose Ruby constant is not spelled like its Haxe path: a private class, a
+  name with an underscore (`Foo_Bar`), or a reserved name (`Queue_`);
 - reads a field of a `Dynamic` value, or a field of a structure type whose
   fields an object of the program also has.
 
@@ -724,7 +827,7 @@ entrypoints are:
 
 ```bash
 bin/rails generate hxruby:install MyApp
-bin/rails generate hxruby:scaffold Todo title:String isCompleted:Bool --controller
+bin/rails generate hxruby:scaffold Todo 'title:string!' done:boolean
 bin/rails generate hxruby:adopt --service LegacyPriceFormatter
 bin/railshx-dev # or: bundle exec rake hxruby:dev
 bundle exec rake hxruby:doctor
@@ -732,17 +835,179 @@ bundle exec rake hxruby:check
 RAILS_ENV=production bundle exec rake hxruby:production
 ```
 
+### Your First Pages
+
+These commands give pages that list, show, create, edit, and delete trips:
+
+```bash
+bin/rails generate hxruby:scaffold City 'name:string!'
+bin/rails generate hxruby:scaffold Trip 'title:string!' 'seats:integer!' 'city:references!'
+bundle exec rake hxruby:compile
+bin/rails db:migrate
+bin/rails server
+```
+
+Open `/trips/new`. The scaffold has the seven actions of `rails generate
+scaffold`. This is the create action, and the fields that it accepts:
+
+<!-- scaffold: src_haxe/controllers/TripsController.hx -->
+```haxe
+	public function create() {
+		var trip = Trip.build(tripParams());
+		if (trip.save()) {
+			redirectToLocation(Routes.tripPath(trip.id), {notice: "Trip was successfully created."});
+		} else {
+			renderView(NewView, {trip: trip, cities: cities()}, {status: Status.unprocessableEntity});
+		}
+	}
+```
+
+<!-- scaffold: src_haxe/controllers/TripsController.hx -->
+```haxe
+	function tripParams() {
+		return permit(Trip, [title, seats, cityId]);
+	}
+```
+
+A trip that is not valid shows the form again, with the values and the messages.
+The pages for a new trip and for a change share one form:
+
+<!-- scaffold: src_haxe/views/trips/FormView.hx -->
+```haxe
+package views.trips;
+
+import models.City;
+import models.Trip;
+import rails.action_view.HtmlNode;
+import routes.Routes;
+
+@:railsTemplate("controllers/trips/_form")
+class FormView {
+	public static function render(trip:Trip, cities:Array<City>):HtmlNode {
+		return <form_with model=${trip} url=${trip.persisted() ? Routes.tripPath(trip.id) : Routes.tripsPath()}>
+			<div>
+				<field_label name=${Trip.f.title} style="display: block">Title</field_label>
+				<text_field name=${Trip.f.title} />
+				<field_errors name=${Trip.f.title} style="color: red" />
+			</div>
+			<div>
+				<field_label name=${Trip.f.seats} style="display: block">Seats</field_label>
+				<number_field name=${Trip.f.seats} />
+				<field_errors name=${Trip.f.seats} style="color: red" />
+			</div>
+			<div>
+				<field_label name=${Trip.f.cityId} style="display: block">City</field_label>
+				<select name=${Trip.f.cityId} options=${cities} value=${City.f.id} label=${City.f.name} prompt="Choose a city" />
+				<field_errors name=${Trip.a.city} style="color: red" />
+			</div>
+			<submit>Save trip</submit>
+		</form_with>;
+	}
+}
+```
+
+The compiler knows the columns, the routes, and the values that each view takes.
+Rename a column of `Trip`, and the compile names each input, permit list, and
+test that still has the old name.
+
+`bin/rails test` runs the generated tests. More about the scaffold is in
+[RailsHx Generator Workflows](railshx-generator-workflows.md#scaffold).
+
 To add RailsHx to an application that already exists, follow
 [Add RailsHx To An Existing Rails App](add-railshx-to-an-existing-app.md). It
 goes from the release files to the first typed controller and view, one step
 at a time. The complete command and ownership contract lives in
 [RailsHx Generator Workflows](railshx-generator-workflows.md).
 
-For failures, use Haxe/HHX locations from compile diagnostics and generated
-Ruby/ERB paths from server backtraces. [Debugging Generated Applications](debugging.md)
-documents the ownership lookup and the current source-correlation limits.
+For failures, use Haxe/HHX locations from compile diagnostics and from the
+server backtraces, which name the generated line and the Haxe line.
+[Debugging Generated Applications](debugging.md) shows both and lists the limits.
 If a coding agent writes the code, give it
 [Working With Coding Agents](agent-workflow.md).
+
+## Set Up Your Editor
+
+Completion, types under the cursor, "go to definition", and "find usages" come
+from the Haxe compiler. In Visual Studio Code, install the extension
+`nadako.vshaxe`.
+
+A Rails app has two builds: `build.hxml` for the server code, and
+`build-client.hxml` for the browser code. The extension uses one build at a
+time. It must know which files belong to which build, and where the `hxruby` gem
+is, because the browser build reads files from the gem. Rake sets that path for
+its own compiles only.
+
+1. Find the directory of the gem:
+
+   ```bash
+   bundle show hxruby
+   ```
+
+2. Write `.vscode/settings.json`. Put the directory in `HXRUBY_GEM_ROOT`:
+
+   ```json
+   {
+     "haxe.executable": {
+       "path": "haxe",
+       "env": { "HXRUBY_GEM_ROOT": "/path/to/the/hxruby/gem" }
+     },
+     "haxe.configurations": [
+       {
+         "label": "Browser code",
+         "args": ["build-client.hxml"],
+         "files": ["src_haxe/client/**/*.hx"]
+       },
+       {
+         "label": "Server code",
+         "args": ["build.hxml"],
+         "files": ["src_haxe/**/*.hx"]
+       }
+     ]
+   }
+   ```
+
+   Keep the browser entry first. The extension uses the first entry that matches
+   the open file. It starts the Haxe server again when the entry changes, so the
+   first answer after that takes some seconds.
+
+   `build-client.hxml` finds two libraries through `haxe_libraries/`, which only
+   the lix `haxe` command reads. With plain Haxe, write these `args` in the
+   browser entry, with the directory of the gem two times:
+
+   ```json
+   ["-cp", "src_haxe",
+    "-cp", "/path/to/the/hxruby/gem/std",
+    "-cp", "/path/to/the/hxruby/gem/vendor/genes/src",
+    "-D", "js-es=6",
+    "--macro", "rails.macros.HotwireContractMacro.enable()",
+    "-main", "client.Boot",
+    "-js", "app/javascript/railshx/app.js"]
+   ```
+
+3. Do not commit the file when your team installs the gem in different
+   directories.
+
+When you open the project, the extension runs one compile of the active build to
+fill its cache. That compile uses `--no-output`, so it changes no file. You can
+use the same option to check the code without writing Ruby, for example in CI:
+
+```bash
+haxe build.hxml --no-output
+```
+
+It reports each error and warning of an ordinary compile, and it fails when an
+ordinary compile fails.
+
+In a view, completion also works between the attributes of a tag. For
+`<link_to |>` it lists `url`, `text`, and the attributes of a link, and for
+`<partial |/>` only `template` and `locals`. The list is a help and not a rule:
+an HTML tag accepts other names too, such as your own `data-` attributes.
+
+Other editors need the same two things: the `.hxml` file of the build, and
+`HXRUBY_GEM_ROOT` in the environment.
+
+If a syntax error is in another file that your file needs, Haxe gives no
+completion until you correct it. Most other errors stay in their own file.
 
 ## Where To Go Next
 

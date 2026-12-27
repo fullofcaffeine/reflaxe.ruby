@@ -71,7 +71,7 @@ class RubyASTValidator {
 					}
 				}
 			case RubyIndex(_, _):
-			case RubyMember(_, name):
+			case RubyMember(_, name) | RubySafeMember(_, name):
 				requireMemberName(name, "Ruby member");
 			case RubyBinary(_, _, _) | RubyUnary(_, _) | RubyConditional(_, _, _) | RubyBegin(_) | RubyRaise(_):
 			case RubyBeginRescue(body, rescues):
@@ -165,6 +165,10 @@ class RubyASTValidator {
 			case RubyNoop | RubyComment(_) | RubyRawStatement(_):
 			case RubyStatementSequence(body):
 				requireList(body, "a Ruby statement sequence");
+			case RubyLocated(position, _):
+				if (position == null || position.line < 1) {
+					fail("a located statement needs a file and a line");
+				}
 			case RubyModuleDecl(name, _) | RubyClassDecl(name, _):
 				requireDeclarationContext(context);
 				requireName(name, "declaration");

@@ -34,6 +34,14 @@
       "reason": "Haxe 4.3 types a custom target with the static platform flag: #if static is true, and an inlined function does not replace a null Int, Float, or Bool argument with the parameter default. The values stay those of a dynamic target."
     },
     {
+      "fixture": "static_init_dispatch_statics",
+      "profiles": ["ruby_first", "portable"],
+      "status": "DIFF",
+      "intentional": true,
+      "doc": "docs/compiler-correctness.md#static-initialization-order",
+      "reason": "A static initializer calls an instance method that reads a static variable of a class that Haxe initializes later. Haxe reads null; Ruby loads that class first and reads the value. A program that works keeps its load order for all of 1.x."
+    },
+    {
       "fixture": "std_println_trim_profile",
       "profiles": ["ruby_first"],
       "status": "DIFF",

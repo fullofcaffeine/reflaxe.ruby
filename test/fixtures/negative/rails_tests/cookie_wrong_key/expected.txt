@@ -1,0 +1,9 @@
+compile fails
+Main.hx:13: characters 32-44 : String should be rails.action_controller.CookieKey
+Main.hx:13: characters 32-44 : ... For function argument 'key'
+Main.hx:14: characters 32-49 : rails.action_controller.FlashKey should be rails.action_controller.CookieKey
+Main.hx:14: characters 32-49 : ... For function argument 'key'
+Main.hx:15: characters 45-57 : CookieKey.of needs the name of the cookie as a text of lowercase letters, digits and underscores, for example CookieKey.of("todo_filter").
+Main.hx:16: characters 13-47 : Null<String> should be Int
+Main.hx:16: characters 13-47 : ... For function argument 'actual'
+Main.hx:17: characters 14-17 : rails.test.RequestCookies has no field set (Suggestion: get)

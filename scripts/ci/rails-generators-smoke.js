@@ -22,6 +22,7 @@ console.log("[rails-generators] OK");
 function noRailsSmokeSource() {
   return String.raw`
 require "fileutils"
+require "stringio"
 require "tmpdir"
 require "stringio"
 
@@ -50,7 +51,15 @@ module Rails
         end
       end
 
-      attr_accessor :destination_root, :options
+      attr_accessor :destination_root, :options, :behavior, :said
+
+      def say_status(status, path, _color)
+        (self.said ||= []) << [status, path]
+      end
+
+      def say(text)
+        (self.said ||= []) << text
+      end
 
       def initialize(args = [], options = {}, _config = nil)
         @options = options
@@ -163,6 +172,36 @@ begin
   assert(File.exist?(File.join(temp, "mailer", "src_haxe", "views", "user_mailer", "WelcomeEmailHtmlView.hx")), "mailer generator did not write HHX html view")
   assert(File.exist?(File.join(temp, "mailer", "src_haxe", "previews", "UserMailerPreview.hx")), "mailer generator did not write preview")
   assert(File.exist?(File.join(temp, "mailer", "test_haxe", "mailers", "UserMailerHaxeTest.hx")), "mailer generator did not write Haxe-authored Rails test")
+
+  # Rails lists --pretend for each generator, and the option wrote the files.
+  Dir.mktmpdir do |dir|
+    pretend = Hxruby::ScaffoldGenerator.new(["Todo", "title:String"], {"controller" => true, "pretend" => true})
+    pretend.destination_root = dir
+    pretend.generate_scaffold
+    assert(Dir.empty?(dir), "scaffold generator wrote files with --pretend")
+    assert(pretend.said.include?([:create, "src_haxe/models/Todo.hx"]), "scaffold generator did not list its files as Rails does")
+    assert(pretend.said.last == "No file changed, because of --pretend.", "scaffold generator did not say that --pretend changed nothing")
+
+    # bin/rails destroy runs the same method, and it wrote the files again.
+    {Hxruby::ScaffoldGenerator => :generate_scaffold, Hxruby::ControllerGenerator => :generate_controller, Hxruby::MailerGenerator => :generate_mailer, Hxruby::ModelGenerator => :generate_model}.each do |klass, method|
+      destroy = klass.new(["Todo", "title"], {})
+      destroy.destination_root = dir
+      destroy.behavior = :revoke
+      begin
+        destroy.public_send(method)
+        abort("[rails-generators] ERROR: #{klass} accepted bin/rails destroy")
+      rescue StandardError => error
+        assert(error.message.include?("cannot remove the files"), "#{klass} did not explain destroy: #{error.message}")
+      end
+      assert(Dir.empty?(dir), "#{klass} wrote files for bin/rails destroy")
+    end
+  end
+
+  rails_views = Hxruby::ControllerGenerator.new(["Admin::Posts", "index"], {"templates" => true, "rails_views" => true, "output" => "rails_views"})
+  rails_views.destination_root = temp
+  rails_views.define_singleton_method(:class_name) { name }
+  rails_views.generate_controller
+  assert(File.read(File.join(temp, "rails_views", "src_haxe", "views", "admin", "posts", "IndexView.hx")).include?('@:railsTemplate("admin/posts/index")'), "controller generator did not forward --rails-views")
 
   template = Hxruby::TemplateGenerator.new(["controllers/todos/_card"], {"output" => "template", "locals" => "title:String"})
   template.destination_root = temp
@@ -282,6 +321,41 @@ expected = {
 expected.each do |klass, namespace|
   actual = klass.namespace
   abort("[rails-generators] ERROR: #{klass} namespace #{actual.inspect} != #{namespace.inspect}") unless actual == namespace
+end
+
+# Rails has a list of its own for the types in name:type. It refused the Haxe
+# spelling of the guides, title:String, and it split decimal{10,2}. So the
+# generators get the arguments as the user wrote them.
+require "stringio"
+require "tmpdir"
+fields = ["title:String", "price:decimal{10,2}", "total:bigint", "user:references"]
+{
+  Hxruby::ModelGenerator => "Todo",
+  Hxruby::ScaffoldGenerator => "Todo",
+  Hxruby::MigrationGenerator => "CreateTodos"
+}.each do |klass, name|
+  Dir.mktmpdir do |dir|
+    capture = lambda do |arguments|
+      original = [$stdout, $stderr]
+      $stdout = $stderr = StringIO.new
+      klass.start([name, *arguments], destination_root: dir)
+      0
+    rescue SystemExit => error
+      error.status
+    ensure
+      $stdout, $stderr = original
+    end
+
+    status = capture.call([*fields, "done:strng"])
+    abort("[rails-generators] ERROR: #{klass} accepted an unknown type") if status == 0
+    abort("[rails-generators] ERROR: #{klass} wrote files for an unknown type") unless Dir.empty?(dir)
+    status = capture.call(fields)
+    abort("[rails-generators] ERROR: #{klass} refused #{fields.join(" ")}") unless status == 0
+    migration = File.read(File.join(dir, "src_haxe", "migrations", "CreateTodos.hx"))
+    ["StringColumn({nullable: false})", "DecimalColumn({precision: 10, scale: 2})", "IntegerColumn({limit: 8})"].each do |column|
+      abort("[rails-generators] ERROR: #{klass} did not write #{column}") unless migration.include?(column)
+    end
+  end
 end
 `;
 }

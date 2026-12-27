@@ -1,0 +1,2 @@
+compile fails
+Main.hx:14: characters 47-64 : [RHX2042] @:railsMigration ChangeDefault of the date column visits.day gives JsonDefault, which only a json or jsonb column can take: Rails raises TypeError or stores other text. Write StringDefault, IntDefault, FloatDefault, or BoolDefault. WrongDefault gives the column this type.

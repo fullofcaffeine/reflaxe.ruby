@@ -1,0 +1,3 @@
+compile fails
+Main.hx:5: characters 15-19 : Class<i18n.Texts> has no field note (Suggestion: notes)
+Main.hx:6: characters 27-32 : i18n._Texts.Texts_notes_index has no field titel

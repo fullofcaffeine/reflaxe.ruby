@@ -1,0 +1,2 @@
+compile fails
+Main.hx:11: characters 87-97 : Rails HHX SVG animation attribute "values" is a list of URLs for "href", so it cannot take a String expression: a value with ";" adds a URL, and a "javascript:" URL runs as script when a person clicks the link. Write the list as a literal, use one <set attributeName="href" to=${SafeUrl.checked(value)} begin="..." /> for each URL, or mark a reviewed list with SafeUrl.unchecked(value).

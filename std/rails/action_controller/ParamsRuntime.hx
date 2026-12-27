@@ -13,4 +13,12 @@ package rails.action_controller;
 extern class ParamsRuntime {
 	public static function mergeField<TModel, TValue>(params:PermittedParams<TModel>, field:rails.active_record.Field<TModel, TValue>,
 		value:TValue):PermittedParams<TModel>;
+
+	/**
+		Permits `filters`, and also each of `columns` with its whole value. The
+		permit macros write this call for the JSON columns of the list. Do not
+		write it yourself: a name in `columns` accepts any JSON.
+	**/
+	@:noCompletion
+	public static function permitWithColumns<TModel>(params:Params, filters:Array<PermitSpec>, columns:Array<String>):PermittedParams<TModel>;
 }

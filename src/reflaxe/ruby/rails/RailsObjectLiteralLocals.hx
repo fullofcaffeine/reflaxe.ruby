@@ -9,6 +9,7 @@ import reflaxe.ruby.compiler.RubyFieldBodies;
 import reflaxe.ruby.compiler.RubyIdentityCarrier;
 import reflaxe.ruby.compiler.RubyMetadataLiterals;
 import reflaxe.ruby.compiler.RubyStructureFieldAccess;
+import reflaxe.ruby.compiler.RubyTypeSnapshots;
 import reflaxe.ruby.naming.RubyNaming;
 
 /** A view that reads structure locals: the first field read of each local, by its Rails name. **/
@@ -47,7 +48,7 @@ class RailsObjectLiteralLocals {
 		var classes = [
 			for (moduleType in types)
 				switch (moduleType) {
-					case TClassDecl(_.get() => classType) if (!classType.isExtern):
+					case TClassDecl(RubyTypeSnapshots.classOf(_) => classType) if (!classType.isExtern):
 						classType;
 					case _:
 						continue;
@@ -131,7 +132,8 @@ class RailsObjectLiteralLocals {
 	/** The path of a `Template.named(path)` or `Component.named(path, slot)` call, which `Template.of` and `Component.of` write. **/
 	static function referencePath(expr:TypedExpr):Null<String> {
 		return switch (RubyMetadataLiterals.unwrapTypedExpr(expr).expr) {
-			case TCall({expr: TField(_, FStatic(_.get() => {pack: ["rails", "action_view"], name: "Template" | "Component"}, _))}, args) if (args.length > 0):
+			case TCall({expr: TField(_, FStatic(RubyTypeSnapshots.classOf(_) => {pack: ["rails", "action_view"], name: "Template" | "Component"}, _))}, args)
+				if (args.length > 0):
 				RubyMetadataLiterals.typedStringLiteral(args[0]);
 			case _: null;
 		}

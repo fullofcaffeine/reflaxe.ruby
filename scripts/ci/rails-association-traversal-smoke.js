@@ -117,13 +117,13 @@ function checkNestedCriteriaColumnTypes() {
     fail("The nested criteria fixture should compile without RHX2016: every column type is resolvable from its source.");
   }
   const queries = readFileSync(join(workRoot, "nested_valid", "app", "lib", "railshx", "generated", "reports", "owner_queries.rb"), "utf8");
-  if (!queries.includes('Owner.where(items: {kind: "box", label: {text: "fragile"}}).count()') || !queries.includes('Owner.where(tier: "gold").count()')) {
+  if (!queries.includes('Owner.joins(:items).where(items: {kind: "box", label: {text: "fragile"}}).count()') || !queries.includes('Owner.where(tier: "gold").count()')) {
     process.stderr.write(queries);
     fail("The nested criteria fixture should emit an ordinary nested ActiveRecord where.");
   }
 
   const child = readFileSync(join(workRoot, "nested_valid", "app", "models", "child.rb"), "utf8");
-  if (!child.includes('Parent.where(children: {grade: "top"}).count()') || !child.includes('Household.where(children: {grade: "top"}).count()')) {
+  if (!child.includes('Parent.joins(:children).where(children: {grade: "top"}).count()') || !child.includes('Household.joins(:children).where(children: {grade: "top"}).count()')) {
     process.stderr.write(child);
     fail("The private column criteria of family.Child should emit an ordinary nested ActiveRecord where.");
   }

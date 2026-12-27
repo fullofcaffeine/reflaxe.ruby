@@ -11,6 +11,9 @@ import ruby.Regexp as RubyRegexp;
 	replacement path is kept here so constructor-created and `~/.../` regexes
 	share the same Haxe-facing contract.
 
+	The pattern syntax differs in a few places too, such as `(?s)`, `^`, and named
+	groups. `HXRuby.regexp_source` writes a Haxe pattern for Ruby.
+
 	This remains a semantic adapter rather than an alias for `ruby.Regexp`:
 	EReg owns stateful match accessors, `matchSub`, and `g` behavior. Only native
 	escaping and the internal `MatchData` value use the public typed facades,
@@ -25,7 +28,7 @@ class EReg {
 		this.pattern = pattern;
 		this.options = options;
 		this.global = options.indexOf("g") != -1;
-		var source = options.indexOf("m") == -1 ? stringAnchors(pattern) : pattern;
+		var source:String = untyped __ruby__("HXRuby.regexp_source({0}, {1})", pattern, options.indexOf("m") != -1);
 		untyped __ruby__("(flags = 0; flags |= Regexp::IGNORECASE if {1}.include?('i'); flags |= Regexp::MULTILINE if {1}.include?('s'); @native_regex = Regexp.new({0}, flags); @match = nil; @last_string = nil; @last_offset = 0; nil)",
 			source, options);
 	}
@@ -115,26 +118,6 @@ class EReg {
 
 	public static function escape(s:String):String {
 		return RubyRegexp.escape(s);
-	}
-
-	/**
-		Rewrites `^` and `$` for a pattern without the Haxe `m` flag.
-
-		Ruby's `^` and `$` match at every line of the subject. Haxe's match only at
-		the string bounds unless `m` is given, so `~/^b$/.match("a\nb\nc")` is
-		false. Ruby spells those bounds `\A` and `\Z`; `\Z`, like Haxe's `$`, also
-		matches before one final newline. With `m` the pattern is used unchanged,
-		because the Ruby default is already the Haxe multi-line meaning.
-
-		One left-to-right scan takes an escape pair (`\^`, `\$`, `\\`) or a whole
-		character class (`[^a]`, `[$^]`, `[[:alpha:]$]`) as a single token and
-		leaves it alone, so only a real anchor is replaced. A `]` that opens a class
-		(`[]x]`) gets a backslash, because Ruby warns about the bare form.
-	**/
-	static function stringAnchors(pattern:String):String {
-		return
-			untyped __ruby__("(begin {0}.gsub(/\\\\.|\\[\\^?\\]?(?:\\\\.|\\[:\\^?\\w+:\\]|[^\\]\\\\])*\\]|\\^|\\$/m) do |token| if token == '^'; '\\\\A'; elsif token == '$'; '\\\\Z'; elsif token.start_with?('['); token.sub(/\\A(\\[\\^?)\\]/) do Regexp.last_match(1) + '\\\\]' end; else; token; end end end)",
-			pattern);
 	}
 
 	/** Keeps the unsafe raw seam local while proving the native carrier's shape. **/

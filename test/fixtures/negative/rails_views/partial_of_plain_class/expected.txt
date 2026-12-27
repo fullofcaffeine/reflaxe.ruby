@@ -1,0 +1,2 @@
+compile fails
+Main.hx:9: characters 24-33 : [RHX2008] Template.of/layout expects a class annotated with @:railsTemplate("path"). PlainView has no @:railsTemplate metadata. Add @:railsTemplate("todos/list") and @:railsTemplateAst("render") to PlainView, or pass a class that has them.

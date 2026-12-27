@@ -203,7 +203,7 @@ class Main
     stored = word.then { |string| HXRuby.method_value(string, :charAt, ->(index) { HXRuby.string_char_at(string, index) }) }
     puts(HXRuby.stringify(Main.apply(stored, 1)))
     loose = word.then { |string| HXRuby.method_value(string, :substr, ->(pos, len = nil) { HXRuby.string_substr(string, pos, len) }) }
-    puts(HXRuby.stringify(loose.call(1, 3)))
+    puts(HXRuby.stringify(HXRuby.callable(loose, 2).call(1, 3)))
   end
   def self.loops()
     upper = []
@@ -250,14 +250,14 @@ class Main
     values.each do |value|
       d = value
       text = HXRuby.reflect_field(d, "toString")
-      puts(HXRuby.stringify(text.call()))
+      puts(HXRuby.stringify(HXRuby.callable(text, 0).call()))
     end
     s = "dynamic"
     char_at = HXRuby.reflect_field(s, "charAt")
-    puts(HXRuby.stringify(char_at.call(1)))
+    puts(HXRuby.stringify(HXRuby.callable(char_at, 1).call(1)))
     list = [1]
     push = HXRuby.reflect_field(list, "push")
-    puts(((HXRuby.stringify(push.call(2)) + " ") + HXRuby.stringify(list)))
+    puts(((HXRuby.stringify(HXRuby.callable(push, 1).call(2)) + " ") + HXRuby.stringify(list)))
   end
   def self.statics()
     from_char_code = HXRuby.method_value(nil, :"String.fromCharCode", ->(code) { (code).chr(Encoding::UTF_8) })

@@ -236,6 +236,19 @@ class HXRubyMigrationAdoptionDryRunTest < Minitest::Test
     assert_equal tree_before, tree_snapshot
   end
 
+  def test_explicit_null_true_is_the_operation_without_the_option
+    operations = ["", ", null: true", ", null: false"].map do |option|
+      File.binwrite(File.join(@root, SAFE_RELATIVE_PATH), SAFE_SOURCE.sub(', default: "pending", null: false', option))
+      source = internal_constant(:MigrationSourceReader).new(@root).read(SAFE_RELATIVE_PATH)
+      candidate = internal_constant(:MigrationParser).parse(source)
+      @dry_run_class.new(@root).normalized_operations(candidate).first
+    end
+
+    assert_nil operations[0].fetch("nullable")
+    assert_equal operations[0], operations[1]
+    assert_equal false, operations[2].fetch("nullable")
+  end
+
   def test_unparseable_generated_ruby_fails_closed_and_preserves_the_app
     compiler = CompilerDouble.new(compiled_output("class AddStatusToWidgets; end\n"))
     tree_before = tree_snapshot

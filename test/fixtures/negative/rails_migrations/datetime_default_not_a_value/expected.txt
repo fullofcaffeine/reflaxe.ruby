@@ -1,0 +1,2 @@
+compile fails
+Main.hx:6: characters 119-138 : [RHX2036] @:railsMigration defaultValue "CURRENT_TIMESTAMP" is not a datetime value. Rails does not run it as SQL: it would create the column without this default and report nothing. Write a value such as "2026-01-31 10:20:30", or defaultSql: CurrentTimestamp for the time of the insert.

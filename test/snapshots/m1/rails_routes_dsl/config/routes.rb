@@ -33,6 +33,9 @@ Rails.application.routes.draw do
   scope "/api", module: "api", as: :api do
     get "status", to: "/health#show", as: :status
   end
+  scope "/internal" do
+    get "health", to: "health#show", as: :internal_health
+  end
   controller "health" do
     get "up", to: "health#show", as: :health
   end

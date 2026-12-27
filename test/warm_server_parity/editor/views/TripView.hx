@@ -28,7 +28,7 @@ class TripView {
 			<h1>Réservé 🚆 ${locals.title}: ${ locals.stops.length } stops</h1>
 			<p>${locals.title.toUpperCase()} ${TripText.anchor(locals.title, 2)}</p>
 			<if ${locals.open}>
-				<b>open</b> <i>${locals.stops.length}</i>
+				<b ${TripText.LIST_HOOK}>open</b> <i ${TripText.STATE_HOOK}=${locals.title}>${locals.stops.length}</i>
 			<else>
 				<b>closed</b> <i>${locals.title.length}</i>
 			</if>
@@ -38,7 +38,7 @@ class TripView {
 			<p>${locals.open ? "open" : locals.stops.length > 3 ? "long" : locals.title}</p>
 			<p>${locals.stops.map(item -> item.city).join(", ")}</p>
 			<link_to url=${TripText.STOPS_ID} class=${locals.title}>${locals.title} (${locals.stops.length})</link_to>
-			<partial template=${Template.of(CityView)} locals=${{city: locals.title}} />
+			<partial template=${Template.of(CityView)} locals=${{city: locals.title}} /> <partial template=${CityView} locals=${{city: "Porto"}} />
 			<component component=${RailsComponent.of(StopView, "body")} locals=${{city: locals.title, body: Slot.content()}}>${locals.title}</component>
 		</section>;
 	}

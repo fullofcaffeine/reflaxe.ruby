@@ -1,0 +1,2 @@
+compile fails
+Main.hx:14: characters 48-76 : [RHX2042] @:railsMigration ChangeDefault of the integer column visits.rank gives SqlDefault, which is a date or a time stamp and not a integer. Write a value of the column type, or use ExecuteSql(up, down) for another SQL expression. WrongDefault gives the column this type.

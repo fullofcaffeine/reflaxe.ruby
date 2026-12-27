@@ -1,0 +1,2 @@
+compile fails
+Main.hx:13: characters 44-48 : fixture(User, "ada"): there is no test/fixtures/users.yml or spec/fixtures/users.yml in the project.

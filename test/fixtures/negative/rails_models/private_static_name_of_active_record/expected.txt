@@ -1,0 +1,2 @@
+compile fails
+Main.hx:6: characters 2-40 : Static variable BadTodo.tableName would replace the ActiveRecord class method `table_name`: a static variable of a @:railsModel class becomes the class-level accessor `BadTodo.table_name`, and Rails 8.1.4.1 already defines `ActiveRecord::Base.table_name`. Rename the variable, for example to `defaultTableName`.

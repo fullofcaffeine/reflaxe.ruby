@@ -3,14 +3,25 @@ package rails.macros;
 #if macro
 import haxe.macro.Context;
 import haxe.macro.Expr;
+import reflaxe.macros.EditorRequest;
+import reflaxe.macros.UserCode;
 
 class JobMacro {
-	public static function build():Array<Field> {
+	public static function build():Null<Array<Field>> {
+		return EditorRequest.declare(buildFields);
+	}
+
+	static function buildFields():Null<Array<Field>> {
 		var fields = Context.getBuildFields();
 		var pos = Context.currentPos();
 		var perform = findPerform(fields);
+		var meta = Context.getLocalClass().get().meta;
+		if (perform == null && (!meta.has(":railsJob") || meta.has(":railsSharedParent"))) {
+			// A parent that jobs share: Rails does not run it (`RailsSharedParents`).
+			return fields;
+		}
 		if (perform == null) {
-			Context.error("@:railsJob classes must define an instance perform(...) method. Add `public function perform(...):Void` to this class.",
+			UserCode.fail("@:railsJob classes must define an instance perform(...) method. Add `public function perform(...):Void` to this class.",
 				Context.getLocalClass().get().pos);
 		}
 		addEnqueueStub(fields, "performLater", "perform_later", perform, macro :rails.active_job.Base, false, pos);

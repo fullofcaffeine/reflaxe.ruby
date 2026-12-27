@@ -59,7 +59,7 @@ Current implemented domains:
 - Ruby interop: `ruby.Symbol`, `ruby.Kernel`, `ruby.File`, `ruby.Json`,
   `ruby.Pathname`, `ruby.Dir`, `ruby.FileUtils`, `ruby.Tempfile`, `ruby.URI`,
   `ruby.URIValue`,
-  `ruby.Prelude`, `ruby.StandardError`, `ruby.ArrayPacking`,
+  `ruby.Prelude`, `ruby.Exception`, `ruby.StandardError`, `ruby.ArrayPacking`,
   `ruby.BinaryFormat`, `ruby.BinaryString`, `ruby.Zlib`, `NativeHash`, and
   `NativeIterator`.
 - RailsHx and DeviseHx typed facades, macros, and generated runtime support.
@@ -369,7 +369,7 @@ Every std/runtime change should choose the smallest useful gate set:
   generated Ruby shape changes.
 - `npm run test:stdlib-mvp` for broad std smoke coverage.
 - `npm run test:m1` / `npm run test:m2` for compiler matrix smoke.
-- `npm run test:todoapp-rails` when generated Rails output or Rails runtime
+- `npm run test:rails-integration` when generated Rails output or Rails runtime
   requires change.
 - `npm run test:stdlib-inventory && npm run test:gap-report` when inventory or
   docs change.

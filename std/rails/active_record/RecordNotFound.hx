@@ -8,4 +8,4 @@ package rails.active_record;
 	`rescue_from ActiveRecord::RecordNotFound`.
 **/
 @:native("ActiveRecord::RecordNotFound")
-extern class RecordNotFound {}
+extern class RecordNotFound extends ruby.StandardError {}

@@ -21,6 +21,7 @@ import reflaxe.data.ClassFuncArg;
 import reflaxe.data.ClassFuncData;
 import reflaxe.data.ClassVarData;
 import reflaxe.data.EnumOptionData;
+import reflaxe.macros.TypeNames;
 import reflaxe.output.DataAndFileInfo;
 import reflaxe.output.OutputPath;
 import reflaxe.output.StringOrBytes;
@@ -35,6 +36,7 @@ import reflaxe.ruby.compiler.RubyBuildContext;
 import reflaxe.ruby.compiler.RubyBuildContextResolver;
 import reflaxe.ruby.compiler.RubyArrayLoopLowering;
 import reflaxe.ruby.compiler.RubyBlockSemantics;
+import reflaxe.ruby.compiler.RubyClassFieldLists;
 import reflaxe.ruby.compiler.RubyErasedTypes;
 import reflaxe.ruby.compiler.RubyCallableShape;
 import reflaxe.ruby.compiler.RubyCallableShape.RubyCallableContract;
@@ -49,12 +51,14 @@ import reflaxe.ruby.compiler.RubyDynamicValueSemantics;
 import reflaxe.ruby.compiler.RubyEqualityLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering.RubyExceptionLoweringResult;
+import reflaxe.ruby.compiler.RubyFunctionCalls;
 import reflaxe.ruby.compiler.RubyIdentityCarrier;
 import reflaxe.ruby.compiler.RubyLocalDeclarations;
 import reflaxe.ruby.compiler.RubyLocalNames;
 import reflaxe.ruby.compiler.RubyLocalNames.LocalNameScope;
 import reflaxe.ruby.compiler.RubyInt32Lowering;
 import reflaxe.ruby.compiler.RubyKernelCallLowering;
+import reflaxe.ruby.compiler.RubyKeywordRecords;
 import reflaxe.ruby.compiler.RubyKeywordSemantics;
 import reflaxe.ruby.compiler.RubyMethodFields;
 import reflaxe.ruby.compiler.RubyLoopLowering;
@@ -78,53 +82,79 @@ import reflaxe.ruby.compiler.RubyMetadataLiterals.hasMeta;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.metaStringParam;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.metaStringValue;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.metadataStringLiteral;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.isAbstract;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.staticCallInfo;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.typedStringLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
 import reflaxe.ruby.compiler.RubyReferenceLowering;
+import reflaxe.ruby.compiler.RubySourceMap;
 import reflaxe.ruby.compiler.RubySpecialCalls;
 import reflaxe.ruby.compiler.RubyStageTimes;
 import reflaxe.ruby.compiler.RubyStringConcatSemantics;
 import reflaxe.ruby.compiler.RubySuperCallLowering;
+import reflaxe.ruby.compiler.RubyTypeSnapshots;
 import reflaxe.ruby.compiler.RubyValueTailLowering;
 import reflaxe.ruby.compiler.RubyReflectiveFieldSemantics;
 import reflaxe.ruby.compiler.RubyValueReads;
+import reflaxe.ruby.compiler.RubyWritePlan;
+import reflaxe.ruby.compiler.RubyWritePlan.RailsOutputDetail;
 import reflaxe.ruby.naming.RubyMemberNames;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsActiveJobErrorLowering;
+import reflaxe.ruby.rails.RailsActiveRecordFactoryCall;
 import reflaxe.ruby.rails.RailsActiveRecordResultLowering;
 import reflaxe.ruby.rails.RailsModelShape;
+import reflaxe.ruby.rails.RailsModelTables;
+import reflaxe.ruby.rails.RailsStrongParams;
+import reflaxe.ruby.rails.RailsAssociationColumns;
+import reflaxe.ruby.rails.RailsQueryCalls;
+import reflaxe.ruby.rails.RailsQueryExpressions;
+import reflaxe.ruby.rails.RailsQueryExpressions.RailsQueryExpressionHost;
+import reflaxe.ruby.rails.RailsQueryJoinCheck;
+import reflaxe.ruby.rails.RailsQueryOrder;
+import rails.macros.QueryRefs;
+import reflaxe.ruby.rails.RailsModelContracts;
+import reflaxe.ruby.rails.RailsRouteParams;
 import reflaxe.ruby.rails.RailsRoutesCompiler;
+import reflaxe.ruby.rails.RailsSharedParents;
 import reflaxe.ruby.rails.RailsRuntimeConstants;
 import reflaxe.ruby.rails.RailsStaticReferenceLowering;
 import reflaxe.ruby.rails.RailsStdSupport;
+import reflaxe.ruby.rails.RailsFieldsFor;
+import reflaxe.ruby.rails.RailsFormChoices;
+import reflaxe.ruby.rails.RailsFormChoices.RailsFormChoicesHost;
+import reflaxe.ruby.rails.RailsFormChoices.RailsTemplateAttr;
+import reflaxe.ruby.rails.RailsFormInputs;
 import reflaxe.ruby.rails.RailsTemplateArithmetic;
 import reflaxe.ruby.rails.RailsTemplateCode;
 import reflaxe.ruby.rails.RailsTemplateCode.primary;
 import reflaxe.ruby.rails.RailsTemplateExpressionLowering;
 import reflaxe.ruby.rails.RailsArtifactNamespace;
 import reflaxe.ruby.rails.RailsArtifactPaths;
+import reflaxe.ruby.rails.RailsConstantNames;
 import reflaxe.ruby.rails.RailsCableConnectionIdentifiers;
 import reflaxe.ruby.rails.RailsCallArgumentPlan;
 import reflaxe.ruby.rails.RailsCallArgumentPlan.RailsLocalsArgumentPlan;
 import reflaxe.ruby.rails.RailsCallArgumentPlan.RailsStatusArgumentPlan;
 import reflaxe.ruby.rails.RailsActionVisibility;
 import reflaxe.ruby.rails.RailsControllerLifecycle;
+import reflaxe.ruby.rails.RailsControllerStores;
 import reflaxe.ruby.rails.RailsJobLifecycle;
 import reflaxe.ruby.rails.RailsMailerLifecycle;
 import reflaxe.ruby.rails.RailsMailerPreviewArtifacts;
 import reflaxe.ruby.rails.RailsReservedMethodNames;
-import reflaxe.ruby.rails.RailsColumnInfo;
+import reflaxe.ruby.rails.RailsColumnTypes;
 import reflaxe.ruby.rails.RailsDiagnosticText;
 import reflaxe.ruby.rails.RailsMigrationsCompiler;
 import reflaxe.ruby.rails.RailsOutputOwnership;
-import reflaxe.ruby.rails.RailsOutputOwnership.RailsPlannedOutput;
 import reflaxe.ruby.rails.RailsTestAdapter;
 import reflaxe.ruby.rails.RailsTestArtifacts;
+import reflaxe.ruby.rails.RailsTemplateLiteralText;
 import reflaxe.ruby.rails.RailsTestAssertionLowering;
 import reflaxe.ruby.rails.RailsTestDeclarations;
 import reflaxe.ruby.rails.RailsTestDeclarations.RailsTestDecl;
 import reflaxe.ruby.rails.RailsTestHelpers;
+import reflaxe.ruby.rails.RailsTestRequestLowering;
 import reflaxe.ruby.rails.RailsArtifactConstructors;
 import reflaxe.ruby.rails.RailsViewHelperDiagnostics;
 import reflaxe.ruby.rails.RailsViewHelperInlining;
@@ -133,13 +163,6 @@ import sys.FileSystem;
 import sys.io.File;
 
 using reflaxe.helpers.ClassFieldHelper;
-
-/** Position and manifest labels recorded when a Rails extra file is planned. **/
-typedef RailsOutputDetail = {
-	pos:Position,
-	kind:Null<String>,
-	source:Null<String>
-}
 
 typedef RubyMetadataField = {
 	field:String,
@@ -157,9 +180,13 @@ typedef RailsTemplateScope = {
 	viewHelpers:Map<String, RailsTemplateHelper>,
 	// The helpers whose bodies are being printed, as `Owner.method`.
 	activeHelpers:Array<String>,
+	// True inside an element whose text the browser does not decode, such as `<script>`.
+	?rawText:Bool,
 	?formBuilderName:String,
 	// Model of the enclosing typed `<form_with scope=...>`; null when untyped.
-	?formScopeModel:reflaxe.ruby.rails.RailsFormScopePolicy.RailsFormScopeModel
+	?formScopeModel:reflaxe.ruby.rails.RailsFormScopePolicy.RailsFormScopeModel,
+	// True inside `<form_with model=...>`.
+	?formHasRecord:Bool
 }
 
 typedef RailsComponentRef = {
@@ -202,7 +229,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		identifierName: actionCableConnectionIdentifierName
 	});
 	var railsControllerLifecycle:RailsControllerLifecycle = new RailsControllerLifecycle({metadataValueCode: expr -> metadataValueCode(expr)});
-	var railsMigrations:RailsMigrationsCompiler = new RailsMigrationsCompiler({tableName: railsModelTableName, columnInfo: railsColumnInfoFromField});
+	var railsMigrations:RailsMigrationsCompiler = new RailsMigrationsCompiler({
+		tableName: RailsModelTables.tableName,
+		columnInfo: field -> RailsColumnTypes.info(field, expr -> metadataValueCode(expr))
+	});
 	var requireRegistry:RequireRegistry = new RequireRegistry();
 	var buildContext:RubyBuildContext;
 	var didEmitMain:Bool = false;
@@ -215,11 +245,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static var needsHxException:Bool = false;
 	static var needsActiveRecordMaps:Bool = false;
 	static final railsStdSupport = new RailsStdSupport();
+	// True while `realizeRailsStdType` compiles a deferred std type.
+	static var realizingRailsStd:Bool = false;
 	static var hxrubyCallCount:Int = 0;
 	static var localNameScope:Null<LocalNameScope> = null;
 	static var activeRubyCallableContext:Null<ActiveRubyCallableContext> = null;
 	static var activeRubyMethodName:Null<String> = null;
-	static var shadowedKernelNames:() -> Array<String> = () -> [];
+	static var shadowedKernelNames:(?declaredOnly:Bool) -> Array<String> = (?declaredOnly) -> [];
 	static var currentRailsTestAdapter:RailsTestAdapter = RailsMinitest;
 
 	public function new() {
@@ -251,11 +283,23 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	// Reflaxe calls this once per build, before any type is compiled.
 	override public function filterTypes(moduleTypes:Array<haxe.macro.Type.ModuleType>):Array<haxe.macro.Type.ModuleType> {
 		RubyStageTimes.phase("reflaxe_setup");
-		reflaxe.ruby.compiler.RubyTypeSnapshots.reset();
-		RubyStaticInitOrder.reset(moduleTypes);
+		RubyTypeSnapshots.reset();
+		RubySourceMap.reset(buildContext.railsMode);
+		RubyStaticInitOrder.reset(moduleTypes, method -> compileMethod(method));
+		RubyModuleNesting.reset(moduleTypes, rubyClassConstantPath);
 		RailsRuntimeConstants.reset(moduleTypes);
+		RailsModelContracts.useTypes(moduleTypes);
 		RubyPrivateFields.useTypes(moduleTypes);
 		RubyStructureFieldAccess.useTypes(moduleTypes);
+		RubyFunctionCalls.useTypes(moduleTypes);
+		reflaxe.ruby.compiler.RubyConstantScope.reset(moduleTypes, {
+			ofClass: rubyClassConstantPath,
+			ofEnum: enumRubyConstantPath,
+			ofShell: type -> !RubyTypeShells.writesAll()
+				|| hasRubyNoEmit(type.meta)
+				|| isMacroOnlyRuntimeType(type.pack) ? null : rubyConstantPath(type.pack, type.name),
+			isCompact: type -> railsNativeRubyPath(type) != null
+		});
 		reflaxe.ruby.compiler.RubyReflectionReach.analyze(moduleTypes, buildContext.railsMode);
 		return reflaxe.ruby.rails.RailsObjectLiteralLocals.checked(moduleTypes);
 	}
@@ -274,6 +318,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		railsRoutes.reset();
 		railsStdSupport.reset();
 		requireRegistry = new RequireRegistry();
+		realizingRailsStd = false;
 		didEmitMain = false;
 		needsCoreRuntime = false;
 		needsDataDefine = false;
@@ -288,12 +333,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		RubyValueTailLowering.reset();
 		RubyMemberNames.reset();
 		RubyNaming.resetMemo();
+		RubyStringLiteral.reset();
 		RubyRequireCollector.reset();
 		RubyOutputLayout.reset();
 		RubyNamespaceRoot.reset(buildContext.railsMode);
 		RubyTypeShells.reset(buildContext.railsMode);
 		RubyPrivateFields.reset(isRailsArtifactType);
-		RailsActionVisibility.reset(c -> isRailsControllerType(c) || isRailsMailerType(c) || hasMeta(c.meta, ":railsChannel")
+		RailsActionVisibility.reset(c -> isRailsControllerType(c) || hasMeta(c.meta, ":railsMailer") || hasMeta(c.meta, ":railsChannel")
 			|| hasMeta(c.meta, ":railsMailerPreview"));
 		activeRubyCallableContext = null;
 		activeRubyMethodName = null;
@@ -303,7 +349,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	/** Reflaxe calls this before it visits each type; `-D reflaxe_ruby_stage_times` charges that work to the type's kind. **/
 	override public function setupModule(module:Null<haxe.macro.Type.ModuleType>):Void {
 		super.setupModule(module);
+		reflaxe.ruby.compiler.RubyConstantScope.leave();
 		RubyStageTimes.module(module);
+		RubySourceMap.enterType(module);
 	}
 
 	// Rails mode compiles a std candidate only when the output refers to it: see `RailsStdSupport`.
@@ -345,16 +393,22 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	function realizeRailsStdType(module:haxe.macro.Type.ModuleType):Array<DataAndFileInfo<StringOrBytes>> {
 		var classCount = classes.length;
 		var enumCount = enums.length;
+		realizingRailsStd = true;
 		setupModule(module);
 		switch (module) {
 			case TClassDecl(ref):
 				@:privateAccess reflaxe.ReflectCompiler.transpileClass(ref.get(), this);
 			case TEnumDecl(ref):
 				@:privateAccess reflaxe.ReflectCompiler.transpileEnum(ref.get(), this);
+			case TAbstract(ref) if (RubyTypeShells.isUsed(ref.get().pack, ref.get().name)):
+				compileAbstract(ref.get());
 			case _:
 		}
 		setupModule(null);
-		var files = classes.splice(classCount, classes.length - classCount).concat(enums.splice(enumCount, enums.length - enumCount));
+		realizingRailsStd = false;
+		var files = classes.splice(classCount, classes.length - classCount)
+			.concat(enums.splice(enumCount, enums.length - enumCount))
+			.concat(abstracts.splice(0, abstracts.length));
 		return [for (file in files) RubyOutputIterator.print(currentCompilationContext, file)];
 	}
 
@@ -366,6 +420,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return;
 		}
 		railsMigrations.finish();
+		railsRoutes.params.finish();
+		var contracts = RailsModelContracts.render(rubyClassConstantPath);
+		if (contracts != null) {
+			setRailsExtraFile(RailsModelContracts.PATH, contracts, Context.currentPos(), RailsModelContracts.KIND);
+		}
 		// Rails mode prints the class files before `finalizeRailsStdSupport`
 		// runs, so the typed requires of the application classes are written here.
 		RubyStaticInitOrder.finishPreludes(emittedRubyPaths, requirePreludeStatements, rubyRequireRelativePathFrom, {
@@ -378,6 +437,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	function writeRuntimeAndRunner(railsStdPaths:Array<String>):Void {
 		if (buildContext.railsMode && !buildContext.usesRailsNativeLayout()) {
 			setRailsAutoloadInitializer();
+		}
+		if (buildContext.railsMode) {
+			RailsConstantNames.write(emittedAppRubyPaths, quoteRubyStringForCode, (path, text) -> setRailsExtraFile(path, text, Context.currentPos()));
 		}
 		if (needsCoreRuntime) {
 			setRuntimeExtraFile("core.rb");
@@ -412,19 +474,24 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (needsActiveRecordMaps) {
 			paths.push(outputRelativePath("hxruby/maps.rb", true));
 		}
+		if (RubySourceMap.writesRuntime()) {
+			setRuntimeExtraFile(RubySourceMap.RUNTIME_FILE);
+			paths.push("hxruby/" + RubySourceMap.RUNTIME_FILE);
+		}
 		// Std files load before the app files; RubyStaticInitOrder orders the app files below.
 		paths = paths.concat(railsStdPaths);
-		var lines = RubyOutputLayout.runnerPrelude(requireRegistry.requireValues(), quoteRubyStringForCode, !RubyNamespaceRoot.active());
+		var lines = RubyOutputLayout.runnerPrelude(requireRegistry.requireValues(), quoteRubyStringForCode, !RubyNamespaceRoot.active(), emittedRubyPaths);
 		for (value in requireRegistry.requireRelativeValues().concat([for (path in paths) path.substr(0, path.length - 3)])) {
 			lines.push("require_relative " + quoteRubyStringForCode(value));
 		}
 		for (file in RubyStaticInitOrder.entryFiles(lines, emittedRubyPaths, !buildContext.railsMode, didEmitMain, quoteRubyStringForCode)) {
-			setExtraFile(OutputPath.fromStr(file.path), file.content);
+			setRailsExtraFile(file.path, file.content, Context.currentPos());
 		}
 	}
 
 	public function compileClassImpl(classType:ClassType, varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>):Null<RubyFile> {
 		shadowedKernelNames = RubyKernelCallLowering.shadowedNamesOnUse(classType);
+		reflaxe.ruby.compiler.RubyConstantScope.enter(classType);
 		if (buildContext.railsMode
 			&& railsStdSupport.isCandidate(classType.pack, classType.name, true)
 			&& !isRailsArtifactType(classType)) {
@@ -433,6 +500,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		reflaxe.ruby.compiler.RubyArrayIndexLowering.observeClass(varFields, funcFields, allocateSyntheticLocalName);
 		RubyValueReads.observeMethods(funcFields);
+		railsRoutes.params.jsonApis.collectApi(classType);
 		if (isMacroOnlyRuntimeType(classType.pack)) {
 			return null;
 		}
@@ -491,7 +559,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			moduleRequires.addRequire("action_controller/railtie");
 			return compileRailsControllerImpl(classType, varFields, funcFields, moduleRequires);
 		}
-		if (isRailsMailerType(classType)) {
+		if (hasMeta(classType.meta, ":railsMailer")) {
 			requireRegistry.addRequire("action_mailer/railtie");
 			moduleRequires.addRequire("action_mailer/railtie");
 			return compileRailsMailerImpl(classType, varFields, funcFields, moduleRequires);
@@ -531,8 +599,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var classBody:Array<RubyStatement> = [];
 		if (reflaxe.ruby.compiler.RubyReflectionReach.keepsClassMetadata()) {
 			classBody.push(typeNameMetadata(fullTypeName(classType.pack, classType.name)));
-			classBody = classBody.concat(typeFieldsMetadata(classType, haxeClassFieldNames(varFields, funcFields, false),
-				haxeClassFieldNames(varFields, funcFields, true)));
+			classBody.push(RubyClassFieldLists.metadata(classType, varFields, funcFields, compileExpr));
+			classBody = classBody.concat(RubyMemberNames.reflectionMetadata(classType));
 		}
 		if (isRubyConcern) {
 			classBody.push(RubyModuleMixinDecl(RubyExtendModule, "ActiveSupport::Concern"));
@@ -591,7 +659,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (!RubyStaticInitOrder.deferPrelude(statements, classBody, moduleRequires, classType, !buildContext.railsMode)) {
 			statements = statements.concat(requirePreludeStatements(moduleRequires));
 		}
-		statements.push(wrapInModules(classType.pack, rubyClassDeclaration(classType, classBody)));
+		statements.push(wrapInModules(classType.pack, reflaxe.ruby.compiler.RubyConstantScope.qualify(rubyClassDeclaration(classType, classBody))));
 
 		for (tail in RubyStaticInitOrder.mainScriptStatements(isMain, !buildContext.railsMode, false)) {
 			statements.push(tail);
@@ -661,7 +729,16 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			requireRegistry.collectMeta(abstractType.meta);
 			return null;
 		}
-		if (buildContext.railsMode) {
+		if (buildContext.railsMode && !railsStdSupport.isolating) {
+			var constantPath = rubyConstantPath(abstractType.pack, abstractType.name);
+			if (!railsStdSupport.isCandidate(abstractType.pack, abstractType.name, false)) {
+				return null;
+			}
+			// Written only for `Std.isOfType(x, Int)` and other uses of the type as a value; `realizeRailsStdType` compiles it then.
+			if (realizingRailsStd) {
+				return compileRailsStdType(abstractType.pack, abstractType.name, constantPath, () -> compileAbstractImpl(abstractType));
+			}
+			railsStdSupport.defer(rubyPathOf(abstractType.pack, abstractType.name), constantPath, currentModule, false, classes.length);
 			return null;
 		}
 		RubyTypeShells.declare(abstractType.pack, abstractType.name,
@@ -702,7 +779,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		return [
 			for (implemented in classType.interfaces) {
-				var interfaceType = implemented.t.get();
+				var interfaceType = RubyTypeSnapshots.classOf(implemented.t);
 				RubyModuleMixinDecl(RubyIncludeModule, rubyClassConstantPath(interfaceType));
 			}
 		];
@@ -710,7 +787,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function addHaxeHierarchyRequires(moduleRequires:RequireRegistry, classType:ClassType):Void {
 		if (classType.superClass != null) {
-			var superclass = classType.superClass.t.get();
+			var superclass = RubyTypeSnapshots.classOf(classType.superClass.t);
 			if (!superclass.isExtern) {
 				moduleRequires.addRequireRelative(rubyRequireRelativePathFrom(classType.pack, superclass.pack, superclass.name));
 			}
@@ -719,8 +796,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return;
 		}
 		for (implemented in classType.interfaces) {
-			var interfaceType = implemented.t.get();
-			if (!interfaceType.isExtern) {
+			var interfaceType = RubyTypeSnapshots.classOf(implemented.t);
+			if (!interfaceType.isExtern && !RubyStaticInitOrder.requiredInBody(classType, interfaceType, !activeBuildContext.railsMode)) {
 				moduleRequires.addRequireRelative(rubyRequireRelativePathFrom(classType.pack, interfaceType.pack, interfaceType.name));
 			}
 		}
@@ -786,7 +863,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function addRequireForType(moduleRequires:RequireRegistry, fromClassType:ClassType, type:haxe.macro.Type):Void {
 		switch (TypeTools.follow(type)) {
 			case TInst(classRef, _):
-				var target = classRef.get();
+				var target = RubyTypeSnapshots.classOf(classRef);
 				if (!target.isExtern && !sameClassType(fromClassType, target) && coreRubyTypeName(target.pack, target.name) == null) {
 					moduleRequires.addRequireRelative(rubyRequireRelativePathFrom(fromClassType.pack, target.pack, target.name));
 				}
@@ -834,7 +911,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (classType.superClass == null) {
 			return null;
 		}
-		var superclass = classType.superClass.t.get();
+		var superclass = RubyTypeSnapshots.classOf(classType.superClass.t);
 		if (superclass.isExtern) {
 			return null;
 		}
@@ -845,7 +922,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (classType.superClass == null) {
 			return null;
 		}
-		var superclass = classType.superClass.t.get();
+		var superclass = RubyTypeSnapshots.classOf(classType.superClass.t);
 		if (!superclass.isExtern) {
 			return null;
 		}
@@ -922,32 +999,16 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function rubyExtensionModuleName(expr:haxe.macro.Expr, ?owner:ClassType):Null<String> {
-		var path = metadataTypePath(expr);
+		var path = TypeNames.pathOf(expr);
 		if (path == null) {
 			return null;
 		}
-		return switch (rubyExtensionContractType(path, owner)) {
+		return switch (TypeNames.metadataType(path, owner)) {
 			case TInst(ref, _):
 				var contract = ref.get();
 				rubyMixinModuleName(contract.meta) ?? rubyNativeName(contract.meta) ?? rubyConstantPath(contract.pack, contract.name);
 			case _:
 				null;
-		}
-	}
-
-	static function rubyExtensionContractType(path:String, ?owner:ClassType):Null<haxe.macro.Type> {
-		var resolved = tryGetType(path);
-		if (resolved != null || owner == null || path.indexOf(".") != -1 || owner.module == null || owner.module == "") {
-			return resolved;
-		}
-		return tryGetType(owner.module + "." + path);
-	}
-
-	static function tryGetType(path:String):Null<haxe.macro.Type> {
-		try {
-			return Context.getType(path);
-		} catch (_:Dynamic) {
-			return null;
 		}
 	}
 
@@ -980,17 +1041,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					}
 				}
 				moduleName;
-			case _:
-				null;
-		}
-	}
-
-	static function metadataTypePath(expr:haxe.macro.Expr):Null<String> {
-		return switch (expr.expr) {
-			case EConst(CIdent(name)): name;
-			case EField(target, field):
-				var parent = metadataTypePath(target);
-				parent == null ? null : parent + "." + field;
 			case _:
 				null;
 		}
@@ -1101,7 +1151,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					RubyKernelCallLowering.raiseArgumentError(RubyString("required block missing for " + label), shadowedKernelNames())
 				], null));
 			}
-			var methodBody = entry.concat(RubyDefaultArguments.nilGuards(args)).concat(body);
+			var methodBody = RubySourceMap.method(field.field.pos, entry.concat(RubyDefaultArguments.nilGuards(args)), body);
 			return emitStatic ? RubySingletonMethodDecl(name, args, methodBody) : RubyMethodDecl(name, args, methodBody);
 		}));
 	}
@@ -1221,22 +1271,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function railsScopeLambda(field:ClassFuncData, classType:ClassType):String {
 		return withLocalNameScope([for (arg in field.args) if (arg.tvar != null) arg.tvar], () -> {
-			var args = [
-				for (arg in field.args)
-					arg.tvar == null ? RubyNaming.toLocalName(arg.getName()) : localName(arg.tvar)
-			];
+			var parameters = [for (arg in field.args) methodArgParameter(arg)];
 			var body = [
-				for (line in renderStatements(compileRubyBlockBody(field.expr)))
+				for (line in renderStatements(RubyDefaultArguments.nilGuards(parameters).concat(compileRubyBlockBody(field.expr))))
 					normalizeRailsScopeBody(line, classType)
 			];
-			if (RubyASTPrinter.isInlineBlockBody(body)) {
-				var prefix = args.length == 0 ? " " : "(" + args.join(", ") + ") ";
-				return "->" + prefix + "{ " + body[0] + " }";
-			}
-			var lines = [args.length == 0 ? "lambda do" : "lambda do |" + args.join(", ") + "|"];
-			appendIndentedLines(lines, body, 1);
-			lines.push("end");
-			return lines.join("\n");
+			// Not `lambda do`: in `scope :name, lambda do ... end` Ruby gives the block to `scope`.
+			return RubyASTPrinter.printBlockText([for (parameter in parameters) RubyASTPrinter.printMethodParameter(parameter)], body, true);
 		});
 	}
 
@@ -1259,7 +1300,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			var init = field.field.expr() ?? field.findDefaultExpr();
 			var initExpr = init == null ? compileUntypedDefaultExpr(field.classType, field.field.type,
 				field.getDefaultUntypedExpr()) : compileExpr(RubyValueReads.initialValue(init, field.field.type));
-			var assignment = RubyAssign(RubyInstanceVariable(name), initExpr);
+			var assignment = RubySourceMap.at(init, RubyAssign(RubyInstanceVariable(name), initExpr));
 			modelParts?.push({name: name, assignment: assignment, initialized: init != null});
 			var accessor = RubySingletonClassDecl([RubyAttributeDecl(RubyAttrAccessor, name, RubyPublicMember)]);
 			if (lateInits == null || init == null) {
@@ -1285,43 +1326,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function typeNameMetadata(name:String):RubyStatement {
 		return RubySingletonMethodDecl("__hx_name", [], [RubyExprStatement(RubyString(name))]);
-	}
-
-	static function typeFieldsMetadata(classType:ClassType, instanceNames:Array<String>, staticNames:Array<String>):Array<RubyStatement> {
-		var names = (list:Array<String>) -> RubyArray([for (name in list) RubyString(name)]);
-		var fields = RubySymbolHash([
-			{key: "instance", value: names(instanceNames)},
-			{key: "static", value: names(staticNames)}
-		]);
-		return [RubySingletonMethodDecl("__hx_fields", [], [RubyExprStatement(fields)])].concat(RubyMemberNames.reflectionMetadata(classType));
-	}
-
-	/**
-		The names that `Type.getInstanceFields` or `Type.getClassFields` lists:
-		variables with storage and methods. A property accessor (`get_x`) is a
-		method and is listed, as on every Haxe target (haxe_ruby-jlqg.85).
-	**/
-	static function haxeClassFieldNames(varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>, isStatic:Bool):Array<String> {
-		var names:Array<String> = [];
-		for (field in varFields) {
-			if (field.isStatic == isStatic) {
-				addHaxeClassFieldName(names, field.field.getHaxeName());
-			}
-		}
-		for (field in funcFields) {
-			var name = field.field.getHaxeName();
-			if (field.isStatic == isStatic && name != "new" && name != "__init__") {
-				addHaxeClassFieldName(names, name);
-			}
-		}
-		names.sort(Reflect.compare);
-		return names;
-	}
-
-	static function addHaxeClassFieldName(names:Array<String>, name:String):Void {
-		if (names.indexOf(name) == -1) {
-			names.push(name);
-		}
 	}
 
 	static function compileEnumBody(enumType:EnumType, options:Array<EnumOptionData>):Array<RubyStatement> {
@@ -1379,10 +1383,15 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		// Std candidates are pruned by reference instead, so an interface such as
 		// haxe.IMap survives. Other std classes here are the erased `rails.*` facades.
 		var std = RailsStdSupport.isStdRubyType(classType.pack, classType.name);
+		if (std) {
+			railsStdSupport.registerDroppedFacade(classType, rubyClassConstantPath(classType), fullTypeName(classType.pack, classType.name));
+		}
 		// An inline-only class that code still names keeps its constant.
 		return !railsStdSupport.isolating
 			&& (std
-				|| (RubyErasedTypes.isInlineOnlySupportType(varFields, funcFields) && !RailsRuntimeConstants.isNamedByCode(classType)));
+				|| (reflaxe.ruby.compiler.RubyClassInit.codeOf(classType) == null
+					&& RubyErasedTypes.isInlineOnlySupportType(varFields, funcFields)
+					&& !RailsRuntimeConstants.isNamedByCode(classType)));
 	}
 
 	static function isRailsArtifactType(classType:ClassType):Bool {
@@ -1393,7 +1402,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			|| hasMeta(classType.meta, ":railsTemplate")
 			|| hasMeta(classType.meta, ":railsModel")
 			|| isRailsControllerType(classType)
-			|| isRailsMailerType(classType)
+			|| hasMeta(classType.meta, ":railsMailer")
 			|| hasMeta(classType.meta, ":railsJob")
 			|| hasMeta(classType.meta, ":railsChannel")
 			|| hasMeta(classType.meta, ":railsCableConnection");
@@ -1403,14 +1412,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return hasMeta(classType.meta, ":railsController") || hasMeta(classType.meta, ":railsApplicationController");
 	}
 
-	static function isRailsMailerType(classType:ClassType):Bool {
-		return hasMeta(classType.meta, ":railsMailer") || inheritedRailsMailerSuperclass(classType) != null;
-	}
-
 	static function inheritedRailsMailerSuperclass(classType:ClassType):Null<String> {
 		var superClass = classType.superClass;
 		while (superClass != null) {
-			var superType = superClass.t.get();
+			var superType = RubyTypeSnapshots.classOf(superClass.t);
 			var superclass = metaStringParam(superType.meta, ":railsMailerSuperclass", 0);
 			if (superclass != null) {
 				return superclass;
@@ -1457,11 +1462,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		needsHxException = needsHxException || plan.needs.hxException;
 		requireRegistry.addAll(plan.needs.requires);
 		// The legacy layout loads the whole runtime in `hxruby_autoload.rb`.
-		if (plan.kept.length > 0 || (plan.viewsUseRuntime && buildContext.usesRailsNativeLayout())) {
+		if (plan.kept.length > 0
+			|| (buildContext.usesRailsNativeLayout() && RailsStdSupport.loadsRuntime(plan, needsHxException, needsActiveRecordMaps))) {
 			var runtime = RailsStdSupport.runtimeFiles(needsCoreRuntime, needsDataDefine, needsHxException);
 			setRailsExtraFile(RailsStdSupport.INITIALIZER_PATH,
-				RailsStdSupport.initializer(outputRelativeDir(null, false), [for (file in runtime) outputRelativePath(file, true)], plan.kept,
-					quoteRubyStringForCode),
+				RailsStdSupport.initializer(outputRelativeDir(null, false), [for (file in runtime) outputRelativePath(file, true)], plan.kept, !needsHxException
+					&& !plan.filesUseRuntime, quoteRubyStringForCode),
 				Context.currentPos());
 		}
 		writeRuntimeAndRunner(plan.kept);
@@ -1570,6 +1576,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return buildContext.usesRailsNativeLayout() ? rubyClassConstantPath(classType) : RubyNaming.toConstantName(classType.name);
 	}
 
+	function railsClassLine(classType:ClassType, railsBase:String):String {
+		var parent = RailsSharedParents.superclass(classType, railsBase, type -> rubyNativeName(type.meta) ?? rubyClassConstantPath(type));
+		return "class " + railsArtifactClassName(classType) + " < " + parent;
+	}
+
 	function railsArtifactStatement(classType:ClassType, statement:RubyStatement):RubyStatement {
 		return buildContext.usesRailsNativeLayout() ? statement : wrapInModules(classType.pack, statement);
 	}
@@ -1622,7 +1633,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return "ActionController::Base";
 		}
 		if (classType.superClass != null) {
-			var superclass = classType.superClass.t.get();
+			var superclass = RubyTypeSnapshots.classOf(classType.superClass.t);
 			if (fullTypeName(superclass.pack, superclass.name) != "rails.action_controller.Base") {
 				return rubyNativeName(superclass.meta) ?? rubyClassConstantPath(superclass);
 			}
@@ -1640,6 +1651,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var lifecycle = RailsControllerLifecycle.declaration(varFields);
 		validateRequiredControllerFilters(lifecycle, funcFields);
+		railsRoutes.params.collect(classType, lifecycle, funcFields);
 		RailsArtifactConstructors.check(RailsConstructedArtifact.Controller, funcFields);
 		var body:Array<String> = [];
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
@@ -1688,8 +1700,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			body.push("# Rails mailer generated by reflaxe.ruby");
 		}
 
-		var superclass = inheritedRailsMailerSuperclass(classType) ?? "ActionMailer::Base";
-		var lines = ["class " + railsArtifactClassName(classType) + " < " + superclass];
+		var lines = [
+			railsClassLine(classType, inheritedRailsMailerSuperclass(classType) ?? "ActionMailer::Base")
+		];
 		for (line in body) {
 			lines.push("  " + line);
 		}
@@ -1723,7 +1736,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			body.push("# Rails job generated by reflaxe.ruby");
 		}
 
-		var lines = ["class " + railsArtifactClassName(classType) + " < ActiveJob::Base"];
+		var lines = [railsClassLine(classType, "ActiveJob::Base")];
 		for (line in body) {
 			lines.push("  " + line);
 		}
@@ -1756,7 +1769,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			body.push("# Rails ActionCable channel generated by reflaxe.ruby");
 		}
 
-		var lines = ["class " + railsArtifactClassName(classType) + " < ActionCable::Channel::Base"];
+		var lines = [railsClassLine(classType, "ActionCable::Channel::Base")];
 		for (line in body) {
 			lines.push("  " + line);
 		}
@@ -1903,10 +1916,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		reflaxe.ruby.rails.RailsAssociationValidator.validateModel(classType);
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var body:Array<String> = [];
-		var tableName = railsModelTableName(classType);
+		var tableName = RailsModelTables.tableName(classType);
 		if (tableName != null) {
 			body.push("self.table_name = " + quoteRubyStringForCode(tableName));
 		}
+		body = body.concat(buildContext.usesRailsNativeLayout() ? RailsArtifactNamespace.modelNameLines(rubyClassConstantPath(classType)) : []);
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
 		body = body.concat(railsClassMacroLines(classType));
 		// Static variables: `RailsModelStatics` owns the selection and the Ruby shape.
@@ -1914,7 +1928,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		for (field in reflaxe.ruby.rails.RailsModelStatics.emitted(varFields)) {
 			compileVarField(field, null, staticParts);
 		}
-		var staticLines = reflaxe.ruby.rails.RailsModelStatics.lines(staticParts, RubyStaticInitOrder.placement(classType, false));
+		var staticLines = reflaxe.ruby.rails.RailsModelStatics.lines(staticParts, RubyStaticInitOrder.placement(classType, false),
+			RubyStaticInitOrder.classInitStatements(classType));
 		body = body.concat(staticLines.beforeMethods);
 		for (field in varFields) {
 			if (hasMeta(field.field.meta, ":belongsTo")) {
@@ -1940,6 +1955,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				body.push("has_many_attached :" + RubyNaming.toMethodName(field.field.name));
 			}
 		}
+		body = body.concat(rails.macros.NestedAttributes.lines([for (field in varFields) field.field]));
 		for (field in varFields) {
 			if (hasMeta(field.field.meta, ":railsEnum")) {
 				body.push("enum :" + RubyNaming.toMethodName(field.field.name) + ", " + railsEnumOptions(field.field.meta));
@@ -1947,10 +1963,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		for (field in funcFields) {
 			if (hasMeta(field.field.meta, ":railsScope")) {
-				body.push(compileRailsModelScope(field, classType));
+				body = body.concat(compileRailsModelScope(field, classType).split("\n"));
 			}
 			if (hasMeta(field.field.meta, ":railsDefaultScope")) {
-				body.push(compileRailsModelDefaultScope(field, classType));
+				body = body.concat(compileRailsModelDefaultScope(field, classType).split("\n"));
 			}
 		}
 		for (field in varFields) {
@@ -2049,54 +2065,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return lines;
 	}
 
-	static function railsColumnInfo(field:ClassVarData):RailsColumnInfo {
-		return railsColumnInfoFromField(field.field);
-	}
-
-	static function railsColumnInfoFromField(field:haxe.macro.Type.ClassField):RailsColumnInfo {
-		var haxeType = railsColumnTypeLabel(field.type);
-		var explicitDbType = railsColumnStringOption(field.meta, "dbType");
-		var defaultExpr = railsColumnOption(field.meta, "defaultValue");
-		return {
-			haxeName: field.name,
-			rubyName: RubyNaming.toMethodName(field.name),
-			haxeType: haxeType,
-			railsType: explicitDbType != null ? explicitDbType : railsTypeName(haxeType),
-			nullable: railsColumnBoolOption(field.meta, "nullable", isNullableType(field.type)),
-			defaultValue: railsColumnValueOption(field.meta, "defaultValue"),
-			defaultText: defaultExpr == null ? null : metadataStringLiteral(defaultExpr),
-			primaryKey: railsColumnBoolOption(field.meta, "primaryKey", false),
-			index: railsColumnBoolOption(field.meta, "index", false),
-			unique: railsColumnBoolOption(field.meta, "unique", false),
-			dbType: explicitDbType,
-			precision: railsColumnIntOption(field.meta, "precision"),
-			scale: railsColumnIntOption(field.meta, "scale")
-		};
-	}
-
-	static function railsColumnInfoCode(info:RailsColumnInfo):String {
-		var parts = [
-			"name: " + rubySymbolLiteral(info.rubyName),
-			"haxe_name: " + quoteRubyStringForCode(info.haxeName),
-			"ruby_name: " + quoteRubyStringForCode(info.rubyName),
-			"haxe_type: " + quoteRubyStringForCode(info.haxeType),
-			"rails_type: " + rubySymbolLiteral(info.railsType),
-			"nullable: " + (info.nullable ? "true" : "false"),
-			"default: " + (info.defaultValue == null ? "nil" : info.defaultValue),
-			"primary_key: " + (info.primaryKey ? "true" : "false"),
-			"index: " + (info.index ? "true" : "false"),
-			"unique: " + (info.unique ? "true" : "false"),
-			"db_type: " + (info.dbType == null ? "nil" : rubySymbolLiteral(info.dbType))
-		];
-		if (info.precision != null) {
-			parts.push("precision: " + Std.string(info.precision));
-		}
-		if (info.scale != null) {
-			parts.push("scale: " + Std.string(info.scale));
-		}
-		return "{" + parts.join(", ") + "}";
-	}
-
 	static function hasStaticMain(funcFields:Array<ClassFuncData>):Bool {
 		for (field in funcFields) {
 			if (field.isStatic && field.field.name == "main") {
@@ -2145,7 +2113,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			if (loop == null && RubyPatternBindings.declare(exprs, index, localName, currentLocalNames().names)) {
 				continue;
 			}
-			out.push(loop ?? compileStatement(exprs[index]));
+			out.push(RubySourceMap.at(exprs[index], loop ?? compileStatement(exprs[index])));
 		}
 		return normalizeRubyStatements(out);
 	}
@@ -2159,6 +2127,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function compileStatement(expr:TypedExpr):RubyStatement {
+		return RubySourceMap.at(expr, lowerStatement(expr));
+	}
+
+	static function lowerStatement(expr:TypedExpr):RubyStatement {
 		if (expr == null) {
 			return RubyExprStatement(RubyNil);
 		}
@@ -2237,6 +2209,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (expr == null) {
 			return RubyNil;
 		}
+		RubyDynamicValueSemantics.declareParameters(expr);
 		var keywordCarrierExpr = compileActiveRubyKeywordCarrierExpr(expr);
 		if (keywordCarrierExpr != null) {
 			return keywordCarrierExpr;
@@ -2277,8 +2250,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TBinop(OpAssign, lhs = {expr: TArray(_, _)}, rhs): RubyBinary("=", RubyPlaceLowering.read(compilePlace(lhs), hxrubyCall), compileExpr(rhs));
 			case TBinop(OpAssignOp(op), lhs, rhs):
 				RubyPlaceLowering.assignedValue(compilePlace(lhs), compileBinaryOp(op, RubyReflectiveFieldSemantics.compoundRead(lhs), rhs, lhs.t), hxrubyCall);
-			case TBinop(op, lhs, rhs) if (isStringComparison(op, lhs, rhs)):
-				RubyBinary(binopToRuby(op), hxrubyCall(RubyRuntimeHelper.StringCompare, [compileExpr(lhs), compileExpr(rhs)]), RubyInt("0"));
 			case TBinop(op, lhs, rhs): compileBinaryOp(op, lhs, rhs, expr.t);
 			case TUnop(OpIncrement, postFix, inner):
 				compileIncrementExpr(inner, 1, postFix);
@@ -2297,7 +2268,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				RubyLocalNames.blockParameters(currentLocalNames(), [for (arg in fn.args) arg.v],
 					names -> RubyDefaultArguments.functionValue(fn, expr.t, names, compileExpr, compileRubyBlockBody(fn.expr)));
 			case TNew(classRef, _, params):
-				var classType = classRef.get();
+				var classType = RubyTypeSnapshots.classOf(classRef);
+				RailsRuntimeConstants.noteUse(classType, expr.pos);
 				var receiver = RubyReferenceLowering.resolvedOwner(coreRubyTypeName(classType.pack,
 					classType.name) ?? rubyNativeName(classType.meta) ?? rubyClassConstantPath(classType));
 				var constructor = classType.constructor == null ? null : classType.constructor.get();
@@ -2337,8 +2309,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				RubyCall(RubyReferenceLowering.constant(enumRubyConstantPath(enumRef.get())), RubyNaming.toMethodName(field.name),
 					[for (param in params) compileExpr(param)]);
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, [])
-				if (RailsStaticReferenceLowering.token(fullTypeName(classRef.get().pack, classRef.get().name), fieldRef.get().name) != null):
-				RailsStaticReferenceLowering.token(fullTypeName(classRef.get().pack, classRef.get().name), fieldRef.get().name);
+				if (RailsStaticReferenceLowering.token(classRef.toString(), fieldRef.toString()) != null):
+				RailsStaticReferenceLowering.token(classRef.toString(), fieldRef.toString());
 			case TCall({expr: TField(target, access)}, []) if (fieldAccessRawName(access) == "iterator"):
 				// Reflaxe expands Haxe `for` loops into `.iterator()` calls before
 				// Ruby lowering. Route those through the compact runtime bridge so
@@ -2361,18 +2333,21 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				RubyReflectiveFieldSemantics.holdsFunctionValue(access) ? compileFunctionValueCall(callee,
 					params) : RubyPrivateFields.dispatch(access,
 						RailsActionVisibility.reach(access,
-							RubyCall(compileExpr(target), fieldAccessName(access), [for (param in params) compileExpr(param)])));
+							RubyFunctionCalls.methodCall(target, access, compileExpr(target), fieldAccessName(access),
+								[for (param in params) compileExpr(param)], hxrubyCall)));
 			case TCall({expr: TConst(TSuper)}, params):
 				RubyCall(null, "super", [for (param in params) compileExpr(param)]);
 			case TCall(callee, params):
 				compileFunctionValueCall(callee, params);
+			case TField(_, access) if (RailsTestHelpers.variable(access) != null): RailsTestHelpers.variable(access);
 			case TField(_, FEnum(enumRef, field)):
-				RubyCall(RubyReferenceLowering.constant(enumRubyConstantPath(enumRef.get())), RubyNaming.toMethodName(field.name), []);
+				RubyReferenceLowering.enumConstructor(enumRubyConstantPath(enumRef.get()), enumRef.get(), field);
 			case TField(_, _) if (reflaxe.ruby.rails.RailsModelRefValuePolicy.reject(expr)):
 				RubyNil;
 			case TField(_, FStatic(classRef, fieldRef)):
-				var classType = classRef.get();
+				var classType = RubyTypeSnapshots.classOf(classRef);
 				var field = fieldRef.get();
+				RailsRuntimeConstants.noteUse(classType, expr.pos);
 				var owner = coreRubyTypeName(classType.pack, classType.name) ?? rubyNativeName(classType.meta) ?? rubyClassConstantPath(classType);
 				var ownerExpr = RubyReferenceLowering.resolvedOwner(owner);
 				var methodValueContract = isMethodField(field) ? RubyCallableShape.resolve(field, expr.pos, functionArgumentTypes(expr.t)) : null;
@@ -2397,7 +2372,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				RubyCall(compileExpr(target), dynamicMethodFieldValueName(access), []);
 			case TField(target, access) if (access.match(FAnon(_)) || isReflectiveFieldAccess(target, access)):
 				var read = RubyPlaceLowering.read(compilePlace(expr), hxrubyCall);
-				RubyValueReads.needsValue(expr) ? RubyPlaceLowering.neededValue(read, hxrubyCall) : read;
+				RubyPlaceLowering.neededValue(read, RubyValueReads.neededReader(expr), hxrubyCall);
 			case TField(target, access) if (methodFieldValueName(access) != null):
 				compileRubyInstanceMethodValue(target, access, expr.t, expr.pos);
 			case TField(target, access): // A protected or private accessor on another receiver: `__send__`.
@@ -2448,11 +2423,16 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (keywordCarrierTarget != null) {
 			return NativePlace(keywordCarrierTarget);
 		}
+		var templateObjectField = reflaxe.ruby.rails.RailsTemplateRubyScope.objectField(expr, localNameScope?.templateObjects);
+		if (templateObjectField != null) {
+			return NativePlace(RubyLocal(fieldAccessName(templateObjectField)));
+		}
 		return switch (expr.expr) {
 			case TLocal(v): NativePlace(RubyLocal(isCapturedSelfAlias(v) ? "self" : localName(v)));
 			case TArray(target, index): NativePlace(reflaxe.ruby.compiler.RubyArrayIndexLowering.write(target, index, compileExpr, hxrubyRaisingCall));
 			// Reads and writes of a structure or Dynamic field share this place: a Hash index or the hxruby field
 			// helpers (RubyStructureFieldAccess), never `target.name = v`.
+			case TField(_, access) if (RailsTestHelpers.variable(access) != null): NativePlace(RailsTestHelpers.variable(access));
 			case TField(target, access) if (access.match(FAnon(_)) || isReflectiveFieldAccess(target, access)):
 				RubyStructureFieldAccess.place(target, access, compileExpr(target), expr.t);
 			case TField(target, access):
@@ -2672,16 +2652,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			|| isActionCableConnectionParamOwner(owner)
 			|| isActionMailerParamOwner(owner)
 			|| owner == "rails.active_support.EventName"
-			|| owner == "rails.turbo.StreamTarget"
-			|| StringTools.endsWith(owner, ".StreamTarget_Impl_")
-			|| owner == "rails.turbo.StreamName"
-			|| StringTools.endsWith(owner, ".StreamName_Impl_");
+			|| isAbstract(owner, "rails.turbo.StreamTarget")
+			|| isAbstract(owner, "rails.turbo.StreamName");
 	}
 
 	static function findStaticField(type:haxe.macro.Type, name:String):Null<ClassField> {
 		return switch (TypeTools.follow(type)) {
 			case TInst(classRef, _):
-				var classType = classRef.get();
+				var classType = RubyTypeSnapshots.classOf(classRef);
 				var found:Null<ClassField> = null;
 				for (field in classType.statics.get()) {
 					if (field.name == name) {
@@ -2734,17 +2712,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (segments.length == 1 && expectedType != null && typeShortName(expectedType) == segments[0]) {
 			return expectedType;
 		}
-		try {
-			return Context.getType(segments.join("."));
-		} catch (_:Dynamic) {
-			return null;
-		}
+		return TypeNames.find(segments.join("."));
 	}
 
 	static function rubyTypeNameFromType(type:haxe.macro.Type):Null<String> {
 		return switch (TypeTools.follow(type)) {
 			case TInst(classRef, _):
-				var classType = classRef.get();
+				var classType = RubyTypeSnapshots.classOf(classRef);
 				coreRubyTypeName(classType.pack, classType.name) ?? rubyNativeName(classType.meta) ?? rubyClassConstantPath(classType);
 			case TEnum(enumRef, _):
 				var enumType = enumRef.get();
@@ -2766,7 +2740,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function typeShortName(type:haxe.macro.Type):Null<String> {
 		return switch (TypeTools.follow(type)) {
 			case TInst(classRef, _):
-				classRef.get().name;
+				RubyTypeSnapshots.classOf(classRef).name;
 			case TEnum(enumRef, _):
 				enumRef.get().name;
 			case TType(typeRef, _):
@@ -2783,7 +2757,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function typeFullName(type:haxe.macro.Type):Null<String> {
 		return switch (TypeTools.follow(type)) {
 			case TInst(classRef, _):
-				var classType = classRef.get();
+				var classType = RubyTypeSnapshots.classOf(classRef);
 				fullTypeName(classType.pack, classType.name);
 			case TEnum(enumRef, _):
 				var enumType = enumRef.get();
@@ -2822,6 +2796,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (activeSupportPayloadField != null) {
 			return activeSupportPayloadField;
 		}
+		RailsQueryJoinCheck.call(expr);
 		return switch (expr.expr) {
 			case TCall(callee, params):
 				compileSpecialCall(callee, params);
@@ -2853,12 +2828,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		isArrayReceiverFieldAccess: isArrayReceiverFieldAccess,
 		fieldAccessName: fieldAccessName,
 		isPortable: () -> activeBuildContext.isPortable(),
+		inView: isTemplateSubtree,
 		shadowedKernelNames: () -> shadowedKernelNames()
 	}, {
 		rubyInjection: compileRubyInjection,
 		rubyExtensionExpr: compileRubyExtensionExpr,
 		rubyPatch: compileRubyPatchCall,
-		activeRecordRelation: compileActiveRecordRelationCall,
+		activeRecordRelation: reflaxe.ruby.rails.RailsActiveRecordOwner.only(compileActiveRecordRelationCall),
 		activeRecordProjection: compileActiveRecordProjectionStaticCall,
 		activeRecordGroup: compileActiveRecordGroupStaticCall,
 		activeRecordSql: compileActiveRecordSqlStaticCall,
@@ -2871,7 +2847,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		actionMailer: compileActionMailerCall,
 		railsTestAssertion: compileRailsTestAssertionCall,
 		railsTestRequest: compileRailsTestRequestCall,
-		railsTestRequestParams: compileRailsTestRequestParamsCall,
 		railsTestDeclarationOutsideTests: RailsTestAssertionLowering.declarationOutsideTests,
 		actionCableStatic: compileActionCableStaticCall,
 		turboStreams: compileTurboStreamsCall,
@@ -2879,8 +2854,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		activeStorageStatic: compileActiveStorageStaticCall,
 		activeJobStatic: compileActiveJobStaticCall,
 		actionMailerStatic: compileActionMailerStaticCall,
-		railsPermitSpecField: compileRailsPermitSpecField,
-		railsPermitSpecNested: compileRailsPermitSpecNested
+		railsPermitSpecField: params -> RailsStrongParams.field(params, compileExpr),
+		railsPermitSpecNested: params -> RailsStrongParams.nested(params, compileExpr),
+		railsPermitSpecObject: params -> RailsStrongParams.anyObject(params)
 	});
 
 	static function compileSpecialCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
@@ -2893,47 +2869,19 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			printInlineExpr: printInlineExpr,
 			renderRubyProc: expr -> renderRubyBlock(expr, true),
 			renderRubyBlock: expr -> renderRubyBlock(expr),
-			railsStatusArg: railsStatusArg
+			compileBlock: compileRubyBlockNode,
+			railsStatusArg: railsStatusArg,
+			keywordArgs: renderKeywordArgs
 		});
 	}
 
 	static function compileRailsTestRequestCall(info:{owner:String, name:String}, params:Array<TypedExpr>):Null<RubyExpr> {
-		if (info.owner != "rails.test.Request") {
-			return null;
-		}
-		return switch info.name {
-			case "get" | "post" | "patch" | "delete" if (params.length == 1 || params.length == 2):
-				var args = [printInlineExpr(unwrapRubyCarrier(params[0]))];
-				if (params.length == 2) {
-					args = args.concat(renderKeywordArgs(params[1]));
-				}
-				RubyRawExpr(info.name + "(" + args.join(", ") + ")");
-			case "responseBody" if (params.length == 0):
-				RubyRawExpr("response.body");
-			case "responseMediaType" if (params.length == 0):
-				RubyRawExpr("response.media_type");
-			case _:
-				null;
-		}
-	}
-
-	static function compileRailsTestRequestParamsCall(info:{owner:String, name:String}, params:Array<TypedExpr>):Null<RubyExpr> {
-		if (info.owner != "rails.test.RequestParams") {
-			return null;
-		}
-		return switch info.name {
-			case "modelRoot" if (params.length == 2):
-				var root = typedStringLiteral(params[0]);
-				var attrs = activeRecordCriteriaArg(params[1]);
-				if (root == null || attrs == null) {
-					Context.error("RequestParams.model must lower to a literal root and object-literal attrs.", params[0].pos);
-					RubyNil;
-				} else {
-					RubyRawExpr("{" + quoteRubyStringForCode(root) + " => {" + attrs + "}}");
-				}
-			case _:
-				null;
-		}
+		return RailsTestRequestLowering.compile(info.owner, info.name, params, {
+			printInlineExpr: printInlineExpr,
+			printPath: expr -> printInlineExpr(unwrapRubyCarrier(expr)),
+			keywordArgs: renderKeywordArgs,
+			attributes: activeRecordCriteriaArg
+		});
 	}
 
 	static function hxrubyCall(helper:RubyRuntimeHelper, args:Array<RubyExpr>):RubyExpr {
@@ -2958,20 +2906,25 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	/** The Haxe text of a value; RubyStringConcatSemantics decides where `HXRuby.stringify` is needed. **/
 	static function compileRubyStringifyParam(value:TypedExpr):RubyExpr {
-		return RubyStringConcatSemantics.stringify(value, compileExpr, text -> hxrubyCall(RubyRuntimeHelper.Stringify, [text]));
+		return RubyStringConcatSemantics.stringify(value, compileExpr,
+			isTemplateSubtree() ? text -> RailsTemplateExpressionLowering.textOf(value, text,
+				hxrubyCall) : text -> hxrubyCall(RubyRuntimeHelper.Stringify, [text]),
+			isTemplateSubtree() ? "" : "null");
+	}
+
+	/** True while this compiler lowers a part of a view, where null has no text (`templateRubyCode`). **/
+	static function isTemplateSubtree():Bool {
+		return localNameScope?.templateObjects != null;
 	}
 
 	static function isStringExpr(expr:TypedExpr):Bool {
 		return TypeTools.toString(expr.t) == "String";
 	}
 
-	static function isStringComparison(op:haxe.macro.Expr.Binop, lhs:TypedExpr, rhs:TypedExpr):Bool {
-		return switch op {
-			case OpGt | OpGte | OpLt | OpLte: isStringExpr(lhs) && isStringExpr(rhs);
-			case _:
-				false;
-		}
-	}
+	static final RAILS_QUERY_HOST:RailsQueryExpressionHost = {
+		compile: compileExpr,
+		modelPath: model -> rubyNativeName(model.meta) ?? rubyClassConstantPath(model)
+	};
 
 	/** Reached only for the names in `RubySpecialCalls.ACTIVE_RECORD_RELATION_METHODS`; a new case needs its name there. **/
 	static function compileActiveRecordRelationCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
@@ -2988,8 +2941,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				if (criteria != null) {
 					RubyCall(compileExpr(target), fieldAccessRawName(access), [RubyRawExpr(criteria)]);
 				} else if (fieldAccessRawName(access) == "where") {
-					var predicate = activeRecordPredicateArg(params[0]);
-					predicate == null ? null : RubyCall(compileExpr(target), "where", [RubyRawExpr(predicate)]);
+					var predicate = RailsQueryExpressions.predicate(params[0], RAILS_QUERY_HOST);
+					predicate == null ? null : RubyCall(compileExpr(target), "where", [predicate]);
 				} else {
 					null;
 				}
@@ -2999,15 +2952,15 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				if (criteria != null) {
 					RubyRawExpr(printReceiver(target) + ".where.not(" + criteria + ")");
 				} else {
-					var predicate = activeRecordPredicateArg(params[0]);
-					predicate == null ? null : RubyRawExpr(printReceiver(target) + ".where.not(" + predicate + ")");
+					var predicate = RailsQueryExpressions.predicate(params[0], RAILS_QUERY_HOST);
+					predicate == null ? null : RubyCall(RubyMember(compileExpr(target), "where"), "not", [predicate]);
 				}
 			case TField(target, access) if (fieldAccessRawName(access) == "whereExpr" && params.length == 1):
-				var predicate = activeRecordPredicateArg(params[0]);
-				predicate == null ? null : RubyCall(compileExpr(target), "where", [RubyRawExpr(predicate)]);
+				var predicate = RailsQueryExpressions.predicate(params[0], RAILS_QUERY_HOST);
+				predicate == null ? null : RubyCall(compileExpr(target), "where", [predicate]);
 			case TField(target, access) if (fieldAccessRawName(access) == "whereNotExpr" && params.length == 1):
-				var predicate = activeRecordPredicateArg(params[0]);
-				predicate == null ? null : RubyRawExpr(printReceiver(target) + ".where.not(" + predicate + ")");
+				var predicate = RailsQueryExpressions.predicate(params[0], RAILS_QUERY_HOST);
+				predicate == null ? null : RubyCall(RubyMember(compileExpr(target), "where"), "not", [predicate]);
 			case TField(target, access) if (fieldAccessRawName(access) == "whereSql" && params.length == 1):
 				RubyCall(compileExpr(target), "where", [RubyRawExpr(activeRecordSqlArg(params[0]))]);
 			case TField(target, access) if (fieldAccessRawName(access) == "whereNotSql" && params.length == 1):
@@ -3025,31 +2978,25 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				var criteria = activeRecordFieldRangeCriteriaArg(params[0], params[1], params[2]);
 				criteria == null ? null : RubyRawExpr(printReceiver(target) + ".where.not(" + criteria + ")");
 			case TField(target, access) if (isActiveRecordComparisonPredicate(fieldAccessRawName(access)) && params.length == 2):
-				var predicate = activeRecordComparisonPredicateArg(params[0], activeRecordComparisonOp(fieldAccessRawName(access)), params[1]);
-				predicate == null ? null : RubyCall(compileExpr(target), "where", [RubyRawExpr(predicate)]);
+				var predicate = RailsQueryExpressions.comparison(RailsQueryExpressions.column(params[0], RAILS_QUERY_HOST),
+					comparisonName(fieldAccessRawName(access)), params[1], RAILS_QUERY_HOST);
+				predicate == null ? null : RubyCall(compileExpr(target), "where", [predicate]);
 			case TField(target, access) if (isActiveRecordNegatedComparisonPredicate(fieldAccessRawName(access)) && params.length == 2):
-				var predicate = activeRecordComparisonPredicateArg(params[0], activeRecordComparisonOp(fieldAccessRawName(access)), params[1]);
-				predicate == null ? null : RubyRawExpr(printReceiver(target) + ".where.not(" + predicate + ")");
+				var predicate = RailsQueryExpressions.comparison(RailsQueryExpressions.column(params[0], RAILS_QUERY_HOST),
+					comparisonName(fieldAccessRawName(access)), params[1], RAILS_QUERY_HOST);
+				predicate == null ? null : RubyCall(RubyMember(compileExpr(target), "where"), "not", [predicate]);
 			case TField(target, access) if (fieldAccessRawName(access) == "whereNull" && params.length == 1):
 				var criteria = activeRecordFieldNilCriteriaArg(params[0]);
 				criteria == null ? null : RubyCall(compileExpr(target), "where", [RubyRawExpr(criteria)]);
 			case TField(target, access) if (fieldAccessRawName(access) == "whereNotNull" && params.length == 1):
 				var criteria = activeRecordFieldNilCriteriaArg(params[0]);
 				criteria == null ? null : RubyRawExpr(printReceiver(target) + ".where.not(" + criteria + ")");
-			case TField(target, access)
-				if ((fieldAccessRawName(access) == "create"
-					|| fieldAccessRawName(access) == "createBang"
-					|| fieldAccessRawName(access) == "build")
-					&& params.length == 1):
+			case TField(target, access) if (RailsActiveRecordFactoryCall.modelStub(access) != null && params.length == 1):
+				var stub = RailsActiveRecordFactoryCall.modelStub(access);
+				compileRubyReceiverCall(target, stub.rubyName, params, RubyCallableShape.resolve(stub.field, stub.field.pos, [params[0].t]));
+			case TField(target, access) if (["create", "createBang", "build"].contains(fieldAccessRawName(access)) && params.length == 1):
 				var attrs = activeRecordCriteriaArg(params[0]);
-				var methodName = reflaxe.ruby.rails.RailsActiveRecordFactoryCall.methodName(fieldAccessRawName(access));
-				if (attrs != null) {
-					RubyCall(compileExpr(target), methodName, [RubyRawExpr(attrs)]);
-				} else if (reflaxe.ruby.rails.RailsActiveRecordFactoryCall.needsRename(methodName, target)) {
-					RubyCall(compileExpr(target), methodName, [compileExpr(params[0])]);
-				} else {
-					null;
-				}
+				attrs == null ? null : RubyCall(compileExpr(target), RailsActiveRecordFactoryCall.methodName(fieldAccessRawName(access)), [RubyRawExpr(attrs)]);
 			case TField(target, access) if ((fieldAccessRawName(access) == "findBy" || fieldAccessRawName(access) == "find_by")
 				&& params.length == 1):
 				var criteria = activeRecordCriteriaArg(params[0]);
@@ -3064,8 +3011,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				}
 			case TField(target, access) if ((fieldAccessRawName(access) == "order" || fieldAccessRawName(access) == "reorder")
 				&& params.length == 1):
-				var orderArg = activeRecordOrderArg(params[0]);
-				orderArg == null ? null : RubyCall(compileExpr(target), fieldAccessRawName(access), [RubyRawExpr(orderArg)]);
+				var orderArgs = RailsQueryOrder.arguments(params[0], expr -> RailsQueryExpressions.expression(expr, RAILS_QUERY_HOST));
+				orderArgs == null ? null : RubyCallableCall(compileExpr(target), fieldAccessRawName(access), orderArgs);
+			case TField(target, access) if (fieldAccessRawName(access) == "whereAssociationIn" && params.length == 2):
+				RubyCallableCall(compileExpr(target), "where", [
+					RubyKeywordArgument(RailsAssociationColumns.subqueryKey(params[0]), compileExpr(params[1]))
+				]);
+			case TField(target, access) if (RailsQueryCalls.takesParts(access) && params.length == 1):
+				RubyCall(compileExpr(target), fieldAccessRawName(access), RailsQueryCalls.parts(params[0], compileExpr));
 			case TField(target, access) if ((fieldAccessRawName(access) == "orderSql" || fieldAccessRawName(access) == "reorderSql")
 				&& params.length == 1):
 				var methodName = fieldAccessRawName(access) == "orderSql" ? "order" : "reorder";
@@ -3080,12 +3033,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					|| fieldAccessRawName(access) == "average")
 					&& params.length == 1):
 				var fieldName = activeRecordFieldName(params[0]);
-				fieldName == null ? null : RubyCall(compileExpr(target), fieldAccessRawName(access), [RubyRawExpr(":" + RubyNaming.toMethodName(fieldName))]);
+				fieldName == null ? null : RailsActiveRecordResultLowering.columnAggregate(compileExpr(target), fieldAccessRawName(access),
+					RubyNaming.toMethodName(fieldName));
 			case TField(target, access) if (fieldAccessRawName(access) == "select" && params.length == 1):
 				var fieldName = activeRecordFieldName(params[0]);
 				fieldName == null ? null : RubyCall(compileExpr(target), "select", [RubyRawExpr(":" + RubyNaming.toMethodName(fieldName))]);
 			case TField(target, access) if (isActiveRecordAssociationRelationMethod(fieldAccessRawName(access)) && params.length == 1):
 				var associationArg = activeRecordAssociationArg(params[0]);
+				RailsAssociationColumns.rejectJoin(fieldAccessRawName(access), params[0]);
 				associationArg == null ? null : RubyCall(compileExpr(target), activeRecordAssociationRelationMethodName(fieldAccessRawName(access)),
 					[RubyRawExpr(associationArg)]);
 			case TField(target, access) if (fieldAccessRawName(access) == "lock" && params.length <= 1):
@@ -3101,45 +3056,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function compileActiveRecordProjectionStaticCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
 		var info = staticCallInfo(callee);
-		if (info == null || info.owner != "rails.active_record.ProjectionRuntime") {
-			return null;
-		}
-		if (info.name == "pluck" && params.length == 3) {
-			var fieldNames = staticStringArray(params[1]);
-			var keys = staticStringArray(params[2]);
-			if (fieldNames == null || keys == null || fieldNames.length == 0 || fieldNames.length != keys.length) {
-				Context.error("ProjectionRuntime.pluck expects matching static field and key arrays emitted by Projection.pluck.", callee.pos);
-			}
-			var pluckArgs = [
-				for (fieldName in fieldNames)
-					RubyRawExpr(":" + RubyNaming.toMethodName(fieldName))
-			];
-			var rows = RubyCall(compileExpr(params[0]), "pluck", pluckArgs);
-			return RubyLocalNames.syntheticBlockParameter(currentLocalNames(), "projection_row",
-				row -> RailsActiveRecordResultLowering.projection(rows, keys, row, RubyLocalNames.blockLocal(currentLocalNames(), "projection_values")));
-		}
-		if (info.name == "group" && params.length == 4) {
-			var groupField = staticString(params[1]);
-			var keys = staticStringArray(params[2]);
-			var values = staticArrayElements(params[3]);
-			if (groupField == null || keys == null || values == null || keys.length == 0 || keys.length != values.length) {
-				Context.error("ProjectionRuntime.group expects a static group field, matching keys, and expression array emitted by Projection.group.",
-					callee.pos);
-			}
-			var pluckArgs = [];
-			for (value in values) {
-				var arg = activeRecordProjectionArg(value);
-				if (arg == null) {
-					Context.error("ProjectionRuntime.group expects field refs or typed aggregate expressions emitted by Projection.group.", value.pos);
-				}
-				pluckArgs.push(RubyRawExpr(arg));
-			}
-			var grouped = RubyCall(compileExpr(params[0]), "group", [RubyRawExpr(":" + RubyNaming.toMethodName(groupField))]);
-			return RubyLocalNames.syntheticBlockParameter(currentLocalNames(), "projection_row",
-				row -> RailsActiveRecordResultLowering.projection(RubyCall(grouped, "pluck", pluckArgs), keys, row,
-					RubyLocalNames.blockLocal(currentLocalNames(), "projection_values")));
-		}
-		return null;
+		return info == null
+			|| info.owner != "rails.active_record.ProjectionRuntime" ? null : RailsQueryCalls.projection(info.name, callee, params, currentLocalNames(),
+				RAILS_QUERY_HOST);
 	}
 
 	static function compileActiveRecordGroupStaticCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
@@ -3149,29 +3068,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		needsActiveRecordMaps = true;
 		markCoreRuntimeUse();
-		if (info.name == "count" && params.length == 3) {
-			var fieldName = staticString(params[1]);
-			var keyKind = RailsActiveRecordResultLowering.groupCountKeyKind(staticString(params[2]));
-			if (fieldName == null || keyKind == null) {
-				Context.error("GroupRuntime.count expects static field and key-kind strings emitted by Group.count.", callee.pos);
-			}
-			var groupedCount = RubyCall(RubyCall(compileExpr(params[0]), "group", [RubyRawExpr(":" + RubyNaming.toMethodName(fieldName))]), "count", []);
-			return RubyLocalNames.syntheticBlockParameters(currentLocalNames(), ["grouped_count_entry", "grouped_count_map"],
-				names -> RailsActiveRecordResultLowering.groupedCount(groupedCount, keyKind, names[0], names[1]));
-		}
-		if (info.name == "countHaving" && params.length == 4) {
-			var fieldName = staticString(params[1]);
-			var keyKind = RailsActiveRecordResultLowering.groupCountKeyKind(staticString(params[2]));
-			var predicate = activeRecordPredicateArg(params[3]);
-			if (fieldName == null || keyKind == null || predicate == null) {
-				Context.error("GroupRuntime.countHaving expects static field/key strings and a typed predicate emitted by Group.countHaving.", callee.pos);
-			}
-			var grouped = RubyCall(compileExpr(params[0]), "group", [RubyRawExpr(":" + RubyNaming.toMethodName(fieldName))]);
-			var having = RubyCall(grouped, "having", [RubyRawExpr(predicate)]);
-			return RubyLocalNames.syntheticBlockParameters(currentLocalNames(), ["grouped_count_entry", "grouped_count_map"],
-				names -> RailsActiveRecordResultLowering.groupedCount(RubyCall(having, "count", []), keyKind, names[0], names[1]));
-		}
-		return null;
+		return RailsQueryCalls.group(info.name, callee, params, currentLocalNames(), RAILS_QUERY_HOST);
 	}
 
 	static function compileActiveRecordSqlStaticCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
@@ -3187,31 +3084,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TConst(TString(value)): value;
 			case _:
 				null;
-		}
-	}
-
-	static function staticStringArray(expr:TypedExpr):Null<Array<String>> {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TArrayDecl(values):
-				var out:Array<String> = [];
-				for (value in values) {
-					switch (unwrapTypedExpr(value).expr) {
-						case TConst(TString(raw)):
-							out.push(raw);
-						case _:
-							return null;
-					}
-				}
-				out;
-			case _:
-				null;
-		}
-	}
-
-	static function staticArrayElements(expr:TypedExpr):Null<Array<TypedExpr>> {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TArrayDecl(values): values;
-			case _: null;
 		}
 	}
 
@@ -3231,6 +3103,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		if (isActiveStorageAttachablesOwner(info.owner)) {
 			return compileActiveStorageAttachablesStaticCall(info.name, params);
+		}
+		if (info.name == "unchecked" && params.length == 1 && info.owner == "rails.active_storage._SignedId.SignedId_Impl_") {
+			return compileExpr(params[0]); // A signed id is its text.
 		}
 		if (info.owner.indexOf("rails.active_storage") == -1 || params.length < 2) {
 			return null;
@@ -3286,7 +3161,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return null;
 		}
 		var hasMessage = params.length == 1 && !unwrapTypedExpr(params[0]).expr.match(TConst(TNull));
-		return RailsActiveJobErrorLowering.raiseDeserializationError(hasMessage ? compileExpr(params[0]) : null);
+		return RubyKernelCallLowering.qualifyRaise(RailsActiveJobErrorLowering.raiseDeserializationError(hasMessage ? compileExpr(params[0]) : null),
+			shadowedKernelNames(true), false);
 	}
 
 	/** The value of `attach`: an `Attachable`/`Attachables` factory lowers as above, any other value as itself. **/
@@ -3333,11 +3209,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function isActiveStorageAttachableOwner(owner:String):Bool {
-		return owner == "rails.active_storage.Attachable" || StringTools.endsWith(owner, ".Attachable_Impl_");
+		return isAbstract(owner, "rails.active_storage.Attachable");
 	}
 
 	static function isActiveStorageAttachablesOwner(owner:String):Bool {
-		return owner == "rails.active_storage.Attachables" || StringTools.endsWith(owner, ".Attachables_Impl_");
+		return isAbstract(owner, "rails.active_storage.Attachables");
 	}
 
 	/**
@@ -3541,14 +3417,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function isActionMailerAttachmentsOwner(owner:String):Bool {
-		return owner == "rails.action_mailer.Attachments"
-			|| owner == "rails.action_mailer.Attachments.AttachmentsImpl"
-			|| StringTools.endsWith(owner, ".Attachments_Impl_")
-			|| StringTools.endsWith(owner, ".Attachments.AttachmentsImpl");
+		return isAbstract(owner, "rails.action_mailer.Attachments") || owner == "rails.action_mailer.Attachments.AttachmentsImpl";
 	}
 
 	static function isActionMailerAttachmentValueOwner(owner:String):Bool {
-		return owner == "rails.action_mailer.AttachmentValue" || StringTools.endsWith(owner, ".AttachmentValue_Impl_");
+		return isAbstract(owner, "rails.action_mailer.AttachmentValue");
 	}
 
 	static function actionMailerParamKey(expr:TypedExpr):String {
@@ -3621,12 +3494,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function isActionMailerParamOwner(owner:String):Bool {
-		return owner == "rails.action_mailer.MailParam" || StringTools.endsWith(owner, ".MailParam_Impl_");
+		return isAbstract(owner, "rails.action_mailer.MailParam");
 	}
 
 	static function isActionMailerBaseType(type:haxe.macro.Type):Bool {
 		return switch (TypeTools.follow(type)) {
-			case TInst(classRef, _): var classType = classRef.get(); fullTypeName(classType.pack,
+			case TInst(classRef, _): var classType = RubyTypeSnapshots.classOf(classRef); fullTypeName(classType.pack,
 					classType.name) == "rails.action_mailer.Base" || classExtends(classType, "rails.action_mailer.Base");
 			case _:
 				false;
@@ -3634,19 +3507,19 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function isActionCableStreamOwner(owner:String):Bool {
-		return owner == "rails.action_cable.Stream" || StringTools.endsWith(owner, ".Stream_Impl_");
+		return isAbstract(owner, "rails.action_cable.Stream");
 	}
 
 	static function isActionCableSubscriptionParamOwner(owner:String):Bool {
-		return owner == "rails.action_cable.SubscriptionParam" || StringTools.endsWith(owner, ".SubscriptionParam_Impl_");
+		return isAbstract(owner, "rails.action_cable.SubscriptionParam");
 	}
 
 	static function isActionCableConnectionIdentifierOwner(owner:String):Bool {
-		return owner == "rails.action_cable.ConnectionIdentifier" || StringTools.endsWith(owner, ".ConnectionIdentifier_Impl_");
+		return isAbstract(owner, "rails.action_cable.ConnectionIdentifier");
 	}
 
 	static function isActionCableConnectionParamOwner(owner:String):Bool {
-		return owner == "rails.action_cable.ConnectionParam" || StringTools.endsWith(owner, ".ConnectionParam_Impl_");
+		return isAbstract(owner, "rails.action_cable.ConnectionParam");
 	}
 
 	static function isActionCableConnectionIdentifierType(type:haxe.macro.Type):Bool {
@@ -3660,12 +3533,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function compileTurboStreamsCall(info:{owner:String, name:String}, params:Array<TypedExpr>):Null<RubyExpr> {
 		if (info.name == "named"
-			&& (info.owner == "rails.turbo.StreamTarget"
-				|| StringTools.endsWith(info.owner, ".StreamTarget_Impl_")
-				|| info.owner == "rails.turbo.StreamName"
-				|| StringTools.endsWith(info.owner, ".StreamName_Impl_")
-				|| info.owner == "rails.turbo.TurboRequestId"
-				|| StringTools.endsWith(info.owner, ".TurboRequestId_Impl_"))
+			&& (isAbstract(info.owner, "rails.turbo.StreamTarget")
+				|| isAbstract(info.owner, "rails.turbo.StreamName")
+				|| isAbstract(info.owner, "rails.turbo.TurboRequestId"))
 			&& params.length == 1) {
 			return compileExpr(params[0]);
 		}
@@ -3796,13 +3666,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function isActiveSupportNotificationEventExpr(expr:TypedExpr):Bool {
-		return switch (expr.t) {
-			case TInst(classRef, _):
-				var classType = classRef.get();
-				fullTypeName(classType.pack, classType.name) == "rails.active_support.NotificationEvent";
-			case _:
-				false;
-		}
+		return expr.t.match(TInst(_.toString() => "rails.active_support.NotificationEvent", _));
 	}
 
 	static function activeSupportNotificationPayload(expr:TypedExpr):String {
@@ -3886,85 +3750,19 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function compileActionControllerStoreCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
-		return switch (callee.expr) {
-			case TField(target, access) if (isActionControllerFlashStore(target)):
-				switch (fieldAccessRawName(access)) {
-					case "notice" if (params.length == 1):
-						RubyRawExpr(printActionControllerStoreTarget(target) + "[:notice] = " + printInlineExpr(params[0]));
-					case "alert" if (params.length == 1):
-						RubyRawExpr(printActionControllerStoreTarget(target) + "[:alert] = " + printInlineExpr(params[0]));
-					case "noticeNow" if (params.length == 1):
-						RubyRawExpr(printActionControllerStoreTarget(target) + ".now[:notice] = " + printInlineExpr(params[0]));
-					case "alertNow" if (params.length == 1):
-						RubyRawExpr(printActionControllerStoreTarget(target) + ".now[:alert] = " + printInlineExpr(params[0]));
-					case _:
-						null;
-				}
-			case TField(target, access) if (isActionControllerKeyValueStore(target)):
-				switch (fieldAccessRawName(access)) {
-					case "get" if (params.length == 1):
-						RubyRawExpr(printActionControllerStoreTarget(target) + "[" + railsStoreKey(params[0]) + "]");
-					case "set" if (params.length == 2):
-						RubyRawExpr(printActionControllerStoreTarget(target) + "[" + railsStoreKey(params[0]) + "] = " + printInlineExpr(params[1]));
-					case "delete" if (params.length == 1):
-						RubyRawExpr(printActionControllerStoreTarget(target) + ".delete(" + railsStoreKey(params[0]) + ")");
-					case _:
-						null;
-				}
-			case _:
-				null;
-		}
-	}
-
-	static function isActionControllerKeyValueStore(expr:TypedExpr):Bool {
-		return switch (expr.t) {
-			case TInst(classRef, _): var classType = classRef.get(); classType.pack.join(".") == "rails.action_controller" && (classType.name == "KeyValueStore"
-					|| classType.name == "FlashStore" || classType.name == "SessionStore");
-			case _:
-				false;
-		}
-	}
-
-	static function isActionControllerFlashStore(expr:TypedExpr):Bool {
-		return switch (expr.t) {
-			case TInst(classRef, _): var classType = classRef.get(); classType.pack.join(".") == "rails.action_controller" && classType.name == "FlashStore";
-			case _:
-				false;
-		}
-	}
-
-	static function printActionControllerStoreTarget(expr:TypedExpr):String {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TCall(fn, []) if (isActionControllerFlashStore(expr)):
-				switch (unwrapTypedExpr(fn).expr) {
-					case TField(receiver, access):
-						var name = fieldAccessRawName(access);
-						if (name == "get_flash" || name == "flash") {
-							printReceiver(receiver) + ".flash()";
-						} else {
-							printReceiver(expr);
-						}
-					case _:
-						printReceiver(expr);
-				}
-			case TField(receiver, access) if (isActionControllerFlashStore(expr)):
-				var name = fieldAccessRawName(access);
-				if (name == "get_flash" || name == "flash") {
-					printReceiver(receiver) + ".flash()";
-				} else {
-					printReceiver(expr);
-				}
-			case _:
-				printReceiver(expr);
-		}
+		return RailsControllerStores.compile(callee, params, {
+			compileExpr: compileExpr,
+			printReceiver: RubyASTPrinter.printEmbeddedReceiver,
+			printInlineExpr: printInlineExpr
+		});
 	}
 
 	static function compileActionControllerParamsCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
 		return switch (callee.expr) {
-			case TField(target, access) if (isActionControllerParams(target)):
+			case TField(target, access) if (RailsRouteParams.isParams(target)):
 				switch (fieldAccessRawName(access)) {
-					case "get" if (params.length == 1):
-						RubyRawExpr(printReceiver(target) + "[" + railsStoreKey(params[0]) + "]");
+					case "get" | "route" if (params.length == 1):
+						RubyIndex(compileExpr(target), RailsControllerStores.key(params[0], compileExpr));
 					case _:
 						null;
 				}
@@ -3975,8 +3773,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function compileActionControllerParamsRuntimeCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
 		var info = staticCallInfo(callee);
-		if (info == null || info.owner != "rails.action_controller.ParamsRuntime" || info.name != "mergeField" || params.length != 3) {
+		if (info == null || info.owner != "rails.action_controller.ParamsRuntime" || params.length != 3) {
 			return null;
+		}
+		if (info.name == "permitWithColumns") {
+			return RailsStrongParams.permitWithColumns(compileExpr(params[0]), compileExpr(params[1]), params[2]);
 		}
 		var field = activeRecordFieldName(params[1]);
 		if (field == null) {
@@ -3986,28 +3787,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return RubyRawExpr(printReceiver(params[0]) + ".merge(" + RubyNaming.toMethodName(field) + ": " + printInlineExpr(params[2]) + ")");
 	}
 
-	static function isActionControllerParams(expr:TypedExpr):Bool {
-		return switch (expr.t) {
-			case TInst(classRef, _): var classType = classRef.get(); classType.pack.join(".") == "rails.action_controller" && classType.name == "Params";
-			case _:
-				false;
-		}
-	}
-
-	static function railsStoreKey(expr:TypedExpr):String {
-		// A typed `SessionKey` names its Rails key verbatim; a String literal keeps the old snake_case rule.
-		var sessionKey = reflaxe.ruby.rails.RailsSessionKeys.railsName(expr);
-		return sessionKey != null ? rubySymbolLiteral(sessionKey) : switch (expr.expr) {
-			case TConst(TString(value)):
-				rubySymbolLiteral(RubyNaming.toLocalName(value));
-			case _:
-				printInlineExpr(expr);
-		}
-	}
-
 	static function compileActionControllerResponseCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
 		return switch (callee.expr) {
-			case TField(target, access) if (fieldAccessRawName(access) == "head" && params.length == 1):
+			case TField(target, access)
+				if (fieldAccessRawName(access) == "head" && params.length == 1 && RailsCallArgumentPlan.isStatusCall(access, params[0])):
 				// `Status.named(runtime)` is inline: only the written argument keeps the `Status` type.
 				var status = compileRailsStatusArg(unwrapRubyCarrier(params[0]), params[0]);
 				status == null ? null : RubyCall(compileExpr(target), "head", [status]);
@@ -4059,11 +3842,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			+ printInlineExpr(maxExpr);
 	}
 
-	static function activeRecordComparisonPredicateArg(fieldExpr:TypedExpr, op:Null<String>, valueExpr:TypedExpr):Null<String> {
-		var field = activeRecordArelField(fieldExpr);
-		return field == null ? null : activeRecordExpressionPredicateArg(field, op, valueExpr);
-	}
-
 	static function activeRecordFieldNilCriteriaArg(fieldExpr:TypedExpr):Null<String> {
 		var fieldName = activeRecordFieldName(fieldExpr);
 		return fieldName == null ? null : RubyNaming.toMethodName(fieldName) + ": nil";
@@ -4077,14 +3855,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return ["whereNotGt", "whereNotGte", "whereNotLt", "whereNotLte"].indexOf(name) >= 0;
 	}
 
-	static function activeRecordComparisonOp(name:String):Null<String> {
-		return switch (name) {
-			case "whereGt" | "whereNotGt": "gt";
-			case "whereGte" | "whereNotGte": "gteq";
-			case "whereLt" | "whereNotLt": "lt";
-			case "whereLte" | "whereNotLte": "lteq";
-			case _: null;
-		}
+	/** `whereNotGte` compares with `gte`. **/
+	static function comparisonName(method:String):String {
+		var name = method.substr(StringTools.startsWith(method, "whereNot") ? "whereNot".length : "where".length);
+		return name.toLowerCase();
 	}
 
 	static function activeRecordCriteriaValue(expr:TypedExpr):String {
@@ -4098,188 +3872,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
-	static function activeRecordOrderArg(expr:TypedExpr):Null<String> {
-		return switch (expr.expr) {
-			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _):
-				activeRecordOrderArg(inner);
-			case TCall(callee, [exprArg]) if (isActiveRecordExprOrderCall(callee)):
-				activeRecordOrderArgForExpressionOrField(exprArg, staticCallInfo(callee).name);
-			case TCall({expr: TField(fieldExpr, access)}, []) if (isOrderDirection(fieldAccessRawName(access))):
-				activeRecordOrderArgForExpressionOrField(fieldExpr, fieldAccessRawName(access));
-			case TCall({expr: TField(_, access)}, [fieldExpr]) if (isOrderDirection(fieldAccessRawName(access))):
-				activeRecordOrderArgForField(fieldExpr, fieldAccessRawName(access));
-			case TCall({expr: TField(_, access)}, [fieldExpr, directionExpr]) if (fieldAccessRawName(access) == "named"): var fieldName = activeRecordFieldName(fieldExpr); var direction = activeRecordDirectionName(directionExpr); fieldName == null || direction == null ? null : RubyNaming.toMethodName(fieldName) + ": :" + direction;
-			case TCall({expr: TField(_, access)}, [ordersExpr]) if (fieldAccessRawName(access) == "many"):
-				activeRecordOrderManyArg(ordersExpr);
-			case _:
-				null;
-		}
-	}
-
-	static function activeRecordOrderManyArg(expr:TypedExpr):Null<String> {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TArrayDecl(values):
-				if (values.length == 0) {
-					Context.error("Order.many expects at least one typed order.", expr.pos);
-				}
-				var out:Array<String> = [];
-				for (value in values) {
-					var orderArg = activeRecordOrderArg(value);
-					if (orderArg == null) {
-						Context.error("Order.many expects an array literal of typed field order expressions.", value.pos);
-					}
-					out.push(orderArg);
-				}
-				out.join(", ");
-			case _:
-				Context.error("Order.many expects a static array literal so RailsHx can emit Rails-native order arguments.", expr.pos);
-				null;
-		}
-	}
-
-	static function activeRecordOrderArgForField(fieldExpr:TypedExpr, direction:String):Null<String> {
-		var fieldName = activeRecordFieldName(fieldExpr);
-		return fieldName == null ? null : RubyNaming.toMethodName(fieldName) + ": :" + direction;
-	}
-
-	static function activeRecordOrderArgForExpressionOrField(expr:TypedExpr, direction:String):Null<String> {
-		var expression = activeRecordExpressionArg(expr);
-		return expression == null ? activeRecordOrderArgForField(expr, direction) : expression + "." + direction;
-	}
-
 	static function activeRecordSqlArg(expr:TypedExpr):String {
 		return printInlineExpr(expr);
 	}
 
-	static function activeRecordPredicateArg(expr:TypedExpr):Null<String> {
-		return switch (expr.expr) {
-			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _):
-				activeRecordPredicateArg(inner);
-			case TCall(callee, [expressionExpr, valueExpr]) if (isActiveRecordExprPredicateCall(callee)):
-				var op = activeRecordExpressionPredicateOp(staticCallInfo(callee).name);
-				var expression = activeRecordExpressionArg(expressionExpr);
-				expression == null ? null : activeRecordExpressionPredicateArg(expression, op, valueExpr);
-			case TCall({expr: TField(expressionExpr, access)}, [valueExpr]):
-				var op = activeRecordExpressionPredicateOp(fieldAccessRawName(access));
-				var expression = activeRecordExpressionArg(expressionExpr);
-				expression == null ? null : activeRecordExpressionPredicateArg(expression, op, valueExpr);
-			case _:
-				null;
-		}
-	}
-
-	static function activeRecordExpressionPredicateArg(expression:String, op:Null<String>, valueExpr:TypedExpr):Null<String> {
-		// Keep RailsHx's two authoring surfaces on one backend:
-		// `whereGt(Todo.f.id, 1)` and
-		// `whereExpr(Expr.field(Todo.f.id).gt(1))` both lower through this
-		// Arel predicate printer. That makes future typed predicate builders
-		// additive instead of creating parallel SQL-lowering paths.
-		return op == null ? null : expression + "." + op + "(" + printInlineExpr(valueExpr) + ")";
-	}
-
-	static function activeRecordExpressionPredicateOp(name:String):Null<String> {
-		return switch (name) {
-			case "eq": "eq";
-			case "gt": "gt";
-			case "gte": "gteq";
-			case "lt": "lt";
-			case "lte": "lteq";
-			case _: null;
-		}
-	}
-
-	static function activeRecordExpressionArg(expr:TypedExpr):Null<String> {
-		return switch (expr.expr) {
-			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _):
-				activeRecordExpressionArg(inner);
-			case TBlock(values) if (values.length > 0):
-				activeRecordExpressionArg(values[values.length - 1]);
-			case TField(_, _):
-				activeRecordArelField(expr);
-			case TCall({expr: TField(fieldExpr, access)}, []) if (fieldAccessRawName(access) == "lower"):
-				var field = activeRecordArelField(fieldExpr);
-				field == null ? null : field + ".lower";
-			case TCall({expr: TField(fieldExpr, access)}, []) if (activeRecordAggregateMethod(fieldAccessRawName(access)) != null): var field = activeRecordArelField(fieldExpr); var method = activeRecordAggregateMethod(fieldAccessRawName(access)); field == null || method == null ? null : field + "." + method;
-			case TCall(callee, [fieldExpr]) if (isActiveRecordExprFieldCall(callee)):
-				activeRecordArelField(fieldExpr);
-			case TCall(callee, [fieldExpr]) if (isActiveRecordExprLowerCall(callee)):
-				var field = activeRecordArelField(fieldExpr);
-				field == null ? null : field + ".lower";
-			case TCall(callee, [fieldExpr]) if (isActiveRecordAggregateCall(callee)): var field = activeRecordArelField(fieldExpr); var method = activeRecordAggregateMethod(staticCallInfo(callee)
-					.name); field == null || method == null ? null : field + "." + method;
-			case _:
-				null;
-		}
-	}
-
-	static function activeRecordProjectionArg(expr:TypedExpr):Null<String> {
-		var fieldName = activeRecordFieldName(expr);
-		if (fieldName != null) {
-			return ":" + RubyNaming.toMethodName(fieldName);
-		}
-		return activeRecordExpressionArg(expr);
-	}
-
-	static function activeRecordArelField(fieldExpr:TypedExpr):Null<String> {
-		var fieldName = activeRecordFieldName(fieldExpr);
-		var model = activeRecordFieldModelRubyPath(fieldExpr);
-		return fieldName == null || model == null ? null : model + ".arel_table[:" + RubyNaming.toMethodName(fieldName) + "]";
-	}
-
-	static function isActiveRecordExprFieldCall(callee:TypedExpr):Bool {
-		var info = staticCallInfo(callee);
-		return info != null && info.name == "field" && (isActiveRecordExprOwner(info.owner) || isActiveRecordFieldToolsOwner(info.owner));
-	}
-
-	static function isActiveRecordExprLowerCall(callee:TypedExpr):Bool {
-		var info = staticCallInfo(callee);
-		return info != null
-			&& info.name == "lower"
-			&& (isActiveRecordExprOwner(info.owner) || isActiveRecordOrderOwner(info.owner) || isActiveRecordFieldToolsOwner(info.owner));
-	}
-
-	static function isActiveRecordExprOrderCall(callee:TypedExpr):Bool {
-		var info = staticCallInfo(callee);
-		return info != null && isOrderDirection(info.name) && isActiveRecordExprOwner(info.owner);
-	}
-
-	static function isActiveRecordExprPredicateCall(callee:TypedExpr):Bool {
-		var info = staticCallInfo(callee);
-		return info != null
-			&& activeRecordExpressionPredicateOp(info.name) != null
-			&& (isActiveRecordExprOwner(info.owner) || isActiveRecordFieldToolsOwner(info.owner));
-	}
-
-	static function isActiveRecordAggregateCall(callee:TypedExpr):Bool {
-		var info = staticCallInfo(callee);
-		return info != null
-			&& activeRecordAggregateMethod(info.name) != null
-			&& (info.owner == "rails.active_record.Aggregate" || isActiveRecordFieldToolsOwner(info.owner));
-	}
-
-	static function activeRecordAggregateMethod(name:String):Null<String> {
-		return switch (name) {
-			case "count" | "sum" | "average" | "minimum" | "maximum":
-				name;
-			case _:
-				null;
-		}
-	}
-
-	static function isActiveRecordExprOwner(owner:String):Bool {
-		return owner == "rails.active_record.Expr" || StringTools.endsWith(owner, ".Expr_Impl_");
-	}
-
-	static function isActiveRecordOrderOwner(owner:String):Bool {
-		return owner == "rails.active_record.Order" || StringTools.endsWith(owner, ".Order_Impl_");
-	}
-
-	static function isActiveRecordFieldToolsOwner(owner:String):Bool {
-		return owner == "rails.active_record.FieldTools";
-	}
-
 	static function isActiveRecordSqlOwner(owner:String):Bool {
-		return owner == "rails.active_record.Sql" || StringTools.endsWith(owner, ".Sql_Impl_");
+		return isAbstract(owner, "rails.active_record.Sql");
 	}
 
 	static function isActiveRecordSqlUnsafeCall(name:String):Bool {
@@ -4341,7 +3939,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function isActiveRecordAssociationRelationMethod(name:String):Bool {
 		return switch (name) {
-			case "includes" | "preload" | "joins" | "eagerLoad" | "eager_load":
+			case "includes" | "preload" | "joins" | "leftJoins" | "left_joins" | "eagerLoad" | "eager_load":
 				true;
 			case _:
 				false;
@@ -4351,10 +3949,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function activeRecordAssociationRelationMethodName(name:String):String {
 		return switch (name) {
 			case "eagerLoad": "eager_load";
+			case "leftJoins": "left_joins";
 			case _: name;
 		}
 	}
 
+	/** `:order` for `QueryPart.Order`, or a symbol of a value that is not written in the call. **/
 	static function activeRecordLockArg(expr:TypedExpr):RubyExpr {
 		var value = staticString(expr);
 		return value == null ? compileExpr(expr) : RubyString(value);
@@ -4388,76 +3988,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function activeRecordFieldName(expr:TypedExpr):Null<String> {
-		return switch (expr.expr) {
-			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _):
-				activeRecordFieldName(inner);
-			case TField(_, access):
-				var value = fieldAccessRailsFieldName(access);
-				if (value == null) {
-					var raw = fieldAccessRawName(access);
-					value = StringTools.endsWith(raw, "Field") ? raw.substr(0, raw.length - "Field".length) : null;
-				}
-				value;
-			case TConst(TString(value)):
-				value;
-			case _:
-				null;
-		}
-	}
-
-	static function activeRecordFieldModelRubyPath(expr:TypedExpr):Null<String> {
-		return switch (expr.expr) {
-			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _):
-				activeRecordFieldModelRubyPath(inner);
-			case _:
-				activeRecordFieldModelRubyPathFromType(expr.t);
-		}
-	}
-
-	static function activeRecordFieldModelRubyPathFromType(type:haxe.macro.Type):Null<String> {
-		// Field refs are Haxe abstracts whose first type parameter is the owning
-		// model. Reading that parameter lets relation calls such as
-		// `assigned.whereGt(Todo.f.id, 1)` still lower to the correct
-		// `Models::Todo.arel_table[...]` expression without a stringly model name.
-		return switch (TypeTools.follow(type)) {
-			case TAbstract(ref, params):
-				var abstractType = ref.get();
-				var name = fullTypeName(abstractType.pack, abstractType.name);
-				if ((name == "rails.active_record.Field" || name == "rails.active_record.NullableField") && params.length > 0) {
-					activeRecordModelRubyPathFromType(params[0]);
-				} else {
-					null;
-				}
-			case _:
-				null;
-		}
-	}
-
-	static function activeRecordModelRubyPathFromType(type:haxe.macro.Type):Null<String> {
-		return switch (TypeTools.follow(type)) {
-			case TInst(ref, _):
-				var classType = ref.get();
-				rubyNativeName(classType.meta) ?? rubyClassConstantPath(classType);
-			case _:
-				null;
-		}
-	}
-
-	static function activeRecordDirectionName(expr:TypedExpr):Null<String> {
-		return switch (expr.expr) {
-			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _):
-				activeRecordDirectionName(inner);
-			case TConst(TString("asc")):
-				"asc";
-			case TConst(TString("desc")):
-				"desc";
-			case _:
-				null;
-		}
-	}
-
-	static function isOrderDirection(name:String):Bool {
-		return name == "asc" || name == "desc";
+		return QueryRefs.columnName(expr);
 	}
 
 	static function compileTypeCheckParam(params:Array<TypedExpr>, index:Int):RubyExpr {
@@ -4524,7 +4055,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function rubyPatchCallInfo(callee:TypedExpr):Null<{className:String, field:ClassField}> {
 		return switch (callee.expr) {
 			case TField(_, FStatic(classRef, fieldRef)):
-				var classType = classRef.get();
+				var classType = RubyTypeSnapshots.classOf(classRef);
 				if (!hasMeta(classType.meta, ":rubyPatch")) {
 					null;
 				} else {
@@ -4612,7 +4143,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (blockValue != null) {
 			// Keep both stored callbacks and strict inline lambdas as structured
 			// expressions; the call-argument node alone owns Ruby's `&` marker.
-			args.push(RubyBlockPassArgument(compileExpr(blockValue)));
+			args.push(RubyBlockPassArgument(RubyBlockSemantics.passed(compileExpr(blockValue), contract.blockYieldsMore)));
 		}
 		return RubyCallableCall(receiver, method, args, block == null ? null : compileRubyBlockNode(block));
 	}
@@ -4696,13 +4227,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function compileRubyKeywordArgsFromValue(source:RubyExpr, fields:Array<RubyKeywordFieldContract>):Array<RubyCallArgument> {
 		var args:Array<RubyCallArgument> = [
 			for (field in fields)
-				if (!field.optional) RubyKeywordArgument(field.rubyName, RubyIndex(source, RubyString(field.haxeName)))
+				if (!field.optional) RubyKeywordArgument(field.rubyName, RubyKeywordRecords.stored(source, field))
 		];
 		for (field in fields) {
 			if (!field.optional) {
 				continue;
 			}
-			var value = RubyIndex(source, RubyString(field.haxeName));
+			var value = RubyKeywordRecords.stored(source, field);
 			args.push(RubyKeywordSplatArgument(RubyConditional(RubyCall(source, "key?", [RubyString(field.haxeName)]),
 				RubySymbolHash([{key: field.rubyName, value: value}]), RubySymbolHash([]))));
 		}
@@ -4740,32 +4271,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
-	static function compileRailsPermitSpecField(params:Array<TypedExpr>):RubyExpr {
-		return params.length == 0 ? RubySymbol("") : switch (unwrapTypedExpr(params[0]).expr) {
-			case TConst(TString(value)):
-				RubySymbol(RubyNaming.toMethodName(value));
-			case _:
-				RubyCall(compileExpr(params[0]), "to_sym", []);
-		}
-	}
-
-	static function compileRailsPermitSpecNested(params:Array<TypedExpr>):RubyExpr {
-		if (params.length < 2) {
-			return RubySymbolHash([]);
-		}
-		var children = compileExpr(params[1]);
-		return switch (unwrapTypedExpr(params[0]).expr) {
-			case TConst(TString(value)):
-				RubySymbolHash([{key: RubyNaming.toMethodName(value), value: children}]);
-			case _:
-				// RubyAST hash nodes require static keys. Hash.[] or staged []= would add
-				// observable, monkey-patchable dispatch unlike a literal, so keep this
-				// non-canonical expression-key path as one inventoried raw/print fallback.
-				var key = RubyCall(compileExpr(params[0]), "to_sym", []);
-				RubyRawExpr("{" + RubyASTPrinter.printEmbeddedExpr(key) + " => " + RubyASTPrinter.printEmbeddedExpr(children) + "}");
-		}
-	}
-
 	/** `__ruby__("template", ...)`. The `Identifier("__ruby__")` key of the special-call table selects the callee exactly. **/
 	static function compileRubyInjection(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
 		if (params.length == 0) {
@@ -4778,7 +4283,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				Context.error("__ruby__ first parameter must be a constant String.", params[0].pos);
 				"";
 		}
-		var code = ~/{(\d+)}/g.map(template, ereg -> {
+		var code = ~/{(\d+)}/g.map(RubyKernelCallLowering.template(template, () -> shadowedKernelNames(true)), ereg -> {
 			var index = Std.parseInt(ereg.matched(1));
 			if (index == null || index + 1 >= params.length) {
 				return ereg.matched(0);
@@ -4817,7 +4322,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				if (contract == null) {
 					null;
 				} else {
-					var owner = classRef.get();
+					var owner = RubyTypeSnapshots.classOf(classRef);
 					if (!hasRubyNoEmit(owner.meta) || !hasMeta(owner.meta, ":rubyAllowRaw")) {
 						Context.error("@:rubyExtensionExpr requires an owning compile-time facade marked with both @:rubyNoEmit and @:rubyAllowRaw.",
 							field.pos);
@@ -4908,7 +4413,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 							field.expr.pos);
 						continue;
 					}
-					args.push(RubyKeywordArgument(keyword.rubyName, compileRubyKeywordArgValue(field.name, field.expr)));
+					args.push(RubyKeywordArgument(keyword.rubyName,
+						RubyKeywordRecords.literal(keyword, field.expr, value -> compileRubyKeywordArgValue(field.name, value))));
 				}
 				args;
 			case TLocal(_):
@@ -4916,12 +4422,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				var args:Array<RubyCallArgument> = [];
 				for (keyword in schema) {
 					if (!keyword.optional) {
-						args.push(RubyKeywordArgument(keyword.rubyName, RubyIndex(sourceExpr, RubyString(keyword.haxeName))));
+						args.push(RubyKeywordArgument(keyword.rubyName, RubyKeywordRecords.stored(sourceExpr, keyword)));
 					}
 				}
 				for (keyword in schema) {
 					if (keyword.optional) {
-						var value = RubyIndex(sourceExpr, RubyString(keyword.haxeName));
+						var value = RubyKeywordRecords.stored(sourceExpr, keyword);
 						args.push(RubyKeywordSplatArgument(RubyConditional(RubyCall(sourceExpr, "key?", [RubyString(keyword.haxeName)]),
 							RubySymbolHash([{key: keyword.rubyName, value: value}]), RubySymbolHash([]))));
 					}
@@ -4937,7 +4443,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						for (keyword in schema)
 							if (!keyword.optional) {
 								key: keyword.rubyName,
-								value: RubyIndex(RubyLocal(sourceName), RubyString(keyword.haxeName))
+								value: RubyKeywordRecords.stored(RubyLocal(sourceName), keyword)
 							}
 					]))
 				];
@@ -4946,8 +4452,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						continue;
 					}
 					body.push(RubyIfStmt(RubyCall(RubyLocal(sourceName), "key?", [RubyString(keyword.haxeName)]), [
-						RubyAssign(RubyIndex(RubyLocal(projectedName), RubySymbol(keyword.rubyName)),
-							RubyIndex(RubyLocal(sourceName), RubyString(keyword.haxeName)))
+						RubyAssign(RubyIndex(RubyLocal(projectedName), RubySymbol(keyword.rubyName)), RubyKeywordRecords.stored(RubyLocal(sourceName), keyword))
 					], null));
 				}
 				body.push(RubyExprStatement(RubyLocal(projectedName)));
@@ -5064,7 +4569,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function compileRubyBlockNode(expr:TypedExpr):RubyBlock {
 		return switch (expr.expr) {
 			case TFunction(fn):
-				RubyLocalNames.blockParameters(currentLocalNames(), [for (arg in fn.args) arg.v], args -> {args: args, body: compileRubyBlockBody(fn.expr)});
+				RubyLocalNames.blockParameters(currentLocalNames(), [for (arg in fn.args) arg.v],
+					args -> {args: args, body: RubyDefaultArguments.blockGuards(fn, args, compileExpr).concat(compileRubyBlockBody(fn.expr))});
 			case _:
 				// Call-site classification only routes inline TFunction expressions here.
 				// Keep this diagnostic local so a future caller cannot silently turn an
@@ -5082,6 +4588,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return switch (body[body.length - 1]) {
 			case RubyReturn(value):
 				body.slice(0, body.length - 1).concat([RubyExprStatement(value == null ? RubyNil : value)]);
+			case RubyLocated(position, RubyReturn(value)):
+				body.slice(0, body.length - 1).concat([RubyLocated(position, RubyExprStatement(value == null ? RubyNil : value))]);
 			case _:
 				body;
 		}
@@ -5099,39 +4607,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return effective != null && hasStructuredRubyCallableShape(effective.contract);
 	}
 
-	/** Preserves Haxe Rest when a method has already become a function value. **/
+	/** A call of a function value, see RubyFunctionCalls. **/
 	static function compileFunctionValueCall(callee:TypedExpr, params:Array<TypedExpr>):RubyExpr {
-		var functionArgs = switch (TypeTools.follow(callee.t)) {
-			case TFun(args, _): args;
-			case _: null;
-		}
-		if (functionArgs == null || functionArgs.length == 0 || !RubyCallableShape.isRestType(functionArgs[functionArgs.length - 1].t)) {
-			return RubyCall(RubyPlaceLowering.calledValue(compileExpr(callee), hxrubyCall), "call", [for (param in params) compileExpr(param)]);
-		}
-		var restIndex = functionArgs.length - 1;
-		var args:Array<RubyCallArgument> = [];
-		for (index in 0...restIndex) {
-			if (index < params.length) {
-				args.push(RubyPositionalArgument(compileExpr(params[index])));
-			}
-		}
-		var restParams = params.slice(restIndex);
-		if (restParams.length == 1 && RubyCallableShape.isRestType(restParams[0].t)) {
-			var restSource = unwrapRubyRestCarrier(restParams[0]);
-			switch (restSource.expr) {
-				case TArrayDecl(values):
-					for (value in values) {
-						args.push(RubyPositionalArgument(compileExpr(value)));
-					}
-				case _:
-					args.push(RubySplatArgument(compileExpr(restSource)));
-			}
-		} else {
-			for (param in restParams) {
-				args.push(RubyPositionalArgument(compileExpr(param)));
-			}
-		}
-		return RubyCallableCall(compileExpr(callee), "call", args);
+		return RubyFunctionCalls.valueCall(callee, params, compileExpr, unwrapRubyRestCarrier, hxrubyCall);
 	}
 
 	static function isFunctionExpr(expr:TypedExpr):Bool {
@@ -5192,8 +4670,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function staticFieldInfo(expr:TypedExpr):Null<{typeName:String, fieldName:String, field:ClassField}> {
 		return switch (unwrapTypedExpr(expr).expr) {
 			case TField(_, FStatic(classRef, fieldRef)):
-				var classType = classRef.get();
-				{typeName: fullTypeName(classType.pack, classType.name), fieldName: fieldRef.get().name, field: fieldRef.get()};
+				var classType = RubyTypeSnapshots.classOf(classRef);
+				{typeName: fullTypeName(classType.pack, classType.name), fieldName: fieldRef.toString(), field: fieldRef.get()};
 			case _:
 				null;
 		}
@@ -5217,25 +4695,15 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		for (_ in 0...result.coreRuntimeUseCount) {
 			markCoreRuntimeUse();
 		}
-		return RubyKernelCallLowering.qualifyRaise(result.expr, shadowedKernelNames());
+		return RubyKernelCallLowering.qualifyRaise(result.expr, shadowedKernelNames(), RubyLocalNames.hasLocal(localNameScope, "raise"));
 	}
 
 	static function renderStatements(statements:Array<RubyStatement>):Array<String> {
 		return RubyASTPrinter.printEmbeddedStatements(statements);
 	}
 
-	static function appendIndentedLines(target:Array<String>, lines:Array<String>, indentLevel:Int):Void {
-		var indent = "";
-		for (_ in 0...indentLevel) {
-			indent += "  ";
-		}
-		for (line in lines) {
-			target.push(indent + line);
-		}
-	}
-
 	function setRuntimeExtraFile(name:String):Void {
-		setExtraFile(OutputPath.fromStr(outputRelativePath("hxruby/" + name, true)), RubyNamespaceRoot.runtimeFile(name, runtimeFileContent(name)));
+		setRailsExtraFile(outputRelativePath("hxruby/" + name, true), RubyNamespaceRoot.runtimeFile(name, runtimeFileContent(name)), Context.currentPos());
 	}
 
 	function setRailsAutoloadInitializer():Void {
@@ -5285,8 +4753,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return;
 		}
 		var source = fullTypeName(classType.pack, classType.name);
-		setRailsExtraFile(railsTemplateOutputPath(templatePath), RailsOutputOwnership.erbHeader("@:railsTemplate", source) + normalizeGeneratedText(body),
-			classType.pos, "rails_template", "@:railsTemplate " + source);
+		setRailsExtraFile(railsTemplateOutputPath(templatePath),
+			RubySourceMap.artifact(RailsOutputOwnership.erbHeader("@:railsTemplate", source) + normalizeGeneratedText(body)), classType.pos, "rails_template",
+			"@:railsTemplate " + source);
 	}
 
 	function emitRailsRoutesArtifact(classType:ClassType, varFields:Array<ClassVarData>):Void {
@@ -5312,8 +4781,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				for (line in renderStatements([compileRailsTestDecl(decl, plan.adapter)]))
 					line
 		].concat(RailsTestHelpers.section(renderStatements([for (field in helpers) compileMethodAs(field, false, classType)])))));
-		var lines = RailsTestArtifacts.render(plan, body, RailsTestArtifacts.includes(funcFields.concat(helpers)));
-		setRailsExtraFile(plan.outputPath, normalizeGeneratedText(lines.join("\n")), classType.pos);
+		var lines = RailsTestArtifacts.render(plan, body, RailsTestArtifacts.includes(funcFields.concat(helpers), plan.adapter));
+		setRailsExtraFile(plan.outputPath, RubySourceMap.artifact(normalizeGeneratedText(lines.join("\n"))), classType.pos);
 	}
 
 	function emitRailsMailerPreviewArtifact(classType:ClassType, funcFields:Array<ClassFuncData>):Void {
@@ -5333,13 +4802,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 
 		var lines = RailsMailerPreviewArtifacts.render(plan, body);
-		setRailsExtraFile(plan.outputPath, normalizeGeneratedText(lines.join("\n")), classType.pos);
+		setRailsExtraFile(plan.outputPath, RubySourceMap.artifact(normalizeGeneratedText(lines.join("\n"))), classType.pos);
 	}
 
 	static function classExtends(classType:ClassType, expectedFullName:String):Bool {
 		var cursor = classType.superClass;
 		while (cursor != null) {
-			var superClass = cursor.t.get();
+			var superClass = RubyTypeSnapshots.classOf(cursor.t);
 			if (fullTypeName(superClass.pack, superClass.name) == expectedFullName) {
 				return true;
 			}
@@ -5349,11 +4818,17 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	/**
-		Plans a Rails artifact. Nothing is checked or written here: the ownership
-		check for every planned file runs once in `applyOutputBoundary`.
+		Plans a file that is not a class file: a Rails artifact, an initializer,
+		a runtime file, or `run.rb`. A second writer with other text stops the
+		build. Nothing else is checked or written here: the ownership check for
+		every planned file runs once in `applyOutputBoundary`.
 		`pos` is kept so a refused path is reported at its Haxe source.
 	**/
 	function setRailsExtraFile(outputPath:String, content:String, pos:Position, ?kind:String, ?source:String):Void {
+		var first = railsOutputDetails.get(outputPath);
+		if (first != null && getExtraFileContent(OutputPath.fromStr(outputPath)) != content) {
+			RubyOutputLayout.refuseSecondArtifact(outputPath, first.source, source, pos);
+		}
 		railsOutputDetails.set(outputPath, {pos: pos, kind: kind, source: source});
 		setExtraFile(OutputPath.fromStr(outputPath), content);
 	}
@@ -5361,11 +4836,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	/**
 		The single output boundary. It runs after compilation, when the write
 		plan is complete (printed class files plus every extra file), and
-		before Reflaxe writes the first file. In Rails mode
-		`RailsOutputOwnership` refuses paths that leave the output root through
-		a symbolic link, refuses existing files that RailsHx does not own, and
-		renders the manifest that records every output of this compile. Pure
-		Ruby output gets the containment check only.
+		before Reflaxe writes the first file. A class file at the path of a file
+		that the compiler writes itself stops the build. `RailsOutputOwnership`
+		refuses paths that leave the output root through a symbolic link and
+		existing files that the compiler does not own. In Rails mode it also
+		renders the manifest that records every output of this compile.
 	**/
 	function applyOutputBoundary(printed:Array<DataAndFileInfo<StringOrBytes>>):Void {
 		var outputRoot = Context.definedValue(buildContext.outputDirDefineName);
@@ -5373,69 +4848,21 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return;
 		}
 		var fallbackPos = Context.currentPos();
-		var planned:Array<RailsPlannedOutput> = [];
-
-		// Mirror reflaxe.output.OutputManager.generateFilePerModule: outputs that
-		// share a file name are joined with a blank line.
-		var classPaths:Array<String> = [];
-		var classParts = new Map<String, Array<String>>();
-		var classPositions = new Map<String, Position>();
-		for (info in printed) {
-			var name = info.overrideFileName != null ? info.overrideFileName : reflaxe.helpers.BaseTypeHelper.moduleId(info.baseType);
-			var path = (info.overrideDirectory != null ? info.overrideDirectory + "/" : "") + name + options.fileOutputExtension;
-			var parts = classParts.get(path);
-			if (parts == null) {
-				parts = [];
-				classParts.set(path, parts);
-				classPaths.push(path);
-				classPositions.set(path, info.baseType.pos);
-			}
-			switch (info.data.data()) {
-				case String(text):
-					parts.push(text);
-				case Bytes(_):
-					Context.fatalError("RailsHx output ownership expects text output for " + path + ".", info.baseType.pos);
-			}
+		var planned = RubyWritePlan.of(printed, options.fileOutputExtension, extraFiles, railsOutputDetails, fallbackPos);
+		RubySourceMap.addTo(planned, fallbackPos, (path, text) -> setExtraFile(OutputPath.fromStr(path), text));
+		var manifest = RailsOutputOwnership.enforce(outputRoot, planned, Context.defined(RailsOutputOwnership.FORCE_DEFINE), fallbackPos,
+			buildContext.railsMode);
+		RailsOutputOwnership.keepReplacedStaleFiles(output, outputRoot, planned, fallbackPos);
+		if (manifest != null) {
+			setExtraFile(OutputPath.fromStr(RailsOutputOwnership.MANIFEST_PATH), manifest);
+			RubySourceMap.write(outputRoot, planned);
 		}
-		for (path in classPaths) {
-			planned.push({
-				output: path,
-				content: classParts.get(path).join("\n\n"),
-				pos: classPositions.get(path),
-				kind: RailsOutputOwnership.kindForPath(path),
-				source: RailsOutputOwnership.COMPILER_SOURCE
-			});
-		}
-
-		// Mirror OutputManager.generateFiles for extra files: non-blank priority
-		// chunks are joined with a blank line; a blank file is written empty.
-		for (path in extraFiles.keys()) {
-			var chunks = extraFiles.get(path);
-			var priorities = [
-				for (priority in chunks.keys())
-					if (StringTools.trim(chunks.get(priority)).length > 0) priority
-			];
-			priorities.sort((a, b) -> a - b);
-			var detail = railsOutputDetails.get(path);
-			planned.push({
-				output: path,
-				content: [for (priority in priorities) chunks.get(priority)].join("\n\n"),
-				pos: detail == null ? fallbackPos : detail.pos,
-				kind: detail == null || detail.kind == null ? RailsOutputOwnership.kindForPath(path) : detail.kind,
-				source: detail == null || detail.source == null ? RailsOutputOwnership.COMPILER_SOURCE : detail.source});
-		}
-
-		if (!buildContext.railsMode) {
-			RailsOutputOwnership.enforceContainment(outputRoot, planned, fallbackPos);
-			return;
-		}
-		var manifest = RailsOutputOwnership.enforce(outputRoot, planned, Context.defined(RailsOutputOwnership.FORCE_DEFINE), fallbackPos);
-		setExtraFile(OutputPath.fromStr(RailsOutputOwnership.MANIFEST_PATH), manifest);
 	}
 
 	static function compileRailsTestDecl(decl:RailsTestDecl, adapter:RailsTestAdapter):RubyStatement {
 		return withLocalNameScope([], () -> {
-			return withRailsTestAdapter(adapter, () -> RubyRawStatement(renderRailsTestBlock(decl.kind, decl.description, decl.body, adapter)));
+			return withRailsTestAdapter(adapter,
+				() -> RubyRawStatement(RailsTestArtifacts.block(decl, renderStatements(compileRubyBlockBody(decl.body)), adapter)));
 		});
 	}
 
@@ -5445,39 +4872,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var result = run();
 		currentRailsTestAdapter = previous;
 		return result;
-	}
-
-	static function renderRailsTestBlock(kind:String, description:Null<String>, bodyExpr:TypedExpr, adapter:RailsTestAdapter):String {
-		var body = renderStatements(compileRubyBlockBody(bodyExpr));
-		var lines = switch (adapter) {
-			case RailsMinitest:
-				switch (kind) {
-					case "test":
-						[
-							"test " + quoteRubyStringForCode(description == null ? "unnamed test" : description) + " do"
-						];
-					case "setup" | "teardown":
-						[kind + " do"];
-					case _:
-						[kind + " do"];
-				}
-			case RailsRspec:
-				switch (kind) {
-					case "test":
-						[
-							"it " + quoteRubyStringForCode(description == null ? "unnamed test" : description) + " do"
-						];
-					case "setup":
-						["before do"];
-					case "teardown":
-						["after do"];
-					case _:
-						[kind + " do"];
-				}
-		}
-		appendIndentedLines(lines, body, 1);
-		lines.push("end");
-		return lines.join("\n");
 	}
 
 	function railsTemplateSourceBody(classType:ClassType, varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>):Null<String> {
@@ -5527,7 +4921,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				Context.error("@:railsTemplateAst method must return a rails.action_view.HtmlNode expression.", field.field.pos);
 				return null;
 			}
-			return RubyStringLiteral.withErbTagSafety(() -> lowerTemplateNode(reflaxe.ruby.rails.RailsTemplateSinkPolicy.checked(node), scope));
+			reflaxe.ruby.rails.RailsTemplateEffects.check(node, {find: (owner, field) -> templateViewHelper(owner, field, scope), check: (_, _, _) -> true});
+			return RailsTemplateLiteralText.checked(RubyStringLiteral.withErbTagSafety(() ->
+				lowerTemplateNode(reflaxe.ruby.rails.RailsTemplateSinkPolicy.checked(node), scope)), field.field.pos);
 		}
 		Context.error('@:railsTemplateAst could not find static method "$methodName".', classType.pos);
 		return null;
@@ -5573,19 +4969,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				|| hasMeta(helper.field.meta, ":rubyExternStub")) {
 				continue;
 			}
-			var returned = reflaxe.ruby.rails.RailsTemplateStatementPolicy.helperReturn(helper.expr);
-			var body = reflaxe.ruby.rails.RailsTemplateSinkPolicy.checked(returned.body);
-			if (body == null) {
-				continue;
+			var found = RailsViewHelperInlining.helper(owner, helper.field, [for (arg in helper.args) arg.tvar], helper.expr, helper.ret);
+			if (found != null) {
+				helpers.set(templateViewHelperKey(owner, helper.field.name), found);
 			}
-			helpers.set(templateViewHelperKey(owner, helper.field.name), {
-				owner: owner,
-				field: helper.field,
-				args: helper.args,
-				body: body,
-				droppedStatement: returned.statement,
-				ret: helper.ret
-			});
 		}
 		return helpers;
 	}
@@ -5602,6 +4989,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function lowerTemplateNode(expr:TypedExpr, scope:RailsTemplateScope):String {
+		return RubySourceMap.part(expr, () -> lowerTemplateMarkup(expr, scope));
+	}
+
+	static function lowerTemplateMarkup(expr:TypedExpr, scope:RailsTemplateScope):String {
 		var node = unwrapTemplateExpr(expr);
 		var helperNode = templateViewHelperNode(node, scope);
 		if (helperNode != null) {
@@ -5615,7 +5006,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 							Context.error("HtmlNode.Text expects one argument.", node.pos);
 							"";
 						} else {
-							RubyStringLiteral.neutralizeErbInMarkupText(expectTemplateString(params[0], "HtmlNode.Text expects a string literal."));
+							RailsTemplateLiteralText.erb(expectTemplateString(params[0], "HtmlNode.Text expects a string literal."), scope.rawText == true);
 						}
 					case "ExprText":
 						if (params.length != 1) {
@@ -5624,7 +5015,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						} else {
 							// An HtmlNode value is compile-time markup, so it is lowered as a
 							// child node (HHX tag, `H.*` call, or view helper), never printed.
-							isTemplateHtmlNodeType(params[0].t) ? lowerTemplateNode(params[0], scope) : "<%= " + printTemplateExpr(params[0], scope) + " %>";
+							isTemplateHtmlNodeType(params[0].t) ? lowerTemplateNode(params[0],
+								scope) : "<%= " + printTemplateExpr(params[0], scope, true) + " %>";
 						}
 					case "Fragment":
 						if (params.length != 1) {
@@ -6208,6 +5600,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						} else {
 							"<%= yield %>";
 						}
+					case "Cache":
+						reflaxe.ruby.rails.RailsFragmentCache.lower(params, value -> printTemplateExpr(value, scope), child -> lowerTemplateNode(child, scope));
 					case "ContentFor":
 						if (params.length != 2) {
 							Context.error("HtmlNode.ContentFor expects name and children arguments.", node.pos);
@@ -6231,13 +5625,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						} else {
 							lowerTemplateFormWith(first == 1 ? params[0] : null, params[first], params[first + 1], params[first + 2], params[first + 3], scope);
 						}
+					case "FormFieldsFor" if (params.length == 3):
+						lowerTemplateFormFieldsFor(params[0], params[1], params[2], scope);
 					case "FormHiddenField":
-						if (params.length != 2) {
-							Context.error("HtmlNode.FormHiddenField expects name and value arguments.", node.pos);
-							"";
-						} else {
-							lowerTemplateFormHiddenField(params[0], params[1], scope);
-						}
+						lowerTemplateFormHiddenField(params[0], params[1], params[2], scope);
 					case "FormLabel":
 						if (params.length != 3) {
 							Context.error("HtmlNode.FormLabel expects name, text, and attrs arguments.", node.pos);
@@ -6245,62 +5636,17 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						} else {
 							lowerTemplateFormLabel(params[0], params[1], params[2], scope);
 						}
-					case "FormTextField":
+					case input if (RailsFormInputs.helperOf(input) != null):
 						if (params.length != 2) {
-							Context.error("HtmlNode.FormTextField expects name and attrs arguments.", node.pos);
+							Context.error("HtmlNode." + input + " expects name and attrs arguments.", node.pos);
 							"";
 						} else {
-							lowerTemplateFormTextField(params[0], params[1], scope);
+							lowerTemplateFormInput(RailsFormInputs.helperOf(input), params[0], params[1], scope);
 						}
-					case "FormSearchField":
-						if (params.length != 2) {
-							Context.error("HtmlNode.FormSearchField expects name and attrs arguments.", node.pos);
-							"";
-						} else {
-							lowerTemplateFormSearchField(params[0], params[1], scope);
-						}
-					case "FormEmailField":
-						if (params.length != 2) {
-							Context.error("HtmlNode.FormEmailField expects name and attrs arguments.", node.pos);
-							"";
-						} else {
-							lowerTemplateFormEmailField(params[0], params[1], scope);
-						}
-					case "FormPasswordField":
-						if (params.length != 2) {
-							Context.error("HtmlNode.FormPasswordField expects name and attrs arguments.", node.pos);
-							"";
-						} else {
-							lowerTemplateFormPasswordField(params[0], params[1], scope);
-						}
-					case "FormFileField":
-						if (params.length != 2) {
-							Context.error("HtmlNode.FormFileField expects name and attrs arguments.", node.pos);
-							"";
-						} else {
-							lowerTemplateFormFileField(params[0], params[1], scope);
-						}
-					case "FormTextArea":
-						if (params.length != 2) {
-							Context.error("HtmlNode.FormTextArea expects name and attrs arguments.", node.pos);
-							"";
-						} else {
-							lowerTemplateFormTextArea(params[0], params[1], scope);
-						}
-					case "FormCheckBox":
-						if (params.length != 2) {
-							Context.error("HtmlNode.FormCheckBox expects name and attrs arguments.", node.pos);
-							"";
-						} else {
-							lowerTemplateFormCheckBox(params[0], params[1], scope);
-						}
-					case "FormSelect":
-						if (params.length != 3) {
-							Context.error("HtmlNode.FormSelect expects name, options, and attrs arguments.", node.pos);
-							"";
-						} else {
-							lowerTemplateFormSelect(params[0], params[1], params[2], scope);
-						}
+					case "FormSelect" if (params.length == 3):
+						lowerTemplateFormChoices(null, params[0], params[1], params[2], scope);
+					case "FormChoices" if (params.length == 4):
+						lowerTemplateFormChoices(params[0], params[1], params[2], params[3], scope);
 					case "FormFieldErrors":
 						if (params.length != 2) {
 							Context.error("HtmlNode.FormFieldErrors expects name and attrs arguments.", node.pos);
@@ -6359,6 +5705,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return out + ">";
 		}
 		out += ">";
+		if (RailsTemplateLiteralText.isRawTextElement(name)) {
+			scope = cloneTemplateScope(scope);
+			scope.rawText = true;
+		}
 		for (child in children) {
 			out += lowerTemplateNode(child, scope);
 		}
@@ -6396,7 +5746,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 							if (staticValue != null) {
 								" " + name + "=" + RubyStringLiteral.quoteHtmlAttr(staticValue, false);
 							} else {
-								" " + name + "=\"<%= " + printTemplateExpr(params[1], scope) + " %>\"";
+								" " + name + "=\"<%= " + printTemplateExpr(params[1], scope, true) + " %>\"";
 							}
 						}
 					case other:
@@ -6458,6 +5808,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		helperArgs = helperArgs.concat(lowerTemplateHelperAttrs(attrs, scope));
 		var formScope = cloneTemplateScope(scope);
 		formScope.formBuilderName = formVar;
+		formScope.formHasRecord = model != null;
 		// Always assigned: a nested form with a literal scope must not inherit
 		// the model of an outer typed form.
 		formScope.formScopeModel = reflaxe.ruby.rails.RailsFormScopePolicy.scopeModel(scopeExpr);
@@ -6468,15 +5819,30 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return out + "<% end %>";
 	}
 
-	static function lowerTemplateFormHiddenField(name:TypedExpr, value:TypedExpr, scope:RailsTemplateScope):String {
+	static function lowerTemplateFormFieldsFor(association:TypedExpr, record:TypedExpr, childrenExpr:TypedExpr, scope:RailsTemplateScope):String {
+		var form = requireFormBuilder(scope, association);
+		var field = expectTemplateFormFieldName(association, scope, "<fields_for name=...> must be a generated association ref such as Board.a.cards.", true);
+		var parts = RailsFieldsFor.read(association, field, scope.formHasRecord == true,
+			[for (used in scope.localNames) used].concat(scope.localObjectFields).concat([form]));
+		var fieldsScope = cloneTemplateScope(scope);
+		fieldsScope.formBuilderName = parts.builder;
+		fieldsScope.formScopeModel = parts.model;
+		var recordArg = unwrapTypedExpr(record).expr.match(TConst(TNull)) ? "" : ", " + printTemplateExpr(record, scope);
+		var out = "<%= " + form + ".fields_for " + rubySymbolLiteral(field) + recordArg + " do |" + parts.builder + "| %>";
+		for (child in expectTemplateArray(childrenExpr, "HtmlNode.FormFieldsFor children must be an array literal.")) {
+			out += lowerTemplateNode(child, fieldsScope);
+		}
+		return out + "<% end %>";
+	}
+
+	static function lowerTemplateFormHiddenField(name:TypedExpr, value:TypedExpr, attrs:Null<TypedExpr>, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
+		var others = attrs == null || unwrapTypedExpr(attrs).expr.match(TConst(TNull)) ? [] : lowerTemplateHelperAttrs(attrs, scope);
 		return "<%= "
 			+ form
 			+ ".hidden_field "
 			+ rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.hiddenField name must be a string literal or RailsHx model field ref."))
-			+ ", value: "
-			+ printTemplateExpr(value, scope)
-			+ " %>";
+			+ [", value: " + printTemplateExpr(value, scope)].concat(others).join(", ") + " %>";
 	}
 
 	static function lowerTemplateFormLabel(name:TypedExpr, text:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
@@ -6488,183 +5854,36 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return "<%= " + form + ".label " + args.join(", ") + " %>";
 	}
 
-	static function lowerTemplateFormTextField(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
+	static function lowerTemplateFormInput(helper:String, name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
 		var args = [
-			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.textField name must be a string literal or RailsHx model field ref."))
+			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, RailsFormInputs.nameMessage(helper)))
 		].concat(lowerTemplateHelperAttrs(attrs, scope));
-		return "<%= " + form + ".text_field " + args.join(", ") + " %>";
+		return "<%= " + form + "." + helper + " " + args.join(", ") + " %>";
 	}
 
-	static function lowerTemplateFormSearchField(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
+	static function lowerTemplateFormChoices(control:Null<TypedExpr>, name:TypedExpr, source:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
-		var args = [
-			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.searchField name must be a string literal or RailsHx model field ref."))
-		].concat(lowerTemplateHelperAttrs(attrs, scope));
-		return "<%= " + form + ".search_field " + args.join(", ") + " %>";
-	}
-
-	static function lowerTemplateFormEmailField(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
-		var form = requireFormBuilder(scope, name);
-		var args = [
-			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.emailField name must be a string literal or RailsHx model field ref."))
-		].concat(lowerTemplateHelperAttrs(attrs, scope));
-		return "<%= " + form + ".email_field " + args.join(", ") + " %>";
-	}
-
-	static function lowerTemplateFormPasswordField(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
-		var form = requireFormBuilder(scope, name);
-		var args = [
-			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.passwordField name must be a string literal or RailsHx model field ref."))
-		].concat(lowerTemplateHelperAttrs(attrs, scope));
-		return "<%= " + form + ".password_field " + args.join(", ") + " %>";
-	}
-
-	static function lowerTemplateFormFileField(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
-		var form = requireFormBuilder(scope, name);
-		var args = [
-			rubySymbolLiteral(expectTemplateFormFieldName(name, scope,
-				"H.fileField name must be a string literal, RailsHx model field ref, or RailsHx attachment ref."))
-		].concat(lowerTemplateHelperAttrs(attrs, scope));
-		return "<%= " + form + ".file_field " + args.join(", ") + " %>";
-	}
-
-	static function lowerTemplateFormTextArea(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
-		var form = requireFormBuilder(scope, name);
-		var args = [
-			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.textArea name must be a string literal or RailsHx model field ref."))
-		].concat(lowerTemplateHelperAttrs(attrs, scope));
-		return "<%= " + form + ".text_area " + args.join(", ") + " %>";
-	}
-
-	static function lowerTemplateFormCheckBox(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
-		var form = requireFormBuilder(scope, name);
-		var args = [
-			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.checkBox name must be a string literal or RailsHx model field ref."))
-		].concat(lowerTemplateHelperAttrs(attrs, scope));
-		return "<%= " + form + ".check_box " + args.join(", ") + " %>";
-	}
-
-	static function lowerTemplateFormSelect(name:TypedExpr, options:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
-		var form = requireFormBuilder(scope, name);
-		var selectAttrs = lowerTemplateSelectAttrs(attrs, scope);
-		var args = [
-			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.select name must be a string literal or RailsHx model field ref.")),
-			lowerTemplateSelectOptions(options, scope)
-		];
-		if (selectAttrs.options.length > 0 || selectAttrs.html.length > 0) {
-			args.push("{" + selectAttrs.options.join(", ") + "}");
-		}
-		if (selectAttrs.html.length > 0) {
-			args.push("{" + selectAttrs.html.join(", ") + "}");
-		}
-		return "<%= " + form + ".select " + args.join(", ") + " %>";
-	}
-
-	static function lowerTemplateSelectOptions(options:TypedExpr, scope:RailsTemplateScope):String {
-		var pairs = [
-			for (option in expectTemplateArray(options, "HtmlNode.FormSelect options must be an array literal."))
-				lowerTemplateSelectOption(option, scope)
-		];
-		return "[" + pairs.join(", ") + "]";
-	}
-
-	static function lowerTemplateSelectOption(option:TypedExpr, scope:RailsTemplateScope):String {
-		var label:Null<TypedExpr> = null;
-		var value:Null<TypedExpr> = null;
-		switch (unwrapTemplateExpr(option).expr) {
-			case TObjectDecl(fields):
-				for (field in fields) {
-					switch (field.name) {
-						case "label":
-							label = field.expr;
-						case "value":
-							value = field.expr;
-						case other:
-							Context.error('HtmlNode.FormSelect option field "$other" is not supported; use label and value.', field.expr.pos);
-					}
-				}
-			case _:
-				Context.error("HtmlNode.FormSelect options must contain object literals with label and value fields.", option.pos);
-		}
-		var labelExpr = switch (label) {
-			case null:
-				Context.error("HtmlNode.FormSelect option literals must include label and value fields.", option.pos);
-				option;
-			case expr:
-				expr;
-		}
-		var valueExpr = switch (value) {
-			case null:
-				Context.error("HtmlNode.FormSelect option literals must include label and value fields.", option.pos);
-				option;
-			case expr:
-				expr;
-		}
-		return "[" + printTemplateExpr(labelExpr, scope) + ", " + printTemplateExpr(valueExpr, scope) + "]";
-	}
-
-	static function lowerTemplateSelectAttrs(attrs:TypedExpr, scope:RailsTemplateScope):{options:Array<String>, html:Array<String>} {
-		var optionAttrs:Array<String> = [];
-		var htmlAttrs:Array<String> = [];
-		var dataAttrs:Array<String> = [];
-		var ariaAttrs:Array<String> = [];
-		for (attr in expectTemplateArray(attrs, "HtmlNode.FormSelect attrs must be an array literal.")) {
-			var unwrapped = unwrapTemplateExpr(attr);
-			switch (unwrapped.expr) {
-				case TCall(fn, params):
-					switch (templateCtorName(fn, "HtmlAttr")) {
-						case "Static":
-							if (params.length != 2) {
-								Context.error("HtmlAttr.Static expects name and value arguments.", unwrapped.pos);
-							} else {
-								addTemplateSelectAttr(optionAttrs, htmlAttrs, dataAttrs, ariaAttrs,
-									expectTemplateString(params[0], "HtmlAttr.Static name must be a string literal."),
-									quoteRubyStringForCode(expectTemplateString(params[1], "HtmlAttr.Static value must be a string literal.")));
-							}
-						case "Bool":
-							if (params.length != 1) {
-								Context.error("HtmlAttr.Bool expects one name argument.", unwrapped.pos);
-							} else {
-								addTemplateSelectAttr(optionAttrs, htmlAttrs, dataAttrs, ariaAttrs,
-									expectTemplateString(params[0], "HtmlAttr.Bool name must be a string literal."), "true");
-							}
-						case "Expr":
-							if (params.length != 2) {
-								Context.error("HtmlAttr.Expr expects name and value arguments.", unwrapped.pos);
-							} else {
-								addTemplateSelectAttr(optionAttrs, htmlAttrs, dataAttrs, ariaAttrs,
-									expectTemplateString(params[0], "HtmlAttr.Expr name must be a string literal."), printTemplateExpr(params[1], scope));
-							}
-						case other:
-							Context.error('Unsupported HtmlAttr constructor "$other" for HtmlNode.FormSelect.', unwrapped.pos);
-					}
-				case _:
-					Context.error("HtmlNode.FormSelect attrs must contain HtmlAttr constructor expressions.", unwrapped.pos);
-			}
-		}
-		if (dataAttrs.length > 0) {
-			htmlAttrs.push("data: {" + dataAttrs.join(", ") + "}");
-		}
-		if (ariaAttrs.length > 0) {
-			htmlAttrs.push("aria: {" + ariaAttrs.join(", ") + "}");
-		}
-		return {options: optionAttrs, html: htmlAttrs};
-	}
-
-	static function addTemplateSelectAttr(optionAttrs:Array<String>, htmlAttrs:Array<String>, dataAttrs:Array<String>, ariaAttrs:Array<String>, name:String,
-			value:String):Void {
-		switch (name) {
-			case "selected" | "prompt" | "include_blank" | "include-blank":
-				optionAttrs.push(helperKwargName(name) + ": " + value);
-			case _:
-				addTemplateHelperAttr(htmlAttrs, dataAttrs, ariaAttrs, name, value);
-		}
+		var field = rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.select name must be a string literal or RailsHx model field ref."));
+		var host:RailsFormChoicesHost = {
+			print: value -> printTemplateExpr(value, scope),
+			ruby: value -> templateRubyCode(value, scope).argument(),
+			memberName: fieldAccessName,
+			keywords: templateHelperKeywords
+		};
+		var pairs = templateAttrPairs(attrs, scope);
+		return "<%= "
+			+ form
+			+ "."
+			+ (control == null ? RailsFormChoices.select(field, source, pairs, host) : RailsFormChoices.choices(control, field, source, pairs, host))
+			+ " %>";
 	}
 
 	static function lowerTemplateFormFieldErrors(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
-		var fieldName = rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.fieldErrors name must be a string literal or RailsHx model field ref."));
+		// Rails puts the error of a missing `belongs_to` record under the association, not under the column.
+		var fieldName = rubySymbolLiteral(expectTemplateFormFieldName(name, scope,
+			"H.fieldErrors name must be a string literal, RailsHx model field ref, or association ref.", true));
 		var attrText = [
 			for (attr in expectTemplateArray(attrs, "HtmlNode.FormFieldErrors attrs must be an array literal."))
 				lowerTemplateAttr(attr, scope)
@@ -7325,42 +6544,44 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function lowerTemplateHelperAttrs(attrs:TypedExpr, scope:RailsTemplateScope):Array<String> {
+		return templateHelperKeywords(templateAttrPairs(attrs, scope));
+	}
+
+	/** Each attribute of a helper tag with its value as template Ruby. **/
+	static function templateAttrPairs(attrs:TypedExpr, scope:RailsTemplateScope):Array<RailsTemplateAttr> {
+		return [
+			for (attr in expectTemplateArray(attrs, "HtmlNode helper attrs must be an array literal.")) {
+				var unwrapped = unwrapTemplateExpr(attr);
+				var params = switch (unwrapped.expr) {
+					case TCall(_, params): params;
+					case _: [];
+				}
+				var kind = switch (unwrapped.expr) {
+					case TCall(fn, _): templateCtorName(fn, "HtmlAttr");
+					case _: null;
+				}
+				if (params.length != (kind == "Bool" ? 1 : 2)) {
+					Context.error("HtmlNode helper attrs must contain HtmlAttr constructor expressions.", unwrapped.pos);
+					continue;
+				}
+				{
+					name: expectTemplateString(params[0], "HtmlAttr name must be a string literal."),
+					value: switch (kind) {
+						case "Static": quoteRubyStringForCode(expectTemplateString(params[1], "HtmlAttr.Static value must be a string literal."));
+						case "Bool": "true";
+						case _: printTemplateExpr(params[1], scope);
+					}
+				}
+			}
+		];
+	}
+
+	static function templateHelperKeywords(attrs:Array<RailsTemplateAttr>):Array<String> {
 		var out:Array<String> = [];
 		var dataAttrs:Array<String> = [];
 		var ariaAttrs:Array<String> = [];
-		for (attr in expectTemplateArray(attrs, "HtmlNode.LinkTo attrs must be an array literal.")) {
-			var unwrapped = unwrapTemplateExpr(attr);
-			switch (unwrapped.expr) {
-				case TCall(fn, params):
-					switch (templateCtorName(fn, "HtmlAttr")) {
-						case "Static":
-							if (params.length != 2) {
-								Context.error("HtmlAttr.Static expects name and value arguments.", unwrapped.pos);
-							} else {
-								addTemplateHelperAttr(out, dataAttrs, ariaAttrs,
-									expectTemplateString(params[0], "HtmlAttr.Static name must be a string literal."),
-									quoteRubyStringForCode(expectTemplateString(params[1], "HtmlAttr.Static value must be a string literal.")));
-							}
-						case "Bool":
-							if (params.length != 1) {
-								Context.error("HtmlAttr.Bool expects one name argument.", unwrapped.pos);
-							} else {
-								addTemplateHelperAttr(out, dataAttrs, ariaAttrs,
-									expectTemplateString(params[0], "HtmlAttr.Bool name must be a string literal."), "true");
-							}
-						case "Expr":
-							if (params.length != 2) {
-								Context.error("HtmlAttr.Expr expects name and value arguments.", unwrapped.pos);
-							} else {
-								addTemplateHelperAttr(out, dataAttrs, ariaAttrs,
-									expectTemplateString(params[0], "HtmlAttr.Expr name must be a string literal."), printTemplateExpr(params[1], scope));
-							}
-						case other:
-							Context.error('Unsupported HtmlAttr constructor "$other" for HtmlNode.LinkTo.', unwrapped.pos);
-					}
-				case _:
-					Context.error("HtmlNode.LinkTo attrs must contain HtmlAttr constructor expressions.", unwrapped.pos);
-			}
+		for (attr in attrs) {
+			addTemplateHelperAttr(out, dataAttrs, ariaAttrs, attr.name, attr.value);
 		}
 		if (dataAttrs.length > 0) {
 			out.push("data: {" + dataAttrs.join(", ") + "}");
@@ -7516,8 +6737,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function isComponentPathCall(callee:TypedExpr):Bool {
 		return switch (unwrapTemplateExpr(callee).expr) {
-			case TField(_, FStatic(classRef, fieldRef)): var classType = classRef.get(); fullTypeName(classType.pack,
-					classType.name) == "rails.action_view.Component" && ["named", "external"].indexOf(fieldRef.get().name) != -1;
+			case TField(_, FStatic(classRef, fieldRef)): var classType = RubyTypeSnapshots.classOf(classRef); fullTypeName(classType.pack,
+					classType.name) == "rails.action_view.Component" && ["named", "external"].indexOf(fieldRef.toString()) != -1;
 			case _:
 				false;
 		}
@@ -7539,8 +6760,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			localObjectFields: scope.localObjectFields,
 			viewHelpers: scope.viewHelpers,
 			activeHelpers: scope.activeHelpers,
+			rawText: scope.rawText,
 			formBuilderName: scope.formBuilderName,
-			formScopeModel: scope.formScopeModel
+			formScopeModel: scope.formScopeModel,
+			formHasRecord: scope.formHasRecord
 		};
 	}
 
@@ -7614,21 +6837,24 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		rejects a model field ref that does not belong to the model of the
 		enclosing typed `<form_with>` scope (`RailsFormScopePolicy`).
 	**/
-	static function expectTemplateFormFieldName(expr:TypedExpr, scope:RailsTemplateScope, message:String):String {
-		var fieldName = expectTemplateFieldName(expr, message);
+	static function expectTemplateFormFieldName(expr:TypedExpr, scope:RailsTemplateScope, message:String, allowAssociation:Bool = false):String {
+		var fieldName = expectTemplateFieldName(expr, message, allowAssociation);
 		reflaxe.ruby.rails.RailsFormScopePolicy.checkFieldRef(scope.formScopeModel, expr, fieldName);
 		return fieldName;
 	}
 
-	static function expectTemplateFieldName(expr:TypedExpr, message:String):String {
+	static function expectTemplateFieldName(expr:TypedExpr, message:String, allowAssociation:Bool = false):String {
 		var unwrapped = unwrapTemplateExpr(expr);
 		return switch (unwrapped.expr) {
 			case TConst(TString(value)):
-				RubyNaming.toMethodName(value);
+				RailsStrongParams.keyName(value);
 			case TField(_, access):
 				var value = fieldAccessRailsFieldName(access);
 				if (value == null) {
 					value = fieldAccessRailsAttachmentName(access);
+				}
+				if (value == null && allowAssociation) {
+					value = fieldAccessRailsAssociationName(access);
 				}
 				if (value == null) {
 					Context.error(message, expr.pos);
@@ -7672,9 +6898,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return metaStringParam(meta, ":railsAttachment", 0);
 	}
 
-	/** The Ruby of a template expression for a place that prints it: an ERB tag, an interpolation, or an argument of a Rails helper. **/
-	static function printTemplateExpr(expr:TypedExpr, scope:RailsTemplateScope):String {
-		return templateCode(expr, scope).output();
+	/**
+		The Ruby of a template expression for a place that prints it: an ERB tag, an interpolation, or an argument of a Rails helper.
+		`asText` is false for the helper argument, which can need the object itself.
+	**/
+	static function printTemplateExpr(expr:TypedExpr, scope:RailsTemplateScope, asText:Bool = false):String {
+		var code = templateCode(expr, scope);
+		return (asText ? RailsTemplateExpressionLowering.shown(expr, code, hxrubyCall) : code).output();
 	}
 
 	static function templateCode(expr:TypedExpr, scope:RailsTemplateScope):RailsTemplateCode {
@@ -7687,6 +6917,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (abstractValue != null) {
 			return templateCode(abstractValue, scope);
 		}
+		if (RailsViewHelperInlining.isStaticUse(unwrapped)) {
+			return templateRubyCode(unwrapped, scope);
+		}
 		var coreCall = RailsTemplateExpressionLowering.coreCall(unwrapped, operand -> templateCode(operand, scope), specialCalls.memberCall);
 		if (coreCall != null) {
 			return coreCall;
@@ -7695,61 +6928,75 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TLocal(v) if (scope.substitutedLocals.exists(v.id)): scope.substitutedLocals.get(v.id);
 			case TLocal(v) if (scope.localNames.exists(v.id)): primary(scope.localNames.get(v.id));
 			case TLocal(v): primary(v.name);
-			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, []) if (isSlotContentCall(classRef.get(), fieldRef.get())):
+			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, []) if (isSlotContentCall(RubyTypeSnapshots.classOf(classRef), fieldRef.get())):
 				Context.error("Slot.content() may only be used as the matching slot local for HtmlNode.Component.", unwrapped.pos);
 				primary("nil");
 			case TConst(TNull): primary("nil");
 			case TConst(TBool(value)): primary(value ? "true" : "false");
 			case TConst(TInt(value)): primary(Std.string(value));
-			case TConst(TFloat(value)): primary(value);
+			case TConst(TFloat(value)): RailsTemplateCode.ruby(RubyFloat(value));
 			case TConst(TString(value)): primary(quoteRubyStringForCode(value));
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))},
 				[]) if (RailsTemplateExpressionLowering.isDateNow(classRef, fieldRef)): primary("Time.now");
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, [value]) if (RailsTemplateExpressionLowering.isStdString(classRef, fieldRef)):
-				templateCode(value, scope).toText();
-			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, [])
-				if (RailsTemplateExpressionLowering.flashExpr(classRef.get(), fieldRef.get()) != null):
-				RailsTemplateCode.text(RailsTemplateExpressionLowering.flashExpr(classRef.get(), fieldRef.get()));
+				RailsTemplateExpressionLowering.shown(value, templateCode(value, scope), hxrubyCall).toText();
+			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, []) if (classRef.toString() == "rails.action_view.FlashMessages"):
+				RailsTemplateExpressionLowering.flash(classRef.toString(), fieldRef.toString());
 			case TCall({expr: TField(_, FEnum(enumRef, ctor))}, _) | TField(_, FEnum(enumRef, ctor))
 				if (RailsTemplateExpressionLowering.rejectMarkup(enumRef, ctor, unwrapped.pos)):
 				primary("nil");
+			case TField(_, FEnum(_, ctor)) if (RubyReferenceLowering.isFunction(ctor)):
+				templateRubyCode(unwrapped, scope);
 			case TField(_, _) if (reflaxe.ruby.rails.RailsTemplateRefPolicy.rejectPrinted(unwrapped)):
 				primary("nil");
 			case TField(_, FStatic(_, fieldRef)):
 				var staticValue = templateStaticFieldString(fieldRef.get());
 				staticValue == null ? templateRubyCode(unwrapped, scope) : primary(quoteRubyStringForCode(staticValue));
-			case TArray(target, index): templateCode(target, scope).followedBy("[" + templateCode(index, scope).argument() + "]");
+			case TArray(target, index):
+				RailsTemplateCode.ruby(reflaxe.ruby.compiler.RubyArrayIndexLowering.read(target, index,
+					operand -> RailsTemplateExpressionLowering.printedOperand(operand, templateCode(operand, scope)), hxrubyCall));
 			case TArrayDecl(values): primary("[" + printTemplateArgs(values, scope) + "]");
 			case TBinop(OpAdd, lhs, rhs) if (RubyStringConcatSemantics.isConcat(lhs, rhs)):
-				primary(RailsTemplateExpressionLowering.concat(unwrapped, operand -> printTemplateExpr(operand, scope), templateStaticString));
+				primary(RailsTemplateExpressionLowering.concat(unwrapped, operand -> printTemplateExpr(operand, scope, true), templateStaticString));
+			// These change a value: `RailsTemplateEffects` reports them, and the ordinary compiler lowers the change.
+			case TBinop(OpAssignOp(_), _, _) | TUnop(OpIncrement | OpDecrement, _, _):
+				templateRubyCode(unwrapped, scope);
 			case TBinop(op, lhs, rhs):
 				RailsTemplateArithmetic.binary(op, unwrapped, lhs, rhs, operand -> templateCode(operand, scope), arithmeticHost);
 			case TUnop(op, _, inner): RailsTemplateArithmetic.unary(op, inner, templateCode(inner, scope));
 			case TField({expr: TLocal(v)}, access) if (scope.localObjectNames.exists(v.id)): primary(fieldAccessName(access));
 			case TField(target, access):
 				templateCode(target, scope).followedBy(RubyStructureFieldAccess.templateRead(target, access, fieldAccessName(access)));
+			case TCall(callee = {expr: TField(_, FStatic(_, _))}, _) if (rubyPatchCallInfo(callee) != null):
+				templateRubyCode(unwrapped, scope);
 			case TCall(callee = {expr: TField(_, FStatic(classRef, fieldRef))}, params):
 				var extensionExpr = rubyExtensionExprCode(callee, params, expr -> templateCode(expr, scope).argument());
 				if (extensionExpr != null) {
 					RailsTemplateCode.text(extensionExpr);
 				} else {
-					var helperExpr = templateViewHelperExpr(classRef.get(), fieldRef.get(), params, scope);
+					var helperExpr = templateViewHelperExpr(RubyTypeSnapshots.classOf(classRef), fieldRef.get(), unwrapped, params, scope);
 					if (helperExpr != null) {
 						helperExpr;
 					} else {
-						var classType = classRef.get();
+						var classType = RubyTypeSnapshots.classOf(classRef);
 						var args = RailsTemplateArithmetic.callArguments(classType, fieldRef.get(), params, param -> templateCode(param, scope));
 						var native = rubyNativeName(classType.meta);
 						var receiver = native ?? rubyClassConstantPath(classType);
-						var method = rubyFieldName(fieldRef.get().name, fieldRef.get().meta, classType);
+						var method = rubyFieldName(fieldRef.toString(), fieldRef.get().meta, classType);
 						var hasRubyReceiver = native != null || classType.isExtern || !hasRubyNoEmit(classType.meta);
 						RailsTemplateExpressionLowering.rejectUnemittedCall(classType, fieldRef.get(), unwrapped.t, hasRubyReceiver,
 							unwrapped.pos) ? primary("nil") : RailsTemplateArithmetic.callResult(classType, fieldRef.get(), params, args,
-								primary((receiver == "self" ? method : receiver + "." + method) + "(" + [for (arg in args) arg.argument()].join(", ") + ")"));
+								primary((receiver == "self" ? method : receiver + "." + method)
+									+ "("
+									+ reflaxe.ruby.rails.RailsRoutePattern.templateArguments(fieldRef.get(), [for (arg in args) arg.argument()])
+									+ ")"));
 					}
 				}
 			case TCall({expr: TField(target, access)}, params):
-				templateCode(target, scope).followedBy("." + fieldAccessName(access) + "(" + printTemplateArgs(params, scope) + ")");
+				(isReflectiveFieldAccess(target,
+					access) ? RailsTemplateExpressionLowering.untypedCall(target, access, params, operand -> templateCode(operand, scope),
+						hxrubyCall) : null) ?? templateCode(target,
+						scope).followedBy("." + fieldAccessName(access) + "(" + printTemplateArgs(params, scope) + ")");
 			case TCall(callee, params):
 				templateCode(callee, scope).followedBy(".call(" + printTemplateArgs(params, scope) + ")");
 			case TIf(cond, eThen, eElse):
@@ -7788,16 +7035,22 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function templateViewHelper(classType:ClassType, field:ClassField, scope:RailsTemplateScope):Null<RailsTemplateHelper> {
-		return scope.viewHelpers.get(templateViewHelperKey(fullTypeName(classType.pack, classType.name), field.name));
+		return scope.viewHelpers.get(templateViewHelperKey(fullTypeName(classType.pack, classType.name),
+			field.name)) ?? RailsViewHelperInlining.ofOtherView(classType, field);
 	}
 
-	static function templateViewHelperExpr(classType:ClassType, field:ClassField, params:Array<TypedExpr>, scope:RailsTemplateScope):Null<RailsTemplateCode> {
+	static function templateViewHelperExpr(classType:ClassType, field:ClassField, call:TypedExpr, params:Array<TypedExpr>,
+			scope:RailsTemplateScope):Null<RailsTemplateCode> {
 		var helper = templateViewHelper(classType, field, scope);
 		if (helper == null) {
 			return null;
 		}
+		params = RailsViewHelperInlining.withDefaults(helper, params, call.pos);
 		if (!checkTemplateScalarHelper(helper, params.length, field.pos)) {
 			return primary("nil");
+		}
+		if (!RailsViewHelperInlining.runsInPlace(helper, params, (owner, name) -> templateViewHelper(owner, name, scope))) {
+			return templateRubyCode(call, scope).inParentheses();
 		}
 		var helperScope = templateViewHelperCallScope(helper, params, scope);
 		return RailsTemplateArithmetic.resolved(helper.body, templateCode(helper.body, helperScope)).inParentheses();
@@ -7829,7 +7082,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var unwrapped = unwrapTemplateExpr(expr);
 		return switch (unwrapped.expr) {
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, params):
-				var helper = templateViewHelper(classRef.get(), fieldRef.get(), scope);
+				var helper = templateViewHelper(RubyTypeSnapshots.classOf(classRef), fieldRef.get(), scope);
+				params = helper == null ? params : RailsViewHelperInlining.withDefaults(helper, params, unwrapped.pos);
 				if (helper == null || !isTemplateHtmlNodeType(helper.ret)) {
 					null;
 				} else if (!checkTemplateViewHelper(helper, params.length, fieldRef.get().pos)) {
@@ -7838,23 +7092,34 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					// Markup helpers are compile-time HHX composition: their returned
 					// HtmlNode is lowered here, so generated ERB stays Rails-native and
 					// no helper runtime method leaks into app output.
-					lowerTemplateNode(helper.body, templateViewHelperCallScope(helper, params, scope));
+					var bindings:Null<Array<String>> = RailsViewHelperInlining.runsInPlace(helper, params,
+						(owner, name) -> templateViewHelper(owner, name, scope)) ? null : [];
+					var helperScope = templateViewHelperCallScope(helper, params, scope, bindings);
+					(bindings ?? []).join("") + lowerTemplateNode(helper.body, helperScope);
 				}
 			case _:
 				null;
 		}
 	}
 
-	static function templateViewHelperCallScope(helper:RailsTemplateHelper, params:Array<TypedExpr>, scope:RailsTemplateScope):RailsTemplateScope {
+	/** The scope for the body of `helper`. With `bindings`, each argument becomes an ERB local, and `bindings` gets the tags that assign them. **/
+	static function templateViewHelperCallScope(helper:RailsTemplateHelper, params:Array<TypedExpr>, scope:RailsTemplateScope,
+			?bindings:Array<String>):RailsTemplateScope {
 		RailsViewHelperInlining.rejectRecursion(helper, scope.activeHelpers, helper.field.pos);
 		var helperScope = cloneTemplateScope(scope);
 		helperScope.activeHelpers = scope.activeHelpers.concat([helper.owner + "." + helper.field.name]);
 		for (index in 0...helper.args.length) {
-			var arg = helper.args[index];
-			if (arg.tvar != null) {
+			var argument = helper.args[index];
+			if (argument != null) {
 				var code = RailsTemplateArithmetic.resolved(params[index], templateCode(params[index], scope)).inParentheses();
-				helperScope.localNames.set(arg.tvar.id, code.argument());
-				helperScope.substitutedLocals.set(arg.tvar.id, code);
+				if (bindings != null) {
+					var name = RailsViewHelperInlining.erbLocalName(argument, [for (used in helperScope.localNames) used].concat(scope.localObjectFields));
+					helperScope.localNames.set(argument.id, name);
+					bindings.push("<% " + name + " = " + code.output() + " %>");
+				} else {
+					helperScope.localNames.set(argument.id, code.argument());
+					helperScope.substitutedLocals.set(argument.id, code);
+				}
 			}
 		}
 		return helperScope;
@@ -7871,9 +7136,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function validateTemplateViewHelperBody(helper:RailsTemplateHelper):Void {
 		reflaxe.ruby.rails.RailsTemplateStatementPolicy.rejectHelperStatement(helper.owner, helper.field.name, helper.droppedStatement);
 		var allowedLocals:Map<Int, Bool> = [];
-		for (arg in helper.args) {
-			if (arg.tvar != null) {
-				allowedLocals.set(arg.tvar.id, true);
+		for (argument in helper.args) {
+			if (argument != null) {
+				allowedLocals.set(argument.id, true);
 			}
 		}
 		var invalidLocal:Null<TVar> = null;
@@ -7887,8 +7152,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				case TLocal(v) if (!allowedLocals.exists(v.id)):
 					invalidLocal = v;
 				case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, _)
-					if (isRailsModelType(classRef.get()) && isUnsafeTemplateViewHelperMethod(fieldRef.get().name)):
-					unsafeCall = {method: fieldRef.get().name, pos: unwrapped.pos};
+					if (isRailsModelType(RubyTypeSnapshots.classOf(classRef)) && isUnsafeTemplateViewHelperMethod(fieldRef.toString())):
+					unsafeCall = {method: fieldRef.toString(), pos: unwrapped.pos};
 				case TCall({expr: TField(_, access)}, _) if (isUnsafeTemplateViewHelperMethod(fieldAccessRawName(access))):
 					unsafeCall = {method: fieldAccessRawName(access), pos: unwrapped.pos};
 				case _:
@@ -8049,8 +7314,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function isArrayFieldAccess(access:haxe.macro.Type.FieldAccess):Bool {
 		return switch (access) {
 			case FInstance(classRef, _, _):
-				var classType = classRef.get();
-				fullTypeName(classType.pack, classType.name) == "Array";
+				classRef.toString() == "Array";
 			case _:
 				false;
 		}
@@ -8086,7 +7350,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function moduleTypeName(moduleType:ModuleType):String {
 		return switch (moduleType) {
 			case TClassDecl(classRef):
-				var classType = classRef.get();
+				var classType = RubyTypeSnapshots.classOf(classRef);
 				coreRubyTypeName(classType.pack, classType.name) ?? rubyNativeName(classType.meta) ?? rubyClassConstantPath(classType);
 			case TEnumDecl(enumRef):
 				var enumType = enumRef.get();
@@ -8135,22 +7399,18 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return rubyNativeName(enumType.meta) ?? rubyConstantPath(enumType.pack, enumType.name);
 	}
 
-	/**
-		The `app/<root>` directory that owns a Rails-native class, or null.
-		`RailsArtifactNamespace` turns the packages below it into the Rails namespace.
-	**/
 	static function railsNativeRoot(classType:ClassType):Null<String> {
-		return hasMeta(classType.meta,
-			":railsModel") ? "models" : isRailsControllerType(classType) ? "controllers" : isRailsMailerType(classType) ? "mailers" : hasMeta(classType.meta,
-				":railsJob") ? "jobs" : hasMeta(classType.meta, ":railsChannel") ? "channels" : null;
+		return RailsArtifactNamespace.rootOf(classType);
 	}
 
 	static function rubyFieldName(name:String, meta:Null<haxe.macro.Type.MetaAccess>, ?owner:ClassType):String {
-		return RubyMemberNames.lookup(owner, name) ?? rubyNativeName(meta) ?? RubyNaming.toMethodName(name);
+		return RubyMemberNames.lookup(owner, name) ?? RubyMemberNames.nativeNameOf(meta) ?? RubyNaming.toMethodName(name);
 	}
 
+	/** The `@:native` name of a type. Null for a dotted one: Haxe has put it in the package and the name (`RubyNativePath`). **/
 	static function rubyNativeName(meta:Null<haxe.macro.Type.MetaAccess>):Null<String> {
-		return RubyMemberNames.nativeNameOf(meta);
+		var native = RubyMemberNames.nativeNameOf(meta);
+		return native == null || native.indexOf(".") >= 0 ? null : native;
 	}
 
 	static function hasRubyNoEmit(meta:Null<haxe.macro.Type.MetaAccess>):Bool {
@@ -8158,14 +7418,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		// authoring facades. `@:railsNoEmit` remains as a compatibility alias for
 		// early RailsHx sources, but new code should prefer the Ruby-wide name.
 		return hasMeta(meta, ":rubyNoEmit") || hasMeta(meta, ":railsNoEmit");
-	}
-
-	static function railsModelTableName(classType:ClassType):Null<String> {
-		var explicit = metaStringValue(classType.meta, ":railsModel");
-		if (explicit != null) {
-			return explicit;
-		}
-		return RubyNaming.fileName(classType.name) + "s";
 	}
 
 	static function railsModelHasAttachments(classType:ClassType):Bool {
@@ -8340,9 +7592,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function railsAssociationOption(name:String, expr:haxe.macro.Expr):String {
 		var rubyName = RubyNaming.toMethodName(name);
 		var value = switch (name) {
-			case "dependent" | "inverseOf" | "through" | "source":
+			case "dependent" | "inverseOf" | "through" | "source" | "counterCache" | "touch" | "as":
 				railsSymbolOptionValue(expr);
-			case "foreignKey":
+			case "foreignKey" | "primaryKey":
 				railsStringMethodOptionValue(expr);
 			case "className":
 				metadataValueCode(expr);
@@ -8376,6 +7628,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		var names:Array<String> = [];
 		var callbackPairs:Array<{metaName:String, rubyName:String}> = [
+			{metaName: ":validate", rubyName: "validate"},
 			{metaName: ":beforeValidation", rubyName: "before_validation"},
 			{metaName: ":afterValidation", rubyName: "after_validation"},
 			{metaName: ":beforeSave", rubyName: "before_save"},
@@ -8425,7 +7678,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case EConst(CIdent("null")): "nil";
 			case EConst(CString(value, _)): quoteRubyStringForCode(value);
 			case EConst(CInt(value, _)): value;
-			case EConst(CFloat(value, _)): value;
+			case EConst(CFloat(value, _)): reflaxe.ruby.ast.RubyFloatLiteral.rubyFloatLiteral(value);
 			case EConst(CRegexp(pattern, options)): rubyRegexLiteral(pattern, options, railsValidationRegex);
 			case EArrayDecl(values): "[" + [for (value in values) metadataValueCode(value, railsValidationRegex)].join(", ") + "]";
 			case EObjectDecl(fields): "{" + [
@@ -8465,116 +7718,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			index--;
 		}
 		return slashCount % 2 == 1;
-	}
-
-	static function railsColumnBoolOption(meta:Null<haxe.macro.Type.MetaAccess>, name:String, fallback:Bool):Bool {
-		var expr = railsColumnOption(meta, name);
-		if (expr == null) {
-			return fallback;
-		}
-		return switch (expr.expr) {
-			case EConst(CIdent("true")): true;
-			case EConst(CIdent("false")): false;
-			case _: fallback;
-		}
-	}
-
-	static function railsColumnStringOption(meta:Null<haxe.macro.Type.MetaAccess>, name:String):Null<String> {
-		var expr = railsColumnOption(meta, name);
-		if (expr == null) {
-			return null;
-		}
-		return switch (expr.expr) {
-			case EConst(CString(value, _)) if (value.length > 0): RubyNaming.toMethodName(value);
-			case _: null;
-		}
-	}
-
-	static function railsColumnIntOption(meta:Null<haxe.macro.Type.MetaAccess>, name:String):Null<Int> {
-		var expr = railsColumnOption(meta, name);
-		if (expr == null) {
-			return null;
-		}
-		return switch (expr.expr) {
-			case EConst(CInt(value, _)): Std.parseInt(value);
-			case _: null;
-		}
-	}
-
-	static function railsColumnValueOption(meta:Null<haxe.macro.Type.MetaAccess>, name:String):Null<String> {
-		var expr = railsColumnOption(meta, name);
-		return expr == null ? null : metadataValueCode(expr);
-	}
-
-	static function railsColumnOption(meta:Null<haxe.macro.Type.MetaAccess>, name:String):Null<haxe.macro.Expr> {
-		if (meta == null || meta.extract == null) {
-			return null;
-		}
-		var entries = meta.extract(":railsColumn");
-		if (entries.length == 0 || entries[0].params == null || entries[0].params.length == 0) {
-			return null;
-		}
-		return switch (entries[0].params[0].expr) {
-			case EObjectDecl(fields):
-				var found:Null<haxe.macro.Expr> = null;
-				for (field in (fields : Array<RubyMetadataField>)) {
-					if (field.field == name) {
-						found = field.expr;
-						break;
-					}
-				}
-				found;
-			case _:
-				null;
-		}
-	}
-
-	static function railsColumnTypeLabel(type:haxe.macro.Type):String {
-		return switch (type) {
-			case TType(ref, params) if (ref.get().name == "Null" && params.length == 1):
-				railsColumnTypeLabel(params[0]);
-			case TAbstract(ref, params) if (ref.get().name == "Null" && params.length == 1):
-				railsColumnTypeLabel(params[0]);
-			case TLazy(lazy):
-				railsColumnTypeLabel(lazy());
-			case _:
-				typeLabel(type);
-		}
-	}
-
-	static function isNullableType(type:haxe.macro.Type):Bool {
-		return switch (type) {
-			case TType(ref, _) if (ref.get().name == "Null"): true;
-			case TAbstract(ref, _) if (ref.get().name == "Null"): true;
-			case TLazy(lazy): isNullableType(lazy());
-			case _: false;
-		}
-	}
-
-	static function railsTypeName(haxeType:String):String {
-		return switch (haxeType) {
-			case "String": "string";
-			case "Bool": "boolean";
-			case "Int": "integer";
-			case "Float": "float";
-			case "Date": "date";
-			case "Dynamic": "json";
-			case _: RubyNaming.toMethodName(haxeType);
-		}
-	}
-
-	static function typeLabel(type:haxe.macro.Type):String {
-		return switch (type) {
-			case TAbstract(ref, _): ref.get().name;
-			case TInst(ref, _): ref.get().name;
-			case TEnum(ref, _): ref.get().name;
-			case TType(ref, _): ref.get().name;
-			case TDynamic(_): "Dynamic";
-			case TFun(_, _): "Function";
-			case TAnonymous(_): "Anonymous";
-			case TLazy(lazy): typeLabel(lazy());
-			case TMono(_): "Unknown";
-		}
 	}
 
 	static function withLocalNameScope<T>(args:Array<TVar>, build:Void->T, ?scope:LocalNameScope):T {
@@ -8668,8 +7811,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function compileBinaryOp(op:haxe.macro.Expr.Binop, lhs:TypedExpr, rhs:TypedExpr, ?resultType:haxe.macro.Type):RubyExpr {
 		return switch (op) {
 			case OpAdd if (RubyStringConcatSemantics.isConcat(lhs, rhs)):
-				RubyBinary("+", RubyStringConcatSemantics.operand(lhs, compileExpr, compileRubyStringifyParam),
-					RubyStringConcatSemantics.operand(rhs, compileExpr, compileRubyStringifyParam));
+				var nullText = isTemplateSubtree() ? "" : "null";
+				RubyBinary("+", RubyStringConcatSemantics.operand(lhs, compileExpr, compileRubyStringifyParam, nullText),
+					RubyStringConcatSemantics.operand(rhs, compileExpr, compileRubyStringifyParam, nullText));
 			case OpEq | OpNotEq:
 				RubyEqualityLowering.compare(op == OpNotEq, lhs, rhs, compileExpr(lhs), compileExpr(rhs), markCoreRuntimeUse);
 			case _:
@@ -8686,8 +7830,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function isArrayExpr(expr:TypedExpr):Bool {
 		return switch (TypeTools.follow(expr.t)) {
 			case TInst(classRef, _):
-				var classType = classRef.get();
-				fullTypeName(classType.pack, classType.name) == "Array";
+				classRef.toString() == "Array";
 			case _:
 				false;
 		}

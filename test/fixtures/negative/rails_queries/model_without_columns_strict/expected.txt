@@ -1,0 +1,9 @@
+compile fails
+test/fixtures/negative/rails_queries/model_without_columns/Main.hx : Could not find a suitable overload, reasons follow
+test/fixtures/negative/rails_queries/model_without_columns/Main.hx : Overload resolution failed for (attrs : rails.active_record.UndeclaredCriteria) -> rails.active_record.Relation<undeclared.ColumnlessNote, rails.active_record.UndeclaredCriteria>
+test/fixtures/negative/rails_queries/model_without_columns/Main.hx : { title : String } should be rails.active_record.UndeclaredCriteria
+test/fixtures/negative/rails_queries/model_without_columns/Main.hx : ... For function argument 'attrs'
+test/fixtures/negative/rails_queries/model_without_columns/Main.hx : Overload resolution failed for (predicate : rails.active_record.Predicate<undeclared.ColumnlessNote>) -> rails.active_record.Relation<undeclared.ColumnlessNote, rails.active_record.UndeclaredCriteria>
+test/fixtures/negative/rails_queries/model_without_columns/Main.hx : { title : String } should be rails.active_record.Predicate<undeclared.ColumnlessNote>
+test/fixtures/negative/rails_queries/model_without_columns/Main.hx : ... For function argument 'predicate'
+test/fixtures/negative/rails_queries/model_without_columns/Main.hx : End of overload failure reasons

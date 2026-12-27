@@ -1,0 +1,3 @@
+-cp test/fixtures/negative/rails_migrations/sqlite_cascade_rebuild
+-D reflaxe_ruby_strict_sqlite_cascade_rebuilds
+-D reflaxe_ruby_no_sqlite_migrations

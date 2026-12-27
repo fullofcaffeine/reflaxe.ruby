@@ -28,7 +28,7 @@
       "name": "manifest-invalid",
       "origin": "hxruby",
       "summary": "The generated-file manifest is not valid: bad JSON, an unsupported version, or an entry with an unsafe path or a bad checksum.",
-      "pattern": "manifest \\S+ (?:root must be an object|uses unsupported version|must contain an outputs array)|manifest output entry \\d+ must be an object|manifest output path is unsafe|manifest output \\S+ must contain a lowercase SHA-256|invalid JSON in "
+      "pattern": "Invalid RailsHx manifest |Unsupported RailsHx manifest version |invalid JSON in "
     },
     {
       "code": "RHX1010",
@@ -137,7 +137,7 @@
       "code": "RHX2009",
       "name": "template-locals-mismatch",
       "origin": "compiler",
-      "summary": "The locals of a render do not match the Template<TLocals> or Component<TLocals> contract of the view. The message names the missing and the undeclared locals. For a Component.of call it is an error only when the view always reads a missing local, and otherwise a warning; -D reflaxe_ruby_strict_component_locals makes it an error."
+      "summary": "The locals of a render do not match the Template<TLocals> or Component<TLocals> contract of the view. The message names the missing and the undeclared locals. For a Component.of call it is an error only when the view always reads a missing local, and otherwise a warning; -D reflaxe_ruby_strict_component_locals makes it an error. For a ViewMacro render or a MailerMacro mail, an undeclared local is a warning; -D reflaxe_ruby_strict_undeclared_locals makes it an error."
     },
     {
       "code": "RHX2010",
@@ -197,7 +197,7 @@
       "code": "RHX2021",
       "name": "output-ownership-check-failed",
       "origin": "compiler",
-      "summary": "The compile stopped before any write, because of one or more RHX2020 or RHX2025 refusals, or because a migration ownership transfer is unfinished (run hxruby:adopt --migrations --recover)."
+      "summary": "The compile stopped before any write, because of one or more RHX2020, RHX2025, or RHX2038 refusals, or because a migration ownership transfer is unfinished (run hxruby:adopt --migrations --recover)."
     },
     {
       "code": "RHX2022",
@@ -227,7 +227,7 @@
       "code": "RHX2026",
       "name": "test-class-variable",
       "origin": "compiler",
-      "summary": "A Haxe-authored Rails test reads or writes a variable or dynamic function of its @:railsTest class. The generated test class declares no variables: use a local, a static inline final constant, or a function."
+      "summary": "A Haxe-authored Rails test uses a variable of its class that has an initial value or a name that Rails uses for its own state in a test, or a dynamic function. Rails makes a new test object for each test, so nothing would run the initial value. Set the variable in a setup block, or use a static inline final constant or a function."
     },
     {
       "code": "RHX2027",
@@ -257,13 +257,13 @@
       "code": "RHX2031",
       "name": "mailer-lifecycle-reference",
       "origin": "compiler",
-      "summary": "A beforeAction, afterAction, or aroundAction declaration in the lifecycle of a @:railsMailer names no private instance method of the mailer with the shape Rails calls (no arguments; aroundAction: one Void->Void block argument and @:rubyBlockArg), or an only/except list names no public mail action. Declare the method on the mailer, or correct the name."
+      "summary": "A callback, rescueFrom, or computed default in the lifecycle of a @:railsMailer names no private instance method of the mailer with the shape Rails calls (no arguments; aroundAction and aroundDeliver: one Void->Void block argument and @:rubyBlockArg; rescueFrom: no argument, or the exception), or an only/except list names no public mail action, or a delivery callback has options, which Rails ignores. Declare the method on the mailer, or correct the declaration."
     },
     {
       "code": "RHX2032",
       "name": "mailer-default-invalid",
       "origin": "compiler",
-      "summary": "A defaults declaration in the lifecycle of a @:railsMailer uses a key that is not a typed ActionMailer header option (MailDefaults), sets a header twice, or has a value that is not known at compile time. Use a MailDefaults key, and pass a value that changes per message to mail(...) in the action."
+      "summary": "A defaults declaration in the lifecycle of a @:railsMailer uses a key that is not a typed ActionMailer header option (MailDefaults), sets a header twice, or has a value that is not known at compile time. Use a MailDefaults key. For a value that changes per message, name a private method that returns it."
     },
     {
       "code": "RHX2033",
@@ -287,7 +287,241 @@
       "code": "RHX2036",
       "name": "migration-date-default-invalid",
       "origin": "compiler",
-      "summary": "A migration gives a date, datetime, or time column a default that is not a date or time value, such as CURRENT_TIMESTAMP; Rails would drop the default without an error."
+      "summary": "A migration gives a date, datetime, or time column a default that is not a date or time value, such as CURRENT_TIMESTAMP; Rails would drop the default without an error. For ChangeDefault it is a warning in major 1, an error with -D reflaxe_ruby_strict_migration_defaults."
+    },
+    {
+      "code": "RHX2037",
+      "name": "view-state-change",
+      "origin": "compiler",
+      "summary": "An expression in a view changes a value with ++, --, or an assignment, so a later read in the view shows another value. A warning in major 1, an error with -D reflaxe_ruby_strict_view_state."
+    },
+    {
+      "code": "RHX2038",
+      "name": "plain-output-ownership",
+      "origin": "compiler",
+      "summary": "A compile without Rails mode found a file at an emitted path that has no sign of the compiler. When the file is certainly not compiler output, the compile stops before any write; when that is uncertain, the file is replaced and this code is a warning, and -D reflaxe_ruby_strict_output_ownership makes it an error. Move or rename the file, or compile once with -D railshx_force_output_ownership to replace it."
+    },
+    {
+      "code": "RHX2039",
+      "name": "output-path-collision",
+      "origin": "compiler",
+      "summary": "Two parts of one build write the same file: a Haxe type and a file that the compiler writes itself (the loader, run.rb, the hxruby runtime, a Rails initializer), or two Rails artifacts such as two templates with one path. One of them would be lost. Rename the type or change one path."
+    },
+    {
+      "code": "RHX2040",
+      "name": "replaced-stale-output-kept",
+      "origin": "compiler",
+      "summary": "A warning: the output of a Haxe type that is no longer in the build was replaced by a file without a generated header. The compiler keeps the file instead of deleting it as stale output, and it belongs to the application from now on. Delete it if it is not needed."
+    },
+    {
+      "code": "RHX2041",
+      "name": "url-host-open",
+      "origin": "compiler",
+      "summary": "A URL in a view leaves its host open: a String follows a literal that does not end the host, a route helper that returns / meets a literal that starts with /, a String fills a glob at the start of a route path, SafeUrl.checked selects the page in a frame, a SafeUrl of unknown source selects other page content, a meta refresh takes its target from a String, or an SVG animation that can write href takes a String. A warning in major 1, an error with -D reflaxe_ruby_strict_url_origins."
+    },
+    {
+      "code": "RHX2042",
+      "name": "migration-default-mismatch",
+      "origin": "compiler",
+      "summary": "A migration default does not fit its column: StringDefault with the text of a JSON object on a JSON column, JsonDefault or SqlDefault on a column of another type, or JsonDefault without JSON text. For a column that ChangeDefault changes, it is a warning in major 1, an error with -D reflaxe_ruby_strict_migration_defaults."
+    },
+    {
+      "code": "RHX2043",
+      "name": "form-model-scope",
+      "origin": "compiler",
+      "summary": "A record-bound <form_with model=...> has no usable params scope: its scope is the param key of another model, or it has no scope and the type of its record is not a RailsHx model."
+    },
+    {
+      "code": "RHX2044",
+      "name": "attribute-name-not-constant",
+      "origin": "compiler",
+      "summary": "The attribute name of an HHX tag is a splice, as in <div ${TodoHooks.flashAttr}>, and it is not a String constant of a class, or its text is not an attribute name. Use a static inline final with a literal value."
+    },
+    {
+      "code": "RHX2045",
+      "name": "model-association-mismatch",
+      "origin": "compiler",
+      "summary": "An association of a @:railsModel compiles but does not do what it says: inverseOf leads to another model, a through association has no source association that RailsHx can find, or touch: true updates a model without timestamps. A warning; -D reflaxe_ruby_strict_associations makes it an error."
+    },
+    {
+      "code": "RHX2046",
+      "name": "rails-owned-model-class-macro",
+      "origin": "compiler",
+      "summary": "A Rails-owned (extern) @:railsModel carries @:railsClassMacro or @:devise. RailsHx emits no Ruby for the model, so the class macro has an effect only if the Ruby model file has it. A warning; -D reflaxe_ruby_strict_rails_owned_models makes it an error."
+    },
+    {
+      "code": "RHX2047",
+      "name": "migration-key-mismatch",
+      "origin": "compiler",
+      "summary": "A migration operation leaves the column or the table of a foreign key to Rails, or names a key column by the association, and the known model uses another column or table. A warning; -D reflaxe_ruby_strict_migration_keys makes it an error."
+    },
+    {
+      "code": "RHX2048",
+      "name": "strict-types-escape",
+      "origin": "compiler",
+      "summary": "Application code leaves the type system (Dynamic, Any, an unchecked cast, untyped, Reflect access by name, or js.Syntax.code), or allows such a place without a reason. Reported only with -D reflaxe_ruby_strict_types."
+    },
+    {
+      "code": "RHX2049",
+      "name": "query-join-missing",
+      "origin": "compiler",
+      "summary": "An ActiveRecord query filters or sorts by a column of an association that it does not join. The database would report an unknown column each time the query runs."
+    },
+    {
+      "code": "RHX2050",
+      "name": "model-table-name-default",
+      "origin": "compiler",
+      "summary": "A @:railsModel without a table name gets a default name that is not the one of Rails, such as categorys for Category. A warning; -D reflaxe_ruby_strict_model_table_names makes it an error."
+    },
+    {
+      "code": "RHX2051",
+      "name": "model-date-column",
+      "origin": "compiler",
+      "summary": "A @:railsColumn has the type Date of the Haxe standard library, and Rails returns a ruby.Date or a TimeWithZone. A warning; -D reflaxe_ruby_strict_date_columns makes it an error."
+    },
+    {
+      "code": "RHX2052",
+      "name": "route-resource-name",
+      "origin": "compiler",
+      "summary": "resource(Model) gets a route name that is not the singular of Rails, such as people for Person. A warning; -D reflaxe_ruby_strict_resource_names makes it an error."
+    },
+    {
+      "code": "RHX2053",
+      "name": "test-member-type",
+      "origin": "compiler",
+      "summary": "The value of includes or notIncludes has a type that no element of the collection has. -D reflaxe_ruby_strict_test_values makes the warning an error."
+    },
+    {
+      "code": "RHX2054",
+      "name": "model-column-database-type",
+      "origin": "compiler",
+      "summary": "A migration creates a table from a model, and a column has a Haxe type without a column type in the database. Write dbType."
+    },
+    {
+      "code": "RHX2055",
+      "name": "model-column-migration",
+      "origin": "compiler",
+      "summary": "The column that a migration creates from a model does not fit the Haxe field: its type, NULL, the default value, or the digits. -D reflaxe_ruby_strict_model_columns makes the warning an error."
+    },
+    {
+      "code": "RHX2056",
+      "name": "model-nested-attributes",
+      "origin": "compiler",
+      "summary": "A permit list, a form or test params name nested attributes that the model does not accept. -D reflaxe_ruby_strict_nested_attributes makes the warning an error."
+    },
+    {
+      "code": "RHX2057",
+      "name": "form-field-model",
+      "origin": "compiler",
+      "summary": "An input in <form_with> names a nullable column of another model than the form, so Rails posts it as an attribute that the model of the form does not have. -D reflaxe_ruby_strict_form_fields makes the warning an error."
+    },
+    {
+      "code": "RHX2058",
+      "name": "params-json-rows",
+      "origin": "compiler",
+      "summary": "Nested params permit a JSON column that holds an array of objects, and its Haxe type does not give the keys of the objects. Rails drops the array. -D reflaxe_ruby_strict_nested_json makes the warning an error."
+    },
+    {
+      "code": "RHX2059",
+      "name": "text-misused",
+      "origin": "compiler",
+      "summary": "A text of a locale file is not called, a level of the file is used as a value, or the values of a text are not an object literal."
+    },
+    {
+      "code": "RHX2060",
+      "name": "migration-unique-without-index",
+      "origin": "compiler",
+      "summary": "A model column has unique: true without index: true, a migration creates the table with models, and no migration adds a unique index. The database accepts two rows with the same value. A warning; -D reflaxe_ruby_strict_migration_models makes it an error."
+    },
+    {
+      "code": "RHX2061",
+      "name": "migration-model-column-missing",
+      "origin": "compiler",
+      "summary": "A migration removes or renames a column that a new database never gets, because an earlier migration creates the table with models and the model of today does not have the column. A warning; -D reflaxe_ruby_strict_migration_models makes it an error."
+    },
+    {
+      "code": "RHX2062",
+      "name": "migration-sqlite-existence-ignored",
+      "origin": "compiler",
+      "summary": "A migration adds a foreign key or a check constraint with ifNotExists. Rails before 8.2 ignores that option on SQLite and can add a second one. A warning; -D reflaxe_ruby_strict_sqlite_existence makes it an error, and -D reflaxe_ruby_no_sqlite_migrations turns it off."
+    },
+    {
+      "code": "RHX2063",
+      "name": "route-param-unknown",
+      "origin": "compiler",
+      "summary": "params().route(name) reads a segment that a route of the action does not have, or that is optional in the route."
+    },
+    {
+      "code": "RHX2064",
+      "name": "form-choice-type",
+      "origin": "compiler",
+      "summary": "A form choice posts a value of another type than the column holds, or a list for a column that holds one value."
+    },
+    {
+      "code": "RHX2065",
+      "name": "form-choices-incomplete",
+      "origin": "compiler",
+      "summary": "A <select>, <collection_radio_buttons>, or <collection_check_boxes> does not say how to make its choices from options."
+    },
+    {
+      "code": "RHX2066",
+      "name": "text-html-in-attribute",
+      "origin": "compiler",
+      "summary": "A text whose key ends with _html is the value of an attribute. Rails does not escape it, so a quote in it ends the attribute."
+    },
+    {
+      "code": "RHX2067",
+      "name": "cache-key-unchanged",
+      "origin": "compiler",
+      "summary": "The key of a <cache> is a model without updated_at, so a change of the record does not change the key."
+    },
+    {
+      "code": "RHX2068",
+      "name": "cache-key-locale",
+      "origin": "compiler",
+      "summary": "A <cache> has a translated text, and its key does not have the locale."
+    },
+    {
+      "code": "RHX2069",
+      "name": "cache-value-type",
+      "origin": "compiler",
+      "summary": "The type of a cached value does not survive the cache: a model, a class instance, a function, Dynamic, or a null value."
+    },
+    {
+      "code": "RHX2070",
+      "name": "json-record",
+      "origin": "compiler",
+      "summary": "render({json: ...}) gets a model, so Rails sends all its columns. -D reflaxe_ruby_strict_json makes the warning an error."
+    },
+    {
+      "code": "RHX2071",
+      "name": "json-value",
+      "origin": "compiler",
+      "summary": "render({json: ...}) gets a Map, an enum, a Haxe Date, a class instance, or another value that a JSON client cannot use. -D reflaxe_ruby_strict_json makes the warning an error, and also refuses Dynamic."
+    },
+    {
+      "code": "RHX2072",
+      "name": "json-field",
+      "origin": "compiler",
+      "summary": "A field of the structure in asJson(record, Type) is not a column, association or method of the model, has another type, or cannot be null."
+    },
+    {
+      "code": "RHX2073",
+      "name": "json-body",
+      "origin": "compiler",
+      "summary": "The type in jsonBody(Type) has a field that the JSON body of a request cannot give: a Date, a Map, a class, Dynamic, a list with null, or a structure that contains itself."
+    },
+    {
+      "code": "RHX2074",
+      "name": "markup-ignored",
+      "origin": "compiler",
+      "summary": "A tag in a view has an attribute or content that Rails cannot print for it, such as a class on <partial>. -D reflaxe_ruby_strict_markup makes the warning an error."
+    },
+    {
+      "code": "RHX2075",
+      "name": "json-api",
+      "origin": "compiler",
+      "summary": "A function of a JsonApi has no route in the app, or its action renders or reads another type than the function says."
     },
     {
       "code": "RHX3001",
@@ -336,6 +570,36 @@
       "name": "template-local-undeclared",
       "origin": "hint",
       "summary": "A template reads a local that its locals type does not declare."
+    },
+    {
+      "code": "RHX3009",
+      "name": "markup-literal-unterminated",
+      "origin": "hint",
+      "summary": "Haxe did not find the end of the markup of a view. A self-closing outer tag with a < in an attribute, as in Template<Locals>, needs a closing tag or a fragment around it."
+    },
+    {
+      "code": "RHX3010",
+      "name": "model-attribute-type",
+      "origin": "hint",
+      "summary": "An attributes object (where, create, update) gives a column a value of another type."
+    },
+    {
+      "code": "RHX3011",
+      "name": "text-key-missing",
+      "origin": "hint",
+      "summary": "The code reads a key that the locale file of the default locale does not have at this level."
+    },
+    {
+      "code": "RHX3012",
+      "name": "text-value-missing",
+      "origin": "hint",
+      "summary": "The call of a text does not give a value of its %{name} parts, or no count for a plural text."
+    },
+    {
+      "code": "RHX3013",
+      "name": "text-value-unknown",
+      "origin": "hint",
+      "summary": "The call of a text gives a value that the text of the default locale does not have."
     }
   ]
 }

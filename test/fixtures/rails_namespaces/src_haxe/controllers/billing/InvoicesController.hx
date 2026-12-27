@@ -56,6 +56,14 @@ class InvoicesController extends controllers.ApplicationController {
 		redirectToLocation(Routes.billingInvoicesPath(), {status: Status.seeOther});
 	}
 
+	/** Answers with the media type of the request body, so a test can see how the client sent it. **/
+	public function replaceNumber():Void {
+		var invoice = Invoice.find(paramId());
+		invoice.update(ParamsMacro.requirePermit(params(), Invoice.railsParamKey, [Invoice.f.number]));
+		var mediaType = request.mediaType();
+		render({plain: mediaType == null ? "no body" : mediaType});
+	}
+
 	function paramId():Int {
 		var raw = params().get("id");
 		var parsed = raw == null ? null : Std.parseInt(raw);

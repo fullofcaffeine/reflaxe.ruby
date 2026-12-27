@@ -16,11 +16,12 @@ An enqueue call whose arguments do not match `perform`.
 
 In a plain Rails app, `perform_later` accepts the arguments and enqueues the
 job. A wrong count or type fails later, in the worker.
-(This is general Rails knowledge. This repository does not test it.)
+(`npm run test:plain-rails-claims` checks this.)
 
 Try it: in `Main.hx`, change `performLater(42, ...)` to
 `performLater("42", ...)`. The compile fails:
 
+<!-- error: job-argument-type -->
 ```text
 String should be Int
 ... For function argument 'userId'

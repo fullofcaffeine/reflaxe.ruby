@@ -144,7 +144,7 @@ class Main
     end
     puts(entries.join(" "))
     parsed = Haxe::Json.parse("{\"title\":\"json\",\"priority\":4}")
-    puts((((HXRuby.value_field(parsed, "title") || "null") + " ") + HXRuby.stringify(HXRuby.dynamic_add(HXRuby.value_field(parsed, "priority"), 1))))
+    puts(((HXRuby.stringify(HXRuby.value_field(parsed, "title")) + " ") + HXRuby.stringify(HXRuby.dynamic_add(HXRuby.value_field(parsed, "priority"), 1))))
     loose = {"title" => "dyn", "priority" => 6}
     puts(((HXRuby.stringify(HXRuby.attribute_field(loose, "title")) + " ") + HXRuby.stringify(HXRuby.attribute_field(loose, "priority"))))
     loose_object = Spot.new(7, 8)

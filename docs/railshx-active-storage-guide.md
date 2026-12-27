@@ -100,7 +100,8 @@ var filename = blob.filename().toString();
 var contentType = blob.contentType();
 var byteSize = blob.byteSize();
 var uploadUrl = blob.serviceUrlForDirectUpload();
-var uploadHeaders = blob.serviceHeadersForDirectUpload();
+var uploadHeaders:DirectUploadHeaders = blob.serviceHeadersForDirectUpload();
+var uploadType = uploadHeaders["Content-Type"];
 ```
 
 ```ruby
@@ -110,6 +111,24 @@ blob.byte_size
 blob.service_url_for_direct_upload
 blob.service_headers_for_direct_upload
 ```
+
+`DirectUploadHeaders` has the header names in `names()` and reads one header with
+`uploadHeaders[name]`. Without a type on the variable, the result is `Dynamic`, as
+in earlier releases. `-D reflaxe_ruby_strict_types` gives it the exact type.
+
+`blob.metadata()` follows the same rule. `BlobMetadata` has the values that the
+analyzers of Rails write:
+
+```haxe
+var metadata:BlobMetadata = blob.metadata();
+if (metadata.analyzed) {
+	trace(metadata.width + " x " + metadata.height);
+}
+```
+
+A value is null until Rails analyzes the file, and when the analyzer does not
+know it. `metadata.custom("owner")` reads the custom metadata, and
+`metadata.text("name")` gives the text of any other key.
 
 For `has_many_attached`, use `Attachables.of(...)` when the array contains typed
 hash attachables instead of only signed IDs:

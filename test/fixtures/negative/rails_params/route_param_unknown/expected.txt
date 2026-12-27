@@ -1,0 +1,5 @@
+compile fails
+controllers/PostsController.hx:46: characters 33-37 : [RHX2063] PostsController.comments: the route /posts/:post_id/comments has no segment "id". For a query parameter, use params().get("id").
+controllers/PostsController.hx:37: characters 35-39 : [RHX2063] PostsController.index: the route /posts has no segment "id". For a query parameter, use params().get("id").
+controllers/PostsController.hx:24: characters 33-38 : [RHX2063] PostsController.publish: the route /posts/:id/publish has no segment "idd". Did you mean "id"? For a query parameter, use params().get("idd").
+controllers/PostsController.hx:33: characters 33-39 : [RHX2063] PostsController.report: the segment "year" of the route /reports(/:year) is optional. Use params().get("year"), which can be null.

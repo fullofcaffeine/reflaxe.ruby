@@ -28,7 +28,7 @@ class Main
   end
   def self.operators(label, d)
     puts((((label || "null") + " operators: ") + HXRuby.stringify([HXRuby.dynamic_add(HXRuby.attribute_field(d, "count"), 1), (HXRuby.attribute_field(d, "count") - 1), (HXRuby.attribute_field(d, "count") * 2), HXRuby.math_divide(HXRuby.attribute_field(HXRuby.attribute_field(d, "inner"), "count"), 2), (-HXRuby.attribute_field(d, "count")), (HXRuby.attribute_field(d, "count") & 1), HXRuby.dynamic_add(HXRuby.attribute_field(d, "count"), HXRuby.attribute_field(HXRuby.attribute_field(d, "inner"), "count"))])))
-    puts((((label || "null") + " comparisons: ") + HXRuby.stringify([(HXRuby.attribute_field(d, "count") == 2), (HXRuby.attribute_field(d, "count") != 2), (HXRuby.attribute_field(d, "count") > 2), HXRuby.dynamic_equal?(HXRuby.attribute_field(d, "count"), HXRuby.attribute_field(HXRuby.attribute_field(d, "inner"), "count")), (HXRuby.attribute_field(d, "name") == label), (HXRuby.attribute_field(d, "unset") == nil), (HXRuby.attribute_field(d, "missing") == nil), (HXRuby.attribute_field(d, "count") == nil), (HXRuby.attribute_field(d, "handler") == nil), (!HXRuby.attribute_field(d, "flag")), (HXRuby.attribute_field(d, "flag") || (HXRuby.attribute_field(d, "count") == 2))])))
+    puts((((label || "null") + " comparisons: ") + HXRuby.stringify([(HXRuby.attribute_field(d, "count") == 2), (HXRuby.attribute_field(d, "count") != 2), (HXRuby.dynamic_compare(HXRuby.attribute_field(d, "count"), 2) > 0), HXRuby.dynamic_equal?(HXRuby.attribute_field(d, "count"), HXRuby.attribute_field(HXRuby.attribute_field(d, "inner"), "count")), (HXRuby.attribute_field(d, "name") == label), (HXRuby.attribute_field(d, "unset") == nil), (HXRuby.attribute_field(d, "missing") == nil), (HXRuby.attribute_field(d, "count") == nil), (HXRuby.attribute_field(d, "handler") == nil), (!HXRuby.attribute_field(d, "flag")), (HXRuby.attribute_field(d, "flag") || (HXRuby.attribute_field(d, "count") == 2))])))
     puts(((((((label || "null") + " text: ") + HXRuby.stringify(HXRuby.attribute_field(d, "name"))) + ((" " + HXRuby.stringify(HXRuby.attribute_field(d, "count"))) + " ")) + HXRuby.stringify(HXRuby.attribute_field(d, "items"))) + HXRuby.stringify(HXRuby.attribute_field(d, "unset"))))
     puts(HXRuby.stringify(HXRuby.attribute_field(d, "name")))
   end
@@ -80,7 +80,7 @@ class Main
       end
     end
     turns = 0
-    while (HXRuby.attribute_field(d, "count") > turns)
+    while (HXRuby.dynamic_compare(HXRuby.attribute_field(d, "count"), turns) > 0)
       turns = (turns + 1)
     end
     puts([label, "conditions:", chosen, switched, pair, HXRuby.stringify(array), turns.to_s].join(" "))
@@ -132,10 +132,10 @@ class Main
     puts((((label || "null") + " library: ") + HXRuby.stringify([HXRuby.is_of_type(HXRuby.attribute_field(d, "count"), Int), HXRuby.is_of_type(HXRuby.attribute_field(d, "name"), String), (HXRuby.reflect_compare(HXRuby.attribute_field(d, "count"), HXRuby.attribute_field(HXRuby.attribute_field(d, "inner"), "count")) < 0), (HXRuby.reflect_field(HXRuby.attribute_field(d, "items"), "length") == 2), (HXRuby.reflect_field(HXRuby.attribute_field(d, "inner"), "name") == "inner"), (optional == nil)])))
   end
   def self.functions(label, d)
-    typed = HXRuby.reflect_field(d, "handler")
+    typed = HXRuby.function_field(d, "handler")
     untyped = HXRuby.reflect_field(d, "handler")
-    puts((((label || "null") + " functions: ") + HXRuby.stringify([typed.call(4), untyped.call(4), HXRuby.reflect_field(d, "handler").call(4), Lambda.fold([1, 2], ->(item, sum) { (sum + typed.call(item)) }, 0)])))
-    puts((((label || "null") + " function values: ") + HXRuby.stringify([HXRuby.reflect_is_function(HXRuby.reflect_field(d, "handler")), (HXRuby.reflect_field(d, "handler") == typed), HXRuby.dynamic_equal?(HXRuby.attribute_field(d, "handler"), untyped), (HXRuby.attribute_field(d, "handler") != nil), HXRuby.is_of_type(HXRuby.attribute_field(d, "handler"), String)])))
+    puts((((label || "null") + " functions: ") + HXRuby.stringify([typed.call(4), HXRuby.callable(untyped, 1).call(4), HXRuby.called_field(d, "handler", 1).call(4), Lambda.fold([1, 2], ->(item, sum) { (sum + typed.call(item)) }, 0)])))
+    puts((((label || "null") + " function values: ") + HXRuby.stringify([HXRuby.reflect_is_function(HXRuby.reflect_field(d, "handler")), (HXRuby.function_field(d, "handler") == typed), HXRuby.dynamic_equal?(HXRuby.attribute_field(d, "handler"), untyped), (HXRuby.attribute_field(d, "handler") != nil), HXRuby.is_of_type(HXRuby.attribute_field(d, "handler"), String)])))
   end
   def self.null_reads()
     d = {"inner" => nil}
@@ -154,10 +154,10 @@ class Main
     Main.run("structure", Main.method(:structure))
     Main.run("object", Main.method(:object))
     item = Main.object()
-    described = HXRuby.reflect_field(item, "describe")
-    puts((((((described.call() || "null") + " ") + HXRuby.stringify(HXRuby.reflect_field(item, "replaceable").call())) + " ") + HXRuby.stringify((HXRuby.attribute_field(item, "describe") != nil))))
+    described = HXRuby.function_field(item, "describe")
+    puts((((((described.call() || "null") + " ") + HXRuby.stringify(HXRuby.called_field(item, "replaceable", 0).call())) + " ") + HXRuby.stringify((HXRuby.attribute_field(item, "describe") != nil))))
     HXRuby.set_field(item, "replaceable", ->() { 40 })
-    replaced = HXRuby.reflect_field(item, "replaceable")
+    replaced = HXRuby.function_field(item, "replaceable")
     puts(HXRuby.stringify((replaced.call() + 2)))
     statics = Item
     total = HXRuby.attribute_field(statics, "total")
@@ -174,7 +174,7 @@ class Main
     end))
     puts(HXRuby.stringify((HXRuby.attribute_field(shapes, "dot") == Shape.dot())))
     text = {"value" => "abc"}
-    puts(HXRuby.stringify(HXRuby.dynamic_add(HXRuby.attribute_field(HXRuby.attribute_field(text, "value"), "length"), HXRuby.reflect_field(HXRuby.attribute_field(text, "value"), "charCodeAt").call(0))))
+    puts(HXRuby.stringify(HXRuby.dynamic_add(HXRuby.attribute_field(HXRuby.attribute_field(text, "value"), "length"), HXRuby.called_field(HXRuby.attribute_field(text, "value"), "charCodeAt", 1).call(0))))
     puts(HXRuby.stringify(begin
       raise HxException.wrap(HXRuby.attribute_field(text, "value"))
     rescue StandardError => haxe_exception

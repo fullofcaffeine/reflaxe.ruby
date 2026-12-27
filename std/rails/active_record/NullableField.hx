@@ -11,6 +11,9 @@ package rails.active_record;
 // lightweight Haxe-only type back to the Rails column name. There is
 // intentionally no matching `from String`: nullable predicates must receive a
 // generated model field ref, not an unchecked string literal such as "status".
+// `@:using` gives it the fluent helpers that a plain `Field` has, such as
+// `Todo.f.notes.lower()`, with types for the null rows.
+@:using(rails.active_record.NullableFieldTools)
 abstract NullableField<TModel, TValue>(String) to String {
 	public var name(get, never):String;
 

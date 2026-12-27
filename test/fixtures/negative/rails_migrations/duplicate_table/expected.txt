@@ -1,0 +1,2 @@
+compile fails
+Main.hx:8: characters 1-45 : @:railsMigration cannot create table "users" more than once; already provided by models.User.

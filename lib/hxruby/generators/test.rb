@@ -9,6 +9,9 @@ module HXRuby
     class Test
       PACKAGE_PATTERN = /\A[A-Za-z_][A-Za-z0-9_]*(?:[.][A-Za-z_][A-Za-z0-9_]*)*\z/
       TEST_PATH_PATTERN = /\A[A-Za-z0-9_\/]+\z/
+      # The directories of a Rails test suite. Any other first directory is a
+      # namespace, and `models/admin/post` has the namespace `admin`.
+      SUITE_DIRECTORIES = %w[channels controllers helpers integration jobs mailers models requests services system].freeze
 
       def self.run(argv)
         new(parse(argv)).run
@@ -171,9 +174,20 @@ module HXRuby
         ([ @package_name ] + dirs).join(".")
       end
 
+      # `AdminPostHaxeTest` for `models/admin/post`, the name that the scaffold
+      # uses too. Ruby has one class for each name, whatever the Haxe package
+      # is: with `PostHaxeTest` for the posts of two namespaces, Rails stops with
+      # "test_post_haxe_works is already defined".
+      #
+      # Earlier releases left the namespace out. An app keeps such a file.
       def test_class
-        basename = test_segments.fetch(-1).sub(/_#{TestAdapter.file_suffix(@adapter)}\z/, "").sub(/_haxe\z/, "")
-        "#{Common.class_name_from_path(basename)}#{TestAdapter.class_suffix(@adapter)}"
+        base = test_segments.fetch(-1).sub(/_#{TestAdapter.file_suffix(@adapter)}\z/, "").sub(/_haxe\z/, "")
+        earlier = "#{Common.class_name_from_path(base)}#{TestAdapter.class_suffix(@adapter)}"
+        return earlier if File.file?(File.join(@output_dir, @haxe_dir, test_dir, "#{earlier}.hx"))
+
+        namespace = test_segments[0...-1]
+        namespace = namespace.drop(1) if SUITE_DIRECTORIES.include?(namespace.first)
+        "#{namespace.map { |part| Common.class_name_from_path(part) }.join}#{earlier}"
       end
 
       def base_class

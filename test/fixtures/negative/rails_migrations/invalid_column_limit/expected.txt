@@ -1,0 +1,2 @@
+compile fails
+Main.hx:11: characters 116-117 : @:railsMigration MigrationColumn limit must be a positive Int literal.

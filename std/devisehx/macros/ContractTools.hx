@@ -8,6 +8,7 @@ import haxe.macro.Type;
 import haxe.macro.Type.ClassField;
 import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypeTools;
+import reflaxe.macros.UserCode;
 
 typedef DeviseRouteContract = {
 	var schema:Int;
@@ -33,7 +34,12 @@ typedef DeviseSignInOption = {
 	final value:Expr;
 }
 
-/** Companion-owned parsing and validation for generated Devise scope contracts. **/
+/**
+	Companion-owned parsing and validation for generated Devise scope contracts.
+
+	`requireModel`, `requireDeviseResource` and `signInOptions` type values of the
+	user, so call them inside `UserCode.expand`.
+**/
 class ContractTools {
 	public static function routeContract(scope:Expr, context:String):DeviseRouteContract {
 		var typed = Context.typeExpr(scope);
@@ -92,7 +98,7 @@ class ContractTools {
 	}
 
 	public static function requireModel(expr:Expr, contract:DeviseRouteContract, context:String):Void {
-		var actual = Context.typeof(expr);
+		var actual = UserCode.typeof(expr);
 		if (!Context.unify(actual, contract.modelType)) {
 			Context.error(context + " resource type " + TypeTools.toString(actual) + " should be " + TypeTools.toString(contract.modelType) + ".", expr.pos);
 		}
@@ -154,7 +160,7 @@ class ContractTools {
 	}
 
 	public static function requireDeviseResource(expr:Expr):Void {
-		var followed = TypeTools.follow(Context.typeof(expr));
+		var followed = TypeTools.follow(UserCode.typeof(expr));
 		var classType = switch followed {
 			case TInst(ref, _): ref.get();
 			case _:
@@ -194,7 +200,7 @@ class ContractTools {
 	}
 
 	static function requireBool(expr:Expr, label:String):Void {
-		switch TypeTools.follow(Context.typeof(expr)) {
+		switch TypeTools.follow(UserCode.typeof(expr)) {
 			case TAbstract(ref, _) if (fullTypeName(ref.get().pack, ref.get().name) == "Bool"):
 			case _:
 				Context.error(label + " must be Bool.", expr.pos);

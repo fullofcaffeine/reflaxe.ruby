@@ -1,0 +1,2 @@
+compile fails
+Main.hx:7: characters 3-45 : rescueFromNamed exception "Net::SMTP; exit" is not a Ruby constant path.

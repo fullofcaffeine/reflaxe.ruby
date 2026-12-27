@@ -80,7 +80,7 @@ class RailsModelRefValuePolicy {
 			case TField(_, _):
 				var table = compileTimeStatic(expr);
 				if (table == null) {
-					return false;
+					return RailsTranslationCalls.rejectValue(expr);
 				}
 				Context.error("`"
 					+ table.model

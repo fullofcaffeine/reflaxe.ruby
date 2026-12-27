@@ -1,0 +1,2 @@
+compile fails
+Main.hx:11: characters 114-128 : @:railsMigration CheckConstraint name must be a safe Rails identifier such as "index_todos_on_title".

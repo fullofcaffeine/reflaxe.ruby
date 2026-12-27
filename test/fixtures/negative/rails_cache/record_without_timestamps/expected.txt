@@ -1,0 +1,2 @@
+compile fails
+Main.hx:12: characters 23-37 : [RHX2067] The key of a Note is the same after each change, because the model has no updated_at column, so the page would show the old Note. Add @:railsTimestamps and the column, or list the values that the fragment shows: `key=${[record.id, record.title]}`.

@@ -1,0 +1,2 @@
+compile fails
+Main.hx:9: characters 97-109 : models.Todo has no field missingTitle

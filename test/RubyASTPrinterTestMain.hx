@@ -1,6 +1,7 @@
 import reflaxe.ruby.ast.RubyAST;
 import reflaxe.ruby.ast.RubyASTPrinter;
 import reflaxe.ruby.ast.RubyPrecedence;
+import reflaxe.ruby.ast.RubyPrintedLines;
 import reflaxe.ruby.ast.RubyStringLiteral;
 import reflaxe.ruby.ast.RubySymbolLiteral;
 import reflaxe.ruby.ast.RubyRuntimePlan;
@@ -16,6 +17,8 @@ import reflaxe.ruby.compiler.RubyPlaceLowering;
 import reflaxe.ruby.compiler.RubyStringLowering;
 import reflaxe.ruby.rails.RailsActiveRecordResultLowering.RailsActiveRecordGroupCountKeyKind;
 import reflaxe.ruby.rails.RailsActiveRecordResultLowering;
+import reflaxe.ruby.rails.RailsQueryColumns;
+import reflaxe.ruby.rails.RailsQueryRows;
 
 /** Verifies that structured callable nodes own Ruby ABI punctuation and layout. **/
 class RubyASTPrinterTestMain {
@@ -28,6 +31,7 @@ class RubyASTPrinterTestMain {
 		eq("raw operand that binds tighter", RubyASTPrinter.printExpr(RubyBinary("+", RubyRawExpr("a * b"), RubyLocal("c"))), "(a * b + c)");
 		eq("raw receiver", RubyASTPrinter.printExpr(RubyCall(either, "to_s", [])), "(a || b).to_s()");
 		eq("raw member receiver", RubyASTPrinter.printExpr(RubyMember(either, "to_s")), "(a || b).to_s");
+		eq("raw safe member receiver", RubyASTPrinter.printExpr(RubySafeMember(either, "to_f")), "(a || b)&.to_f");
 		eq("raw index receiver", RubyASTPrinter.printExpr(RubyIndex(either, RubyRawExpr("x + 1"))), "(a || b)[x + 1]");
 		eq("raw argument", RubyASTPrinter.printExpr(RubyCall(null, "call", [either])), "call(a || b)");
 		eq("raw condition", RubyASTPrinter.printExpr(RubyConditional(RubyRawExpr("a = b"), either, RubyNil)), "((a = b) ? a || b : nil)");
@@ -100,6 +104,7 @@ class RubyASTPrinterTestMain {
 		eq("structured index", RubyASTPrinter.printExpr(RubyIndex(RubyLocal("values"), RubyInt("1"))), "values[1]");
 		eq("structured member", RubyASTPrinter.printExpr(RubyMember(RubyLocal("color"), "__hx_index")), "color.__hx_index");
 		rawTextGrouping();
+		sourcePositions();
 		eq("nested constant path", RubyASTPrinter.printExpr(RubyConstantPath("Main::Worker")), "Main::Worker");
 		eq("absolute constant path", RubyASTPrinter.printExpr(RubyConstantPath("::Math::PI")), "::Math::PI");
 		eq("simple symbol", RubyASTPrinter.printExpr(RubySymbol("ready")), ":ready");
@@ -138,6 +143,16 @@ class RubyASTPrinterTestMain {
 		eq("shared escaper: ERB scope covers the AST printer", RubyStringLiteral.withErbTagSafety(() -> RubyASTPrinter.printExpr(RubySymbol("a%>b"))),
 			":\"a%\\>b\"");
 		eq("shared escaper: ERB scope ends", RubyStringLiteral.inErbTag() ? "open" : "closed", "closed");
+		// No `catch` sees `Context.error`, so a scope can stay open when a build stops.
+		RubyStringLiteral.withErbTagSafety(() -> {
+			try {
+				RubyStringLiteral.withErbTagSafety(() -> throw new haxe.Exception("inner"));
+			} catch (error:haxe.Exception) {}
+			eq("shared escaper: an exception ends the inner ERB scope only", RubyStringLiteral.quote("%>"), "\"%\\>\"");
+			RubyStringLiteral.reset();
+			eq("shared escaper: reset ends every ERB scope", RubyStringLiteral.quote("%>"), "\"%>\"");
+		});
+		eq("shared escaper: a scope restores the state before it", RubyStringLiteral.inErbTag() ? "open" : "closed", "closed");
 		eq("html attribute: text value", RubyStringLiteral.escapeHtmlAttribute("\"q\" <b> & <%= x %> &amp;", false),
 			"&quot;q&quot; &lt;b&gt; &amp; &lt;%= x %&gt; &amp;amp;");
 		eq("html attribute: markup source keeps character references",
@@ -272,6 +287,7 @@ class RubyASTPrinterTestMain {
 			"0.step do\n  break unless iterator__hx1.has_next()\n  item = iterator__hx1.next_()\n  consume(item)\nend\n");
 		testPlaceLowering();
 		eq("leading-dot float", RubyASTPrinter.printExpr(RubyFloat(".5")), "0.5");
+		eq("negative leading-dot float", RubyASTPrinter.printExpr(RubyFloat("-.5")), "-0.5");
 		eq("trailing-dot float", RubyASTPrinter.printExpr(RubyFloat("5.")), "5.0");
 		eq("plain float", RubyASTPrinter.printExpr(RubyFloat("1.5")), "1.5");
 		var escapeNames = (base:String) -> base;
@@ -315,11 +331,30 @@ class RubyASTPrinterTestMain {
 		eq("native binary operator", RubyASTPrinter.printExpr(RubyCall(RubyLocal("instant"), "+", [RubyFloat("60.0")])), "(instant + 60.0)");
 		eq("structured native binary operator",
 			RubyASTPrinter.printExpr(RubyCallableCall(RubyLocal("instant"), "-", [RubyPositionalArgument(RubyLocal("earlier"))])), "(instant - earlier)");
-		var projectionOutput = RubyASTPrinter.printExpr(RailsActiveRecordResultLowering.projection(RubyCall(null, "rows", []), ["id", "title"],
-			"projection_row", "projection_values"));
+		var projectionOutput = RubyASTPrinter.printExpr(RailsActiveRecordResultLowering.projection(RubyCall(null, "rows", []), [
+			{key: "id", place: 0, reader: PlainValue},
+			{key: "title", place: 1, reader: PlainValue}
+		], "projection_row", "projection_values"));
 		eq("structural ActiveRecord projection", projectionOutput,
 			"rows().map do |projection_row|\n  projection_values = (projection_row.is_a?(Array) ? projection_row : [projection_row])\n  {\"id\" => projection_values[0], \"title\" => projection_values[1]}\nend");
 		eq("structural ActiveRecord projection receiver count", Std.string(countOccurrences(projectionOutput, "rows()")), "1");
+		eq("ActiveRecord row readers", RubyASTPrinter.printExpr(RailsQueryRows.hash(RubyLocal("row"),
+			[
+				{key: "sum", place: 2, reader: IntValue},
+				{key: "tax", place: 0, reader: FloatValue},
+				{key: "average", place: 1, reader: NullableFloatValue},
+				{key: "last", place: 3, reader: AttributeValue("Models::Todo", "due_on")}
+			])),
+			'{"sum" => row[2].to_i(), "tax" => row[0].to_f(), "average" => (row[1] && row[1].to_f()), "last" => Models::Todo.type_for_attribute(:due_on).deserialize(row[3])}');
+		var selected = RailsQueryColumns.select([
+			ColumnValue("customer.name"),
+			ColumnValue("number"),
+			ColumnValue("rep.name"),
+			ColumnValue("customer.archived")
+		]);
+		eq("ActiveRecord joined columns", RubyASTPrinter.printExpr(RubyCallableCall(null, "pluck", selected.args)),
+			"pluck(:number, customer: [:name, :archived], rep: :name)");
+		eq("ActiveRecord places of joined columns", selected.places.join(","), "1,0,3,2");
 		var stringCountOutput = RubyASTPrinter.printExpr(RailsActiveRecordResultLowering.groupedCount(RubyCall(null, "counts", []),
 			RailsActiveRecordGroupCountKeyKind.StringKey, "entry", "map"));
 		eq("structural ActiveRecord string grouped count", stringCountOutput,
@@ -429,9 +464,10 @@ class RubyASTPrinterTestMain {
 		eq("reflective prefix step", RubyASTPrinter.printExpr(RubyPlaceLowering.stepValue(reflective, 1, keep, false, allocate, runtime)),
 			'HXRuby.set_field(options, "limit", (HXRuby.value_field(options, "limit") + 1))');
 		eq("a called field is looked up as a member",
-			RubyASTPrinter.printExpr(RubyPlaceLowering.calledValue(RubyPlaceLowering.read(reflective, runtime), runtime)),
-			'HXRuby.reflect_field(options, "limit")');
-		eq("a called local is not changed", RubyASTPrinter.printExpr(RubyPlaceLowering.calledValue(RubyLocal("callback"), runtime)), "callback");
+			RubyASTPrinter.printExpr(RubyPlaceLowering.calledValue(RubyPlaceLowering.read(reflective, runtime), 1, runtime)),
+			'HXRuby.called_field(options, "limit", 1)');
+		eq("an untyped local gets the argument count", RubyASTPrinter.printExpr(RubyPlaceLowering.calledValue(RubyLocal("callback"), 0, runtime)),
+			"HXRuby.callable(callback, 0)");
 		eq("reflective postfix step", RubyASTPrinter.printExpr(RubyPlaceLowering.stepValue(reflective, 1, keep, true, allocate, runtime)),
 			'begin\n  step_previous = HXRuby.value_field(options, "limit")\n  HXRuby.set_field(options, "limit", (step_previous + 1))\n  step_previous\nend');
 	}
@@ -489,6 +525,84 @@ class RubyASTPrinterTestMain {
 			"def self.__hx_dynamic_decorate_value()\n  return @__hx_dynamic_decorate if instance_variable_defined?(:@__hx_dynamic_decorate)\n" +
 			"  method(:decorate)\nend\ndef self.decorate=(callable)\n  @__hx_dynamic_decorate = callable\n" +
 			"  define_singleton_method(:decorate) do |*args|\n    callable.call(*args)\n  end\nend\n");
+	}
+
+	/** The Haxe line of each printed line, `-` for none. The text never depends on the positions. **/
+	static function sourcePositions():Void {
+		function at(line:Int, statement:RubyStatement):RubyStatement {
+			return RubyLocated({file: "Main.hx", line: line}, statement);
+		}
+		function call(name:String, ?body:Array<RubyStatement>):RubyExpr {
+			return RubyCallableCall(null, name, [], body == null ? null : {args: [], body: body});
+		}
+		function lines(label:String, build:Void->Array<RubyStatement>, expected:String):Void {
+			var plain = printStatements(build());
+			RubyPrintedLines.record(true);
+			var file:RubyFile = {modulePath: [], statements: build()};
+			var found = "";
+			var located = RubyASTPrinter.printFile(file,
+				(_, positions) -> found = [for (position in positions) position == null ? "-" : "" + position.line].join(" "));
+			RubyPrintedLines.record(false);
+			eq(label + " text", located, plain);
+			eq(label, found, expected);
+		}
+		lines("no positions", () -> [RubyExprStatement(call("a"))], "");
+		lines("a method", () -> [
+			RubyMethodDecl("run", [], [
+				at(2, RubyNoop),
+				at(3, RubyExprStatement(call("a"))),
+				RubyExprStatement(call("b"))
+			])
+		], "2 3 - 2 -");
+		lines("nested statements", () -> [
+			at(1, RubyIfStmt(RubyBool(true), [at(2, RubyExprStatement(call("a"))), RubyExprStatement(call("b"))], [at(4, RubyReturn(null))]))
+		], "1 2 1 1 4 1 -");
+		lines("a block of the expression", () -> [
+			at(1, RubyExprStatement(call("each", [at(2, RubyExprStatement(call("a"))), at(3, RubyExprStatement(call("b")))])))
+		], "1 2 3 1 -");
+		// Two blocks with the same text keep their order.
+		lines("equal blocks", () -> [
+			at(1, RubyAssign(RubyLocal("x"), RubyArray([
+				call("each", [at(2, RubyExprStatement(call("a"))), at(3, RubyExprStatement(call("a")))]),
+				call("each", [at(5, RubyExprStatement(call("a"))), at(6, RubyExprStatement(call("a")))])
+			])))
+		], "1 2 3 1 5 6 1 -");
+		lines("one line", () -> [at(1, RubyExprStatement(call("each", [at(2, RubyExprStatement(call("a")))])))], "1 -");
+		// Rails artifacts print a method first and put the text into the class.
+		function embedded(line:Int):Array<String> {
+			return RubyASTPrinter.printEmbeddedStatements([
+				RubyMethodDecl("run", [], [at(line, RubyNoop), at(line + 1, RubyExprStatement(call("a")))])
+			]);
+		}
+		lines("a text in the file", () -> [
+			RubyRawStatement(["class A"].concat([for (line in embedded(2)) "  " + line]).concat(["end"]).join("\n"))
+		], "- 2 3 2 - -");
+		lines("the same text twice", () -> [RubyRawStatement(embedded(2).concat(embedded(7)).join("\n"))], "");
+		lines("equal bodies below different heads", () -> [
+			RubyRawStatement([
+				for (test in [2, 7])
+					for (line in RubyASTPrinter.printEmbeddedStatements([
+						RubyRawStatement(['test "$test" do'].concat([
+							for (line in RubyASTPrinter.printEmbeddedStatements([at(test, RubyExprStatement(call("a")))]))
+								"  " + line
+						]).concat(["end"]).join("\n"))
+					]))
+						line
+			].join("\n"))
+		], "- 2 - - 7 - -");
+		// A Rails lowering prints a block and puts the text into its own statement.
+		lines("a text in a located statement", () -> [
+			at(1, RubyRawStatement(["check do"].concat([for (line in embedded(2)) "  " + line]).concat(["end"]).join("\n")))
+		], "1 2 3 2 1 -");
+		lines("a text in a block", () -> [
+			at(1, RubyExprStatement(call("each", [
+				at(5, RubyExprStatement(RubyRawExpr(embedded(2).join("\n")))),
+				at(6, RubyExprStatement(call("a")))
+			])))
+		], "1 2 3 2 6 1 -");
+		lines("a text that changed", () -> [
+			RubyRawStatement([for (line in embedded(2)) StringTools.replace(line, "a()", "b()")].join("\n"))
+		], "");
 	}
 
 	static function printStatement(statement:RubyStatement):String {

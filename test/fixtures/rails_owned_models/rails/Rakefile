@@ -1,0 +1,5 @@
+require_relative "config/application"
+require "hxruby/tasks"
+
+Rails.application.load_tasks
+HXRuby::Tasks.install

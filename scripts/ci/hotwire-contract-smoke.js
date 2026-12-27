@@ -110,6 +110,13 @@ for (const invalid of [
     process.stderr.write(result.stderr);
     fail(`${invalid[0]} Hotwire contract fixture failed with an unexpected diagnostic.`);
   }
+  // One message, at the code of the user. A `Context.error` in a build macro
+  // would add "Build failure" at the metadata of the framework.
+  const errors = result.stderr.trim().split("\n").filter((line) => !/: Warning : /.test(line));
+  if (errors.length !== 1 || !errors[0].includes(`test/hotwire_contract/invalid/${invalid[0]}/`)) {
+    process.stderr.write(result.stderr);
+    fail(`${invalid[0]} Hotwire contract fixture must give one error at its own source.`);
+  }
 }
 
 console.log("[hotwire-contract] OK");

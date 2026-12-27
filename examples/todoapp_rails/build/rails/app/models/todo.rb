@@ -5,24 +5,42 @@ require "uri"
 class Todo < ApplicationRecord
   self.table_name = "todos"
   belongs_to :user, optional: false, inverse_of: :todos
+  enum :priority, {normal: 0, high: 1, urgent: 2}, validate: true
   scope :incomplete, -> { where(is_completed: false) }
   # haxe column id: Int
   # haxe column title: String
   # haxe column notes: String
   # haxe column is_completed: Bool
-  # haxe column priority: Int
+  # haxe column priority: Priority
   # haxe column user_id: Int
-  validates :title, presence: true
   validates :notes, length: {maximum: 500}, allow_blank: true
-  validates :priority, numericality: {only_integer: true, greater_than_or_equal_to: 0}
-  validates :user_id, numericality: {only_integer: true, greater_than: 0}
-  before_validation :normalize_title
-  def normalize_title()
+  before_validation :trim_text
+  validate :check_title
+  def trim_text()
     if (self.title != nil)
       self.title = self.title.strip()
     end
     if (self.notes != nil)
       self.notes = self.notes.strip()
+    end
+  end
+  def check_title()
+    problem = Shared::TodoRules.title_problem(self.title)
+    if (problem != nil)
+      self.errors.add(:title, problem)
+    end
+  end
+  def priority_label()
+    return begin
+      g = self.priority
+      case g
+      when "high"
+        "High"
+      when "normal"
+        "Normal"
+      when "urgent"
+        "Urgent"
+      end
     end
   end
   def self.open_for(user_id)

@@ -321,7 +321,7 @@ The shipped testing slice keeps server and browser ownership explicit:
   `targetSelector()`, and `readySelector()` from browser-safe declarations.
 - TypeScript exports and Haxe-authored Playwright specs consume the same
   generated selectors.
-- `hxruby:scaffold Model ... --controller --hotwire` emits the same pattern:
+- `hxruby:scaffold Model ... --hotwire` emits the same pattern:
   separate browser/server contracts, one HHX subscription and owned target,
   one row partial reused by initial rendering and broadcasts, a native
   Minitest broadcast assertion, and `hotwire-hooks.hxml` for a deterministic

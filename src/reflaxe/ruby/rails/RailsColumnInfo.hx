@@ -3,17 +3,16 @@ package reflaxe.ruby.rails;
 /**
 	Parsed `@:railsColumn` options of one ActiveRecord model field.
 
-	The compiler root builds this value from model metadata and uses it for the
-	model's column registry. `RailsMigrationCompiler` reads the same value for
-	`create_table` columns and indexes, so the type lives here where both can
-	import it. `defaultValue` is already Ruby source text;
-	`defaultText` is the text of a String default that is not empty, else null.
+	`RailsColumnTypes` builds this value, and the migration services write
+	`create_table` columns and indexes from it. `railsType` is the column type,
+	or null when the Haxe type has none and `dbType` is missing: only a migration
+	that writes the column reports that. `defaultValue` is already Ruby source
+	text; `defaultText` is the text of a String default that is not empty, else
+	null.
 **/
 typedef RailsColumnInfo = {
-	haxeName:String,
 	rubyName:String,
-	haxeType:String,
-	railsType:String,
+	railsType:Null<String>,
 	nullable:Bool,
 	defaultValue:Null<String>,
 	defaultText:Null<String>,

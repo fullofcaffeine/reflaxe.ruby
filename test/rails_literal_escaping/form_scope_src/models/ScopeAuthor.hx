@@ -10,6 +10,12 @@ class ScopeAuthor extends rails.active_record.Base<ScopeAuthor> {
 	@:railsColumn
 	public var email:String;
 
+	@:belongsTo({optional: true})
+	public var editor:rails.ActiveRecord.BelongsTo<ScopeAuthor>;
+
+	@:railsColumn
+	public var editorId:Null<Int>;
+
 	@:hasOneAttached
 	public var avatar:rails.active_storage.One<ScopeAuthor>;
 }

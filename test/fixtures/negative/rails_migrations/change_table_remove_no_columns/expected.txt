@@ -1,0 +1,2 @@
+compile fails
+Main.hx:14: characters 110-112 : @:railsMigration ChangeTable removeColumns columns must not be empty.

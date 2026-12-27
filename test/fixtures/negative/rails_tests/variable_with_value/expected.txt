@@ -1,0 +1,2 @@
+compile fails
+Main.hx:13: characters 33-46 : [RHX2026] Static variable TodosNoteTest.expectedCount has no storage in the generated Rails test. Rails makes a new test object for each test, so an initial value would never run. Declare the variable without a value and set it in a setup block, use a `static inline final` constant, or use a function that returns the value.

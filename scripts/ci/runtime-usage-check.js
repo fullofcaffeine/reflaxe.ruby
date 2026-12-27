@@ -21,13 +21,21 @@ const allowedHelpers = new Set([
   "array_splice",
   "array_write_index",
   "attribute_field",
+  // A call without a static function type: Haxe passes null for an argument that
+  // the call leaves out, and a Struct member can hold the called function.
+  "callable",
+  "called_field",
   "checked_cast",
   "dynamic_add",
+  "dynamic_compare",
   "dynamic_equal?",
   "enum_eq",
   "enum_index",
   "enum_parameters",
   "enum_tag",
+  // A structure field of function type: a Struct member gives its function.
+  "function_field",
+  "int_key",
   "is_of_type",
   "iterator",
   "json_prepare",
@@ -40,6 +48,9 @@ const allowedHelpers = new Set([
   // A lambda method value of a String or Array member keeps its receiver and
   // member, so Reflect.compareMethods finds two values of one member equal.
   "method_value",
+  // A method of a structure type whose value can be an object literal, in a
+  // program that has one (`{hasNext: ..., next: ...}` as an Iterator).
+  "method_receiver",
   "math_fceil",
   "math_ffloor",
   "math_fround",
@@ -67,7 +78,9 @@ const allowedHelpers = new Set([
   "reflect_make_var_args",
   "reflect_set_field",
   "reflect_set_property",
+  "regexp_source",
   "set_field",
+  "stack_frames",
   "string_char_at",
   "string_char_code_at",
   "string_compare",
@@ -181,16 +194,30 @@ function checkMetadataHelperEmissions(readers) {
     "src/reflaxe/ruby/RubyCompiler.hx": { Stringify: 1 },
     "src/reflaxe/ruby/compiler/RubyArithmeticLowering.hx": { DynamicAdd: 1 },
     "src/reflaxe/ruby/compiler/RubyExceptionLowering.hx": { ExceptionWrap: 1 },
+    // A call without a static function type looks its member up (CalledField),
+    // which is a read of that member, or adapts a function value (Callable).
+    // RubyReflectionReach asks RubyFunctionCalls.isUntyped about the second.
     // The read half of a compound write uses ValueField in place of the reader
     // of the same field, so the typed pattern is the one of a plain read. An
-    // untyped member whose value the code needs (RubyValueReads) uses
-    // AttributeField in place of ReflectField for the same reason.
-    "src/reflaxe/ruby/compiler/RubyPlaceLowering.hx": { AttributeField: 2, ReflectField: 3, SetField: 1, ValueField: 2 },
-    // The static type of a structure field selects one of three helpers that
+    // untyped member whose value or function the code needs (RubyValueReads)
+    // uses AttributeField or FunctionField in place of ReflectField for the
+    // same reason.
+    "src/reflaxe/ruby/compiler/RubyPlaceLowering.hx": {
+      AttributeField: 1,
+      Callable: 1,
+      CalledField: 1,
+      FunctionField: 1,
+      ReflectField: 2,
+      SetField: 1,
+      ValueField: 2,
+    },
+    "src/reflaxe/ruby/compiler/RubyValueReads.hx": { AttributeField: 1, FunctionField: 1 },
+    // The static type of a structure field selects one of four helpers that
     // read the metadata alike, so RubyReflectionReach asks about the read only.
-    "src/reflaxe/ruby/compiler/RubyReflectiveFieldSemantics.hx": { AttributeField: 2, ReflectField: 2, ValueField: 2 },
+    "src/reflaxe/ruby/compiler/RubyReflectiveFieldSemantics.hx": { AttributeField: 2, FunctionField: 1, ReflectField: 2, ValueField: 2 },
     "src/reflaxe/ruby/compiler/RubySpecialCalls.hx": {
       ArrayJoin: 1,
+      ReflectCallMethod: 1,
       ReflectCopy: 1,
       ReflectDeleteField: 1,
       ReflectField: 1,
@@ -203,6 +230,9 @@ function checkMetadataHelperEmissions(readers) {
     },
     // The text of a quotient in a view: a Float, whose text reads no metadata.
     "src/reflaxe/ruby/rails/RailsTemplateArithmetic.hx": { Stringify: 1 },
+    // The text of an object in a view, and a member of an untyped value there.
+    // Rails output always keeps the metadata.
+    "src/reflaxe/ruby/rails/RailsTemplateExpressionLowering.hx": { CalledField: 1, Stringify: 1 },
   };
   const planPath = join("src", "reflaxe", "ruby", "ast", "RubyRuntimePlan.hx");
   const helpers = [...readFileSync(join(root, planPath), "utf8").matchAll(/var ([A-Za-z]+) = "([^"]+)";/g)]

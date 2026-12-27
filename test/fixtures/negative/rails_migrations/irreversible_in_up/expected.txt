@@ -1,0 +1,2 @@
+compile fails
+Main.hx:11: characters 74-112 : @:railsMigration Irreversible is legal only as the sole operation in a Reversible down branch.

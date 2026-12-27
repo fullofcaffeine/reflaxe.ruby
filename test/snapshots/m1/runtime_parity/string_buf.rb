@@ -19,7 +19,7 @@ class StringBuf
     self.buffer << HXRuby.stringify(x)
   end
   def add_char(c)
-    self.buffer << (c).chr(Encoding::UTF_8)
+    self.buffer << Integer(c)
   end
   def add_sub(s, pos, len = nil)
     self.buffer << ((len == nil) ? HXRuby.string_substr(s, pos) : HXRuby.string_substr(s, pos, len))

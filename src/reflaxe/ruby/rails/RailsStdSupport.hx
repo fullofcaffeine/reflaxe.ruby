@@ -2,11 +2,14 @@ package reflaxe.ruby.rails;
 
 #if (macro || reflaxe_runtime)
 import haxe.macro.Context;
+import haxe.macro.Expr.Position;
+import haxe.macro.Type.ClassType;
 import haxe.macro.Type.ModuleType;
 import reflaxe.output.DataAndFileInfo;
 import reflaxe.output.StringOrBytes;
 import reflaxe.ruby.RequireRegistry;
 import reflaxe.ruby.compiler.RubyOutputLayout;
+import reflaxe.ruby.compiler.RubyStaticInitOrder;
 
 /** What one compiled std file asks of the build when it stays in the output. **/
 typedef RailsStdFileNeeds = {
@@ -26,6 +29,9 @@ typedef RailsStdPlan = {
 
 	/** True when a generated view calls an `HXRuby` helper; see `initializer`. **/
 	final viewsUseRuntime:Bool;
+
+	/** True when a Ruby file that is no view names `HXRuby` and does not require it; see `loadsRuntime`. **/
+	final filesUseRuntime:Bool;
 
 	/** The printed files to write: every non-candidate and the kept candidates. **/
 	final outputs:Array<DataAndFileInfo<StringOrBytes>>;
@@ -139,17 +145,38 @@ class RailsStdSupport {
 		"Std",
 		"Sys",
 		"Date",
+		"DateTools",
 		"Lambda",
 		"Type",
+		"UInt",
+		"UnicodeString",
 		"ValueType",
-		"Void"
+		"Void",
+		"Xml"
 	];
+
+	/**
+		What follows `Type` in the Ruby text of `Type.typeof(x)` and of the
+		function value `Type.typeof`. `HXRuby.typeof` gives a `ValueType` that no
+		generated text has to name, so the use of the method counts as a
+		reference to that enum. The body of `Type.typeof` itself does not count:
+		the file of `Type` holds every method, and an application that calls only
+		`Type.getClassName` needs no `ValueType`. `HXRuby.typeof` is the one
+		runtime helper that fails without a std type. The others test first that
+		the constant exists, or raise `HxException`, which the compiler adds to
+		the runtime files.
+	**/
+	static final TYPEOF_USE = ~/^\.(typeof|method\(:typeof\))($|[^A-Za-z0-9_?!=])/;
+
+	static inline final TYPEOF_USE_LENGTH = 18;
 
 	/** True while a candidate compiles, so the compiler does not isolate it twice. **/
 	public var isolating(default, null):Bool = false;
 
 	var candidates:Map<String, StdCandidate> = [];
 	var compilerInternal:Map<String, String> = [];
+	// Ruby constant to the `rails.*` class that Rails mode did not write.
+	var droppedFacades:Map<String, {typeName:String, pos:Position}> = [];
 
 	// Deferred types by output file, in the order Reflaxe offered them. Types
 	// of one module share a file, and that file is kept or dropped as a whole.
@@ -167,6 +194,7 @@ class RailsStdSupport {
 		isolating = false;
 		candidates = [];
 		compilerInternal = [];
+		droppedFacades = [];
 		deferredByPath = [];
 		deferredByConstant = [];
 		deferredCount = compiledCount = sharedConstantCount = 0;
@@ -208,7 +236,7 @@ class RailsStdSupport {
 	/** True for Haxe std, `sys`, and the RubyHx/RailsHx std facade packages. **/
 	public static function isStdRubyType(pack:Array<String>, typeName:String):Bool {
 		if (pack != null && pack.length > 0) {
-			if (["_Any", "_EnumValue"].indexOf(pack[0]) != -1) {
+			if (["_Any", "_EnumValue", "_UInt", "_UnicodeString", "_Xml"].indexOf(pack[0]) != -1) {
 				return true;
 			}
 			return pack[0] == "haxe" || pack[0] == "sys" || pack[0] == "ruby" || pack[0] == "rails";
@@ -290,6 +318,27 @@ class RailsStdSupport {
 	/** Records a `reflaxe.*` type that Rails mode suppressed. **/
 	public function registerCompilerInternal(constantPath:String, typeName:String):Void {
 		compilerInternal.set(constantPath, typeName);
+	}
+
+	/** Records a class under `rails.*` that Rails mode suppressed; see `RailsRuntimeConstants`. **/
+	public function registerDroppedFacade(type:ClassType, constantPath:String, typeName:String):Void {
+		if (RailsRuntimeConstants.isDroppedFacade(type, constantPath)) {
+			droppedFacades.set(constantPath, {typeName: typeName, pos: type.pos});
+		}
+	}
+
+	/** True when `text` spells `constant` itself, and not only a longer constant that starts with it. **/
+	static function spellsWhole(text:String, constant:String):Bool {
+		var index = text.indexOf(constant);
+		while (index != -1) {
+			var end = index + constant.length;
+			if ((end >= text.length || !isIdentifierPart(text.charCodeAt(end)))
+				&& !(text.substr(end, 2) == "::" && end + 2 < text.length && isUpper(text.charCodeAt(end + 2)))) {
+				return true;
+			}
+			index = text.indexOf(constant, end);
+		}
+		return false;
 	}
 
 	/** True when `path` is the output file of a registered candidate. **/
@@ -378,6 +427,7 @@ class RailsStdSupport {
 		var provided = activeRecordMaps ? ACTIVE_RECORD_MAP_CONSTANTS : [];
 		var kept = new Map<String, Bool>();
 		var viewsUseRuntime = false;
+		var filesUseRuntime = false;
 		var queue:Array<{path:String, text:String}> = [];
 		// Sorted input keeps the diagnostics and the walk deterministic.
 		for (path in sortedKeys(texts)) {
@@ -391,8 +441,12 @@ class RailsStdSupport {
 		while (queue.length > 0) {
 			var file = queue.shift();
 			for (constant in referencedConstants(file.path, file.text)) {
-				if (StringTools.endsWith(file.path, ".erb") && (constant == "HXRuby" || StringTools.endsWith(constant, "::HXRuby"))) {
-					viewsUseRuntime = true;
+				if (constant == "HXRuby" || StringTools.endsWith(constant, "::HXRuby")) {
+					if (StringTools.endsWith(file.path, ".erb")) {
+						viewsUseRuntime = true;
+					} else if (!candidates.exists(file.path) && file.text.indexOf("hxruby/core") == -1) {
+						filesUseRuntime = true;
+					}
 				}
 				if (provided.indexOf(constant) != -1) {
 					continue;
@@ -403,6 +457,11 @@ class RailsStdSupport {
 						"Types under `reflaxe.*` are compiler code and exist only while Haxe compiles. Call them from a macro, or move the logic into an application type.",
 						Context.currentPos());
 					continue;
+				}
+				var dropped = droppedFacades.get(constant);
+				if (dropped != null && spellsWhole(file.text, constant)) {
+					droppedFacades.remove(constant);
+					RailsRuntimeConstants.reportDropped(dropped.typeName, constant, file.path, dropped.pos);
 				}
 				realizeOwners(constant);
 				var owner = owners.get(constant);
@@ -429,6 +488,11 @@ class RailsStdSupport {
 			hxException = hxException || candidate.hxException;
 			requires.addAll(candidate.requires);
 		}
+		RubyStaticInitOrder.useStdTypes([
+			for (path in keptPaths)
+				for (constant in candidates.get(path).constants)
+					constant.typeName
+		]);
 		var isOutput = (info:DataAndFileInfo<StringOrBytes>) -> {
 			var path = outputPath(info, extension);
 			!candidates.exists(path)
@@ -456,6 +520,7 @@ class RailsStdSupport {
 			kept: keptPaths,
 			needs: needs(core, dataDefine, hxException, requires),
 			viewsUseRuntime: viewsUseRuntime,
+			filesUseRuntime: filesUseRuntime,
 			outputs: outputs
 		};
 	}
@@ -467,18 +532,48 @@ class RailsStdSupport {
 	}
 
 	/**
+		True when the initializer must load the hxruby runtime in the Rails-native
+		layout. (The legacy layout loads all of it in `hxruby_autoload.rb`.)
+
+		A generated class requires `core.rb` itself. These files do not, and Rails
+		can load each of them before any such class:
+
+		- a view, which has no require;
+		- a Haxe-authored test and a mailer preview, and any other file whose
+		  text names `HXRuby` without the require. Migrations, `config/routes.rb`
+		  and enum files hold no Haxe expression, so today they name none;
+		- every file that throws or catches a Haxe value. It names `HxException`,
+		  or calls a helper that raises one, and no class file requires
+		  `hx_exception.rb`.
+
+		`mapsInitializer` says that `hxruby_active_record_maps.rb` is written: it
+		loads `core.rb` at the same time, so that file is enough for the second
+		group.
+	**/
+	public static function loadsRuntime(plan:RailsStdPlan, hxException:Bool, mapsInitializer:Bool):Bool {
+		return plan.viewsUseRuntime || hxException || (plan.filesUseRuntime && !mapsInitializer);
+	}
+
+	/**
 		Renders the Rails initializer that loads the hxruby `runtime` files and
 		then the kept std files, `std`.
 
 		The alphabetical std order is the order `run.rb` uses in a plain Ruby
-		compile, where parents load before their nested types.
+		compile, where parents load before their nested types. A static
+		initializer that this order cannot satisfy runs after the last file
+		(`RubyStaticInitOrder.stdInitCalls`): `haxe.Unserializer` creates its
+		nested `DefaultResolver`, whose file reopens `Unserializer`.
 
-		`std` is empty when only a view needs the runtime. A generated class
-		requires `core.rb` itself, but an ERB file has no require, and it can
-		render before any such class is loaded.
+		`std` is empty when only the runtime is needed; see `loadsRuntime`.
+		`viewsOnly` selects the comment that says who needs it.
 	**/
-	public static function initializer(root:String, runtime:Array<String>, std:Array<String>, quote:String->String):String {
-		var lines = std.length == 0 ? [
+	public static function initializer(root:String, runtime:Array<String>, std:Array<String>, viewsOnly:Bool, quote:String->String):String {
+		var lines = std.length == 0 && !viewsOnly ? [
+			"# Generated by reflaxe.ruby",
+			"# Generated files use these Haxe runtime helpers and do not all require them.",
+			"# The files here are not Zeitwerk-named, so they load before the application.",
+			"["
+		] : std.length == 0 ? [
 			"# Generated by reflaxe.ruby",
 			"# Generated views call these Haxe runtime helpers. A view cannot require a",
 			"# file, and these files are not Zeitwerk-named, so they load here.",
@@ -496,6 +591,9 @@ class RailsStdSupport {
 			lines.push("  " + quote(path) + ",");
 		}
 		lines.push("].each { |path| require Rails.root.join(path).to_s }");
+		if (std.length > 0) {
+			lines = lines.concat(RubyStaticInitOrder.stdInitCalls());
+		}
 		lines.push("");
 		return lines.join("\n");
 	}
@@ -560,6 +658,9 @@ class RailsStdSupport {
 				} else {
 					break;
 				}
+			}
+			if (path == "Type" && out.indexOf("ValueType") == -1 && TYPEOF_USE.match(code.substr(index, TYPEOF_USE_LENGTH))) {
+				out.push("ValueType");
 			}
 		}
 	}

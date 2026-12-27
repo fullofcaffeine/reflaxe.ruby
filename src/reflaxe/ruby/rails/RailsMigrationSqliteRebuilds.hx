@@ -100,7 +100,7 @@ class RailsMigrationSqliteRebuilds {
 		}
 	}
 
-	/** The table the key points at: its `toTable`, or the regular plural of its `_id` column. **/
+	/** The table the key points at: its `toTable`, or the table that Rails derives from its `_id` column. **/
 	static function parentTable(key:RailsForeignKeyAddition):Null<String> {
 		if (key.toTable != null) {
 			return key.toTable;
@@ -108,7 +108,7 @@ class RailsMigrationSqliteRebuilds {
 		if (key.column == null || !StringTools.endsWith(key.column, "_id") || key.column.length < 4) {
 			return null;
 		}
-		return key.column.substr(0, key.column.length - 3) + "s";
+		return RailsMigrationModelKeys.derivedTable(key.column.substr(0, key.column.length - 3));
 	}
 
 	static function report(rebuild:RailsTableRebuild, migration:RailsSqliteRebuildHistory, actions:Array<LiveDeleteAction>):Void {

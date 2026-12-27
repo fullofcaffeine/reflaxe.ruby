@@ -149,6 +149,8 @@ class JobDsl {
 	static function rubyClassConstant(classType:ClassType, context:String):String {
 		var native = metaString(classType.meta, ":native");
 		if (native != null) {
+			// The dotted form of `RubyNativePath`.
+			native = native.split(".").join("::");
 			if (!isSafeRubyConstantPath(native)) {
 				Context.error('@:native("$native") is not a safe Ruby constant path for ' + context + ".", classType.pos);
 			}

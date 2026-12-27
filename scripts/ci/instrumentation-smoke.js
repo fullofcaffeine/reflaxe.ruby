@@ -94,6 +94,18 @@ if (!/rails\.active_support\.Subscription|Subscription|Cannot unify/.test(invali
   fail("Invalid instrumentation subscription handle failed for an unexpected reason.");
 }
 
+// A String as an event name has no payload type. It compiles in major 1,
+// also in a `switch`, as in earlier releases, and fails with the strict define.
+const stringName = { classPath: invalidSourceDir, main: "StringEventNameMain", allowFailure: true };
+const accepted = compileInstrumentation(invalidOutputDir, stringName);
+if (accepted.status !== 0) {
+  fail(`A String event name must compile without the strict define:\n${accepted.stderr}`);
+}
+const refused = compileInstrumentation(invalidOutputDir, { ...stringName, defines: ["reflaxe_ruby_strict_event_names"] });
+if (refused.status === 0 || !/StringEventNameMain\.hx:5: .*String should be rails\.active_support\.EventName/.test(refused.stderr)) {
+  fail(`-D reflaxe_ruby_strict_event_names must reject a String event name:\n${refused.stderr}`);
+}
+
 const activeSupportCheck = run("ruby", ["-e", 'require "active_support/notifications"'], { allowFailure: true });
 if (activeSupportCheck.status !== 0) {
   if (requireRails) {
@@ -129,6 +141,7 @@ function compileInstrumentation(targetDir, options = {}) {
     "reflaxe_runtime",
     "-D",
     "reflaxe_ruby_rails",
+    ...(options.defines ?? []).flatMap((define) => ["-D", define]),
     "-cp",
     join(root, "src"),
     "-cp",
@@ -147,6 +160,18 @@ function compileInstrumentation(targetDir, options = {}) {
 
 function writeInvalidFixtures() {
   mkdirSync(invalidSourceDir, { recursive: true });
+  writeFileSync(join(invalidSourceDir, "StringEventNameMain.hx"), [
+    "import rails.active_support.Notifications;",
+    "class StringEventNameMain {",
+    "\tstatic function main():Void {",
+    "\t\t// The misspelled name compiles.",
+    "\t\tNotifications.instrument(\"todo.shiped\", {listId: \"open\"}, () -> true);",
+    "\t\tfinal name:rails.active_support.EventName<{listId:String}> = rails.active_support.EventName.named(\"a\");",
+    "\t\tswitch (name) { case \"a\": Sys.println(\"a\"); case _: }",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
   writeFileSync(join(invalidSourceDir, "InvalidPayloadMain.hx"), [
     "import rails.active_support.EventName;",
     "import rails.active_support.Notifications;",
@@ -155,7 +180,7 @@ function writeInvalidFixtures() {
     "\tvar count:Int;",
     "}",
     "class TodoEvents {",
-    "\tpublic static inline var shipped:EventName<TodoShipPayload> = \"todo.shipped\";",
+    "\tpublic static inline var shipped:EventName<TodoShipPayload> = EventName.named(\"todo.shipped\");",
     "}",
     "class InvalidPayloadMain {",
     "\tstatic function main():Void {",
@@ -176,7 +201,7 @@ function writeInvalidFixtures() {
     "\tvar count:Int;",
     "}",
     "class TodoEvents {",
-    "\tpublic static inline var shipped:EventName<TodoShipPayload> = \"todo.shipped\";",
+    "\tpublic static inline var shipped:EventName<TodoShipPayload> = EventName.named(\"todo.shipped\");",
     "}",
     "class InvalidSubscriberMain {",
     "\tstatic function main():Void {",

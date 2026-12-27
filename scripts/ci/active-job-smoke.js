@@ -32,6 +32,8 @@ const returnSourceDir = join(root, "test", ".generated", "active_job_return_src"
 const returnOutputDir = join(root, "test", ".generated", "active_job_return_out");
 const invalidReturnSourceDir = join(root, "test", ".generated", "active_job_invalid_return_src");
 const invalidReturnOutputDir = join(root, "test", ".generated", "active_job_invalid_return_out");
+const raiseSourceDir = join(root, "test", ".generated", "active_job_raise_src");
+const raiseOutputDir = join(root, "test", ".generated", "active_job_raise_out");
 // test/fixtures/rails_private_state: a job with a private Haxe variable
 // (haxe_ruby-fj0j.43). Its accessor stays public by default and is private
 // under -D reflaxe_ruby_private_members (the second compile).
@@ -217,6 +219,67 @@ writeReturnFixture(returnSourceDir, "ReturnMain", false);
 compileActiveJob(returnOutputDir, {
   classPath: returnSourceDir,
   main: "ReturnMain",
+});
+
+// A job member named `raise` hides Ruby's method from the code that the compiler
+// adds (haxe_ruby-jlqg.31). DiscardProbeJob above, which has no such member,
+// keeps the bare `raise`. A stub of ActiveJob is enough to run the job.
+stage("job with a member named raise", () => {
+  rmSync(raiseSourceDir, { force: true, recursive: true });
+  rmSync(raiseOutputDir, { force: true, recursive: true });
+  mkdirSync(join(raiseSourceDir, "jobs"), { recursive: true });
+  mkdirSync(join(raiseSourceDir, "stub", "active_job"), { recursive: true });
+  writeFileSync(join(raiseSourceDir, "RaiseMain.hx"), "class RaiseMain {\n\tstatic function main():Void {\n\t\tjobs.RaiseMemberJob.performLater(0);\n\t}\n}\n");
+  writeFileSync(join(raiseSourceDir, "jobs", "RaiseMemberJob.hx"), [
+    "package jobs;",
+    "",
+    "import rails.active_job.DeserializationError;",
+    "",
+    "@:railsJob",
+    "class RaiseMemberJob extends rails.active_job.Base {",
+    "\tpublic function perform(recordId:Int):Void {",
+    "\t\tif (recordId < 1) {",
+    "\t\t\tDeserializationError.raise(\"no record\");",
+    "\t\t}",
+    "\t\ttry {",
+    "\t\t\tthrow new haxe.Exception(\"gone\");",
+    "\t\t} catch (error:haxe.Exception) {",
+    "\t\t\tDeserializationError.raise();",
+    "\t\t}",
+    "\t}",
+    "",
+    "\tpublic function raise(salary:Int):Int {",
+    "\t\treturn salary + 1;",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  writeFileSync(join(raiseSourceDir, "stub", "active_job", "railtie.rb"), [
+    "module ActiveJob",
+    "  class Base; end",
+    "  class DeserializationError < StandardError",
+    "    def initialize = super(\"wraps #{$!.message}\")",
+    "  end",
+    "end",
+    "",
+  ].join("\n"));
+  compileActiveJob(raiseOutputDir, { classPath: raiseSourceDir, main: "RaiseMain" });
+  const script = [
+    "ARGV.each { |file| require file }",
+    "[0, 1].each do |id|",
+    "  RaiseMemberJob.new.perform(id)",
+    '  puts "no error"',
+    "rescue ActiveJob::DeserializationError => error",
+    "  puts error.message",
+    "end",
+    "puts RaiseMemberJob.new.raise(4)",
+  ].join("\n");
+  const jobPath = join(raiseOutputDir, "app", "jobs", "raise_member_job.rb");
+  const ran = run("ruby", ["-I", join(raiseSourceDir, "stub"), "-e", script, join(raiseOutputDir, "app", "lib", "railshx", "runtime", "hxruby", "hx_exception.rb"), jobPath]);
+  if (ran.stdout !== "wraps no record\nwraps gone\n5\n") {
+    console.error(`A job with a member named raise did not raise DeserializationError:\n${ran.stdout}`);
+    process.exit(1);
+  }
 });
 
 writeReturnFixture(invalidReturnSourceDir, "InvalidReturnMain", true);

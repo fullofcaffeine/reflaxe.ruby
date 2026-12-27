@@ -5,14 +5,20 @@ class Main
     "Main"
   end
   def self.__hx_fields()
-    {instance: [], static: ["main"]}
+    {instance: [], static: ["attachUploadedBlob", "main"]}
   end
   def self.main()
     profile = Profile.new()
     has_avatar = profile.avatar().attached?()
     profile.avatar().attach("avatar.png")
     profile.avatar().attach({"io" => File.open("avatar.png"), "filename" => "avatar.png", "content_type" => "image/png"})
-    uploaded_blob = nil
+    profile.avatar().purge()
+    has_gallery = profile.gallery().attached?()
+    profile.gallery().attach(["one.png", "two.png"])
+    profile.gallery().attach([{"io" => File.open("one.png"), "filename" => "one.png", "content_type" => "image/png"}, {"io" => File.open("two.png"), "filename" => "two.png", "content_type" => "image/png"}])
+    profile.gallery().purge()
+  end
+  def self.attach_uploaded_blob(profile, uploaded_blob)
     uploaded_signed_id = uploaded_blob.signed_id()
     uploaded_filename = uploaded_blob.filename().to_s()
     uploaded_content_type = uploaded_blob.content_type()
@@ -20,11 +26,6 @@ class Main
     direct_upload_headers = uploaded_blob.service_headers_for_direct_upload()
     profile.avatar().attach(uploaded_signed_id)
     profile.avatar().attach(uploaded_blob)
-    profile.avatar().purge()
-    has_gallery = profile.gallery().attached?()
-    profile.gallery().attach(["one.png", "two.png"])
-    profile.gallery().attach([{"io" => File.open("one.png"), "filename" => "one.png", "content_type" => "image/png"}, {"io" => File.open("two.png"), "filename" => "two.png", "content_type" => "image/png"}])
-    profile.gallery().purge()
   end
 end
 if __FILE__ == $PROGRAM_NAME

@@ -121,6 +121,58 @@ class CompileServerTest < Minitest::Test
     assert(Dir[File.join(@app, "out", "**", "*.rb")].any? { |path| File.read(path).include?('"two"') }, "the edit must reach the output")
   end
 
+  # Haxe finds `words` in the app root without a class path line. The watcher
+  # learns about it from the dependency dump, and about `added` from the edit
+  # of the build file.
+  def test_inputs_that_the_watcher_finds_while_it_runs_reach_the_server
+    write("words/Word.hx", "package words;\n\nclass Word {\n\tpublic static function hello():String\n\t\treturn \"hello \";\n}\n")
+    write("src/Greeter.hx", File.read(File.join(@app, "src", "Greeter.hx")).sub('"hello " + name', "words.Word.hello() + name"))
+    start_watcher
+    wait_for_lines(SERVER_LINE, 1, "the first rebuild through the server")
+    first = ownership
+    edit("words/Word.hx", '"hello "', '"hey "')
+    wait_for_lines(SERVER_LINE, 2, "the rebuild of the imported root package")
+    assert_equal("hey warm\nbase\n", run_output)
+    assert_equal(first["pid"], ownership["pid"], "an app package must not restart the server")
+
+    write("added/Registry.hx", File.read(File.join(@app, "src", "Registry.hx")).sub('"base"', '"added"'))
+    %w[build.hxml build-direct.hxml].each { |build| write(build, "#{File.read(File.join(@app, build))}-cp added\n") }
+    wait_for_lines(DIRECT_LINE, 1, "a direct rebuild after the build file changed")
+    assert_equal("hey warm\nadded\n", run_output)
+    wait_until("the restart for the new configuration") { ownership && ownership["ready"] && ownership["pid"] != first["pid"] }
+    edit("added/Registry.hx", '"added"', '"edited"')
+    wait_for_lines(SERVER_LINE, 3, "the rebuild of the added class path")
+    assert_equal("hey warm\nedited\n", run_output)
+    assert_same_as_direct_compile("the server build with the added class path")
+    assert_equal([3, 1], [SERVER_LINE, DIRECT_LINE].map { |line| watcher_log.scan(line).length }, "each edit must rebuild once:\n#{watcher_log}")
+  end
+
+  # A watcher that rebuilds for a resource must get its new text from the
+  # running server.
+  def test_a_changed_resource_reaches_the_server_and_keeps_it
+    write("banner.txt", "one")
+    write("build.hxml", "#{hxml('out')}-r banner.txt@banner\n--macro Show.banner()\n")
+    write("src/Show.hx", <<~HAXE)
+      class Show {
+        public static function banner() {
+          haxe.macro.Context.onAfterTyping(_ -> Sys.println("banner: " + haxe.macro.Context.getResources()["banner"].toString()));
+        }
+      }
+    HAXE
+    server = HXRuby::CompileServer.new(name: "server", root: @app, args: ["build.hxml"], out: StringIO.new, err: StringIO.new)
+    assert(server.start)
+    pid = ownership["pid"]
+    %w[one two].each do |text|
+      write("banner.txt", text)
+      result = server.compile
+      assert_equal([:server, 0], [result.mode, result.status], result.err)
+      assert_includes(result.out + result.err, "banner: #{text}")
+    end
+    assert_equal(pid, ownership["pid"])
+  ensure
+    server&.stop
+  end
+
   def test_opt_out_keeps_every_rebuild_direct_and_starts_no_server
     start_watcher({ "HXRUBY_NO_SERVER" => "1" })
     wait_for_lines(DIRECT_LINE, 1, "the first direct rebuild")
@@ -196,6 +248,42 @@ class CompileServerTest < Minitest::Test
     refute(File.exist?(ownership_file("client")), "the ownership file must be removed on exit")
   end
 
+  # A shared module calls a route helper that does not exist, so one edit breaks
+  # both targets. Each server reports the error, and each block ends with its
+  # hint and the result of its target. A warning of a good compile is printed.
+  def test_served_errors_of_both_targets_get_hints_and_served_warnings_are_printed
+    write_client_build
+    write("src/routes/Routes.hx", "package routes;\n\nclass Routes {\n\tpublic static function todosPath():String\n\t\treturn \"/todos\";\n}\n")
+    write("src/shared/Links.hx", "package shared;\n\nclass Links {\n\tpublic static function todos():String\n\t\treturn routes.Routes.todosPath();\n}\n")
+    edit("src/client/Boot.hx", '"ready"', "shared.Links.todos()")
+    write("extra.hxml", "--macro include(\"shared\")\n")
+    write("build.hxml", "#{hxml('out')}extra.hxml\n")
+    start_watcher(task: "hxruby:watch:all")
+    wait_until("the watcher") { watcher_log.include?("[hxruby:watch] Watching server, client") }
+    pids = [ownership["pid"], ownership("client")["pid"]]
+
+    edit("src/shared/Links.hx", "todosPath", "missingPath")
+    {
+      "server" => "build.hxml", "client" => "build-client.hxml",
+    }.each do |target, build|
+      wait_for_lines(/#{target} rebuild failed/, 1, "the failed #{target} rebuild")
+      assert_match(
+        /^src\/shared\/Links\.hx:5: .*Routes> has no field missingPath.*\n(?:src.*\n)*\[hxruby\] hint: src\/shared\/Links\.hx:5: `missingPath` is not a route helper\..*\n\[hxruby:watch\] #{target} rebuild failed: haxe #{Regexp.escape(build)} failed with status 1$/,
+        watcher_log
+      )
+    end
+    assert_equal(2, watcher_log.scan("[hxruby] hint:").length)
+    refute_match(DIRECT_LINE, watcher_log)
+    assert_equal(pids, [ownership["pid"], ownership("client")["pid"]], "an error must not restart a server")
+
+    write("src/shared/Warn.hx", "package shared;\n\nclass Warn {\n\tpublic static macro function careful()\n\t\t{ haxe.macro.Context.warning(\"served warning\", haxe.macro.Context.currentPos()); return macro null; }\n}\n")
+    edit("src/shared/Links.hx", "return routes.Routes.missingPath();", "{ Warn.careful(); return routes.Routes.todosPath(); }")
+    wait_for_lines(SERVER_LINE, 2, "the server rebuild after the fix")
+    wait_for_lines(CLIENT_SERVER_LINE, 2, "the client rebuild after the fix")
+    assert_equal(2, watcher_log.scan(/Warning : served warning/).length, watcher_log)
+    stop_watcher
+  end
+
   # An app that an old release generated has a `railshx.client.hxml` without the
   # macro that makes Genes write every module. Its client build stays direct.
   def test_a_client_build_without_the_library_macro_is_not_served
@@ -216,20 +304,63 @@ class CompileServerTest < Minitest::Test
   # server read, as with an editor that formats on save.
   def test_a_second_save_in_the_same_second_reaches_the_server
     server = HXRuby::CompileServer.new(name: "server", root: @app, args: ["build.hxml"], out: StringIO.new, err: StringIO.new)
-    source = File.join(@app, "src", "Greeter.hx")
+    write("words/Word.hx", "package words;\n\nclass Word {\n\tpublic static function hello():String\n\t\treturn \"hello \";\n}\n")
+    write("src/Greeter.hx", File.read(File.join(@app, "src", "Greeter.hx")).sub('"hello " + name', 'words.Word.hello() + name + ""'))
+    # What the watcher tells the server about a package in the app root.
+    server.read_directories = [File.join(@app, "words")]
     second = Time.now.to_i - 100
-    File.utime(second, second, source)
+    sources = %w[src/Greeter.hx words/Word.hx].map { |path| File.join(@app, path) }
+    sources.each { |source| File.utime(second, second, source) }
     assert(server.start)
     assert_equal(:server, server.compile.mode)
 
-    File.write(source, File.read(source).sub('"hello " + name', '"again " + name'))
-    File.utime(second + 0.9, second + 0.9, source)
-    # As if that compile had run in the second of the two saves.
-    File.write(ownership_file, JSON.generate(ownership.merge("served_from" => second + 0.1, "served_until" => second + 0.5)))
-    assert_equal(:server, server.compile.mode)
-    assert_equal("again warm\nbase\n", run_output)
+    { sources[0] => ['name + ""', 'name + "!"', "hello warm!\nbase\n"], sources[1] => ['"hello "', '"again "', "again warm!\nbase\n"] }.each do |source, (from, to, output)|
+      File.write(source, File.read(source).sub(from, to))
+      File.utime(second + 0.9, second + 0.9, source)
+      # As if the last compile had run in the second of the two saves.
+      File.write(ownership_file, JSON.generate(ownership.merge("served_from" => second + 0.1, "served_until" => second + 0.5)))
+      assert_equal(:server, server.compile.mode)
+      assert_equal(output, run_output)
+    end
     assert_same_as_direct_compile("the second save")
   ensure
+    server&.stop
+  end
+
+  # Someone deletes the project directory and makes it again, for example from
+  # a backup. The running server has lost its working directory. Plain Haxe then
+  # answers a compile with status 0 and without output, so the rebuild would
+  # look good and change nothing. The health probe finds this out, and the
+  # rebuild goes direct.
+  def test_a_deleted_and_recreated_project_directory_does_not_hide_a_rebuild
+    server = HXRuby::CompileServer.new(name: "server", root: @app, args: ["build.hxml"], out: StringIO.new, err: StringIO.new)
+    assert(server.start)
+    assert_equal(:server, server.compile.mode)
+    first = ownership
+
+    backup = "#{@app}-backup"
+    FileUtils.cp_r(@app, backup, preserve: true)
+    FileUtils.rm_rf(@app)
+    FileUtils.mv(backup, @app)
+    assert_equal(first["pid"], ownership["pid"], "the ownership file must come back with the directory")
+    assert(process_running?(first["pid"]), "the server must still run, or this test proves nothing")
+    # `plain` is the answer of Haxe itself, which the probe protects against.
+    plain = File.join(@app, "plain.log")
+    assert(system("haxe", "--connect", first["port"].to_s, "build.hxml", chdir: @app, out: plain, err: plain))
+    assert_empty(File.read(plain).strip, "Haxe reports this fault now; the probe is no longer the only protection")
+
+    edit("src/Greeter.hx", '"hello " + name', '"again " + name')
+    result = server.compile
+    assert_equal([:direct, "the compile server did not answer the health probe"], [result.mode, result.reason])
+    assert_equal("again warm\nbase\n", run_output)
+
+    wait_until("the background restart") { ownership && ownership["ready"] && ownership["pid"] != first["pid"] }
+    refute(process_running?(first["pid"]), "the server without a directory must be stopped")
+    edit("src/Greeter.hx", '"again " + name', '"back " + name')
+    assert_equal(:server, server.compile.mode)
+    assert_equal("back warm\nbase\n", run_output)
+  ensure
+    FileUtils.rm_rf("#{@app}-backup")
     server&.stop
   end
 
@@ -256,6 +387,15 @@ class CompileServerTest < Minitest::Test
     assert(cli.call("compile", "--result", result_file))
     assert_equal("server", JSON.parse(File.read(result_file)).fetch("label"))
     assert_same_as_direct_compile("the command-line server build")
+
+    # The Node watcher reads these keys; a hint goes to the error stream.
+    write("src/routes/Routes.hx", "package routes;\n\nclass Routes {}\n")
+    edit("src/Greeter.hx", '"hello "', "routes.Routes.missingPath()")
+    errors = File.join(@app, "errors.log")
+    refute(system(RbConfig.ruby, File.join(LIB_ROOT, "hxruby", "compile_server.rb"), "compile", "--config", JSON.generate(config), "--result", result_file, chdir: @app, err: errors))
+    assert_equal({ "mode" => "server", "reason" => nil, "status" => 1, "label" => "server" }, JSON.parse(File.read(result_file)).except("elapsed_ms"))
+    assert_match(/has no field missingPath\n(?:.*\n)*\[hxruby\] hint: src\/Greeter\.hx:\d+: `missingPath`/, File.read(errors))
+    edit("src/Greeter.hx", "routes.Routes.missingPath()", '"hello "')
 
     # A changed compiler source changes the digest: direct now, a new server next.
     edit("compiler_stub/Stub.hx", "class Stub {}", "class Stub { static var changed = true; }")
@@ -393,6 +533,38 @@ class CompileServerTest < Minitest::Test
     server&.stop
   end
 
+  # The deadline of a served compile ends the whole process group (the lix shim
+  # starts the real compiler as a child). What the compile printed is kept.
+  def test_a_compile_that_does_not_end_is_stopped_with_its_children
+    write("fake-bin/haxe", <<~RUBY)
+      #!/usr/bin/env ruby
+      require "socket"
+      if ARGV.first == "--wait"
+        server = TCPServer.new("127.0.0.1", Integer(ARGV[1]))
+        loop { server.accept.close }
+      elsif ARGV.include?("-version")
+        puts "4.3.7"
+      elsif ARGV.include?("--connect")
+        warn "partial output"
+        File.write("compile.pids", [Process.pid, Process.spawn("sleep", "120")].join(" "))
+        sleep 120
+      end
+    RUBY
+    FileUtils.chmod(0o755, File.join(@app, "fake-bin", "haxe"))
+    err = StringIO.new
+    environment = ENV.to_h.merge("PATH" => [File.join(@app, "fake-bin"), ENV.fetch("PATH")].join(File::PATH_SEPARATOR), "HXRUBY_SERVER_COMPILE_TIMEOUT" => "3")
+    server = HXRuby::CompileServer.new(name: "server", root: @app, args: ["build.hxml"], out: StringIO.new, err: err, environment: environment)
+
+    assert(server.start)
+    result = server.compile
+    assert_equal([:direct, "the compile server did not finish in time", 0], [result.mode, result.reason, result.status])
+    assert_match(/\Apartial output\n\[hxruby\] Compile server unavailable/, err.string)
+    pids = File.read(File.join(@app, "compile.pids")).split.map(&:to_i)
+    wait_until("the stopped compile to be gone") { pids.none? { |pid| process_running?(pid) } }
+  ensure
+    server&.stop
+  end
+
   # With plain Haxe, haxelib resolves a `-lib` on each compile, so the library
   # classpaths are not in the arguments. The digest must still see an edit in
   # a library, as it sees one in the compiler sources.
@@ -503,7 +675,7 @@ class CompileServerTest < Minitest::Test
     }.merge(extra_environment)
     @watcher = Process.spawn(
       environment, RbConfig.ruby, Gem.bin_path("rake", "rake"), task,
-      chdir: @app, in: File::NULL, out: @watcher_log, err: @watcher_log, pgroup: true
+      chdir: @app, in: File::NULL, out: @watcher_log, err: %i[child out], pgroup: true
     )
   end
 

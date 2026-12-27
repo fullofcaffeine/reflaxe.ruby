@@ -13,6 +13,7 @@ class InteropTest < ActionDispatch::IntegrationTest
     # `BadgeTone.Warm` in Haxe reaches the Rails-owned partial as "warm".
     assert_includes @response.body, "legacy-badge--warm"
     assert_includes @response.body, "HHX island rendered from Haxe"
+    assert_select "a.cta-link[href=?]", legacy_shell_path
   end
 
   test "legacy erb shell consumes generated haxe service and partial" do

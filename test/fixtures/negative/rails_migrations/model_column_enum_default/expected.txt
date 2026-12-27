@@ -1,0 +1,2 @@
+compile fails
+Main.hx:7: characters 31-39 : [RHX2055] @:railsColumn Card.state defaultValue "opened" is not a value of CardState. Its values are "open", "done".

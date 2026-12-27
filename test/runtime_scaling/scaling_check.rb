@@ -48,6 +48,7 @@ CASES = [
   { name: "substr wide", small: 10_000, time: true },
   { name: "charCodeAt ascii indexed", small: 10_000, time: true },
   { name: "charCodeAt wide indexed", small: 2_000, time: false },
+  { name: "codes wide indexed", small: 10_000, time: true },
   { name: "StringBuf.add", small: 10_000, time: true },
   { name: "StringBuf.addChar", small: 10_000, time: true },
   { name: "StringBuf.addSub", small: 10_000, time: true },

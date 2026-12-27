@@ -131,18 +131,22 @@ class RailsModelStatics {
 		an initializer keeps its assignment at the top in every case, so that
 		it cannot overwrite a value that such a method stored.
 
+		`classInit` is the code of `__init__` (`RubyClassInit`), which goes last.
+
 		Rails output has no loader, so `Deferred` does not occur for a model;
 		it is treated as `AfterMethods`.
 	**/
-	public static function lines(parts:Array<RailsModelStaticPart>, placement:RubyStaticInitPlacement):RailsModelStaticLines {
+	public static function lines(parts:Array<RailsModelStaticPart>, placement:RubyStaticInitPlacement, classInit:Array<RubyStatement>):RailsModelStaticLines {
 		var beforeMethods:Array<String> = [];
-		var afterMethods:Array<String> = [];
+		var afterMethods:Array<String> = classInit.length == 0 ? [] : RubyASTPrinter.printEmbeddedStatements(classInit);
 		if (parts.length == 0) {
 			return {beforeMethods: beforeMethods, afterMethods: afterMethods};
 		}
 		beforeMethods.push("class << self");
 		beforeMethods.push("  attr_accessor " + [for (part in parts) ":" + part.name].join(", "));
 		beforeMethods.push("end");
+		var afterAssignments = afterMethods;
+		afterMethods = [];
 		var comment = switch (placement) {
 			case Inline: null;
 			case AfterMethods(lines) | Deferred(lines): lines;
@@ -157,7 +161,7 @@ class RailsModelStatics {
 		if (comment != null && afterMethods.length > 0) {
 			afterMethods = [for (line in comment) "# " + line].concat(afterMethods);
 		}
-		return {beforeMethods: beforeMethods, afterMethods: afterMethods};
+		return {beforeMethods: beforeMethods, afterMethods: afterMethods.concat(afterAssignments)};
 	}
 }
 #end

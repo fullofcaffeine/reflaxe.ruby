@@ -6,7 +6,7 @@ class EReg
     "EReg"
   end
   def self.__hx_fields()
-    {instance: ["global", "map", "match", "matchSub", "matched", "matchedLeft", "matchedPos", "matchedRight", "options", "pattern", "replace", "split"], static: ["escape", "expandReplacement", "stringAnchors"]}
+    {instance: ["global", "map", "match", "matchSub", "matched", "matchedLeft", "matchedPos", "matchedRight", "options", "pattern", "replace", "split"], static: ["escape", "expandReplacement"]}
   end
   attr_accessor :pattern
   attr_accessor :options
@@ -15,7 +15,7 @@ class EReg
     self.pattern = pattern
     self.options = options
     self.global = (HXRuby.string_index_of(options, "g") != -1)
-    source = ((HXRuby.string_index_of(options, "m") == -1) ? EReg.string_anchors(pattern) : pattern)
+    source = HXRuby.regexp_source(pattern, (HXRuby.string_index_of(options, "m") != -1))
     (flags = 0; flags |= Regexp::IGNORECASE if options.include?('i'); flags |= Regexp::MULTILINE if options.include?('s'); @native_regex = Regexp.new(source, flags); @match = nil; @last_string = nil; @last_offset = 0; nil)
   end
   def match(s)
@@ -49,9 +49,6 @@ class EReg
   end
   def self.escape(s)
     return Regexp.escape(s)
-  end
-  def self.string_anchors(pattern)
-    return (begin pattern.gsub(/\\.|\[\^?\]?(?:\\.|\[:\^?\w+:\]|[^\]\\])*\]|\^|\$/m) do |token| if token == '^'; '\\A'; elsif token == '$'; '\\Z'; elsif token.start_with?('['); token.sub(/\A(\[\^?)\]/) do Regexp.last_match(1) + '\\]' end; else; token; end end end)
   end
   def self.expand_replacement(by, match)
     return (begin out = +''; index = 0; replacement = by.to_s; while index < replacement.length; char = replacement[index]; if char == '$' && index + 1 < replacement.length; next_char = replacement[index + 1]; if next_char == '$'; out << '$'; index += 2; next; elsif next_char >= '1' && next_char <= '9'; value = match[next_char.to_i]; out << value.to_s unless value.nil?; index += 2; next; end; end; out << char; index += 1; end; out end)

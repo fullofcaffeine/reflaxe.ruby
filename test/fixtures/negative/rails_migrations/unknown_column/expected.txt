@@ -1,0 +1,2 @@
+compile fails
+Main.hx:15: characters 80-95 : @:railsMigration AddIndex column references unknown column "missing_title" on table "todos". Add/update known model metadata or list the table in externalTables if Rails owns it.

@@ -1,0 +1,2 @@
+compile fails
+Main.hx:7: characters 24-39 : [RHX2031] beforeDeliver has no options. Rails ignores only and except on a delivery callback and runs it for each message. Test actionName() in the method.

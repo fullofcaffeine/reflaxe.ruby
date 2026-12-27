@@ -243,7 +243,17 @@ snapshots; Rails still owns the database, historical migrations, and
 field-name collisions fail closed. Decimal precision/scale from `db/schema.rb`
 is preserved as checked `@:railsColumn` metadata. Ambiguous associations are
 emitted as review comments instead of guessed `belongsTo` metadata, and
-unsupported DB types fail unless `--allow-dynamic` is explicit.
+unsupported DB types fail unless `--allow-dynamic` is explicit. A `json` or
+`jsonb` column gets a typedef without keys, for example `PostMeta`, where you
+declare the keys that your code reads.
+
+- **The primary key** has the type of the table: `id:String` for `id: :uuid`. A
+  table without one key column gives a model without `id`.
+- **PostgreSQL types:** `uuid`, `citext`, `ltree`, `macaddr` and `enum` are
+  `String`, and `timestamptz` is a `TimeWithZone`. A column with `array: true` is an
+  `Array`, for example `Array<String>`.
+- **A computed column** (`t.virtual`) has the type of its value and a comment,
+  because Rails cannot write it.
 
 ### Rails-owned models
 
@@ -251,6 +261,7 @@ When `app/models/post.rb` exists and RailsHx did not generate it,
 `hxruby:adopt --schema --models Post` writes a Rails-owned model contract. The
 contract is an `extern` class with `@:railsModel`:
 
+<!-- unchecked: test/fixtures/rails_owned_model compiles this contract in test:active-record-model. -->
 ```haxe
 package models;
 
@@ -285,6 +296,7 @@ compiler emits no Ruby for the class, and no manifest entry claims
 Haxe controllers, views, services, and tests use the contract like any RailsHx
 model:
 
+<!-- unchecked: test/fixtures/rails_owned_model compiles this query in test:active-record-model. -->
 ```haxe
 var posts = Post.where({isPublished: true})
 	.includes(Post.a.comments)
@@ -306,13 +318,22 @@ Rules of the mode:
   again with `--force` after a schema change, then add your hand-written
   associations and method signatures again.
 - Declare existing associations with `@:belongsTo`, `@:hasMany`, or `@:hasOne`
-  to get `Post.a.*` refs and typed readers. RailsHx does not read
-  `app/models/post.rb`, so the Ruby class must declare the same association.
+  to get `Post.a.*` refs and typed readers. The Ruby class must declare the
+  same association: see [Check The Contracts](#check-the-contracts).
 - Declare a Ruby-defined method as a signature without a body.
 - A method body, a field initial value, a callback (`@:beforeSave`,
   `@:railsCallback`, ...), `@:validates`, `@:railsEnum`, `@:railsScope`, and
   `@:railsDefaultScope` need an emitted model. Each is a compile error that
   names the Rails-owned mode. Write them in `app/models/post.rb`.
+- `@:railsClassMacro` and `@:devise` write one line in an emitted model. On a
+  Rails-owned model they write nothing, and the compiler reports it. Write the
+  Ruby macro in `app/models/post.rb`:
+
+  <!-- error: rails-owned-class-macro -->
+  ```text
+  Warning : [RHX2046] @:railsClassMacro adds nothing to app/models/user.rb: User is a Rails-owned model (`extern` with @:railsModel), so RailsHx emits no Ruby for it. Call `acts_as_list` in that file and remove the metadata here.
+  ```
+
 - `inline` members are allowed, because Haxe expands them at the call site.
 - To move the model to Haxe later, remove `extern` and delete
   `app/models/post.rb` in the same change (or compile once with
@@ -320,6 +341,38 @@ Rules of the mode:
 
 `@:rubyNoEmit` is not the right tool here: it marks a type that has no Ruby
 constant at all, and the compiler rejects it together with `@:railsModel`.
+
+#### Check The Contracts
+
+Haxe trusts the contract. When somebody renames an association in
+`app/models/post.rb` or drops a column, the Haxe code still compiles, and it fails
+in Rails. This task compares each contract with the running app:
+
+```bash
+bundle exec rake hxruby:models            # prints the report
+STRICT=1 bundle exec rake hxruby:models   # fails when it finds a problem, for CI
+```
+
+```text
+[hxruby:models] note: Book: Haxe does not name these associations: loans
+[hxruby:models] Book.subtitle: the column can be NULL, and the Haxe type is not Null<...>
+[hxruby:models] Book.editor: the class is Author, and Haxe has Shelf
+[hxruby:models] Book.chapters: the model has no such association
+[hxruby:models] 3 problems
+```
+
+The task compiles the Haxe code, starts the app, and asks Rails for its models. So
+it also sees an association from a concern or a gem. It needs a database with the
+current schema, and it changes no source file.
+
+- For a model: the class and the table.
+- For a column: that it exists, and that a column with NULL has a `Null<...>` type.
+- For an association: its kind, its class, `optional`, `polymorphic`, and the options
+  `foreignKey`, `primaryKey`, `as` and `through` when the contract names them.
+- What only Ruby declares is a note, because a contract can be a part of the model.
+
+The task does not compare the type of a column or the signature of a method. The
+compiler writes the contracts to `.railshx/models.haxe.json` for it.
 
 Historical migrations can be inventoried without translation:
 
@@ -383,8 +436,8 @@ a second run changes nothing.
 - It never replaces a Rails-owned file, with or without `--force`.
 - `config/importmap.rb` gets two pins below a marker comment. No other
   Rails-owned file is changed.
-- For `app/javascript/application.js`, `AGENTS.md`, and `CLAUDE.md` it prints
-  the line to add.
+- For `app/javascript/application.js`, `AGENTS.md`, `CLAUDE.md`, and
+  `hxformat.json` it prints the line to add.
 - A Rails-owned `config/routes.rb` and `app/views/layouts/application.html.erb`
   stay Rails-owned. The starter controller renders inside your layout, and you
   add its route in Ruby.
@@ -442,4 +495,4 @@ npm run test:rails-adopt-generator
 npm run test:yard-adopt-generator
 ```
 
-The smoke compiles Haxe, checks the generated artifacts, and compiles each negative fixture in `examples/rails_interop_app/negative` (a missing partial local, a missing ERB file, a misspelled `BadgeTone`, a String price passed to the Ruby service), each of which must fail with the error it names. It then materializes `test/.generated/rails_interop` from the committed Rails-owned files under `examples/rails_interop_app/rails` (Ruby, ERB, routes and request tests) and runs the request tests when the local Rails bundle is available.
+The smoke compiles Haxe, checks the generated artifacts, and compiles each negative fixture in `examples/rails_interop_app/negative` (a missing partial local, a missing ERB file, a misspelled `BadgeTone`, a String price passed to the Ruby service), each of which must fail with the error it names. It then materializes `test/.generated/rails_interop` from the committed Rails-owned files under `examples/rails_interop_app/rails` (Ruby, ERB, a hand-written `Product` model with its schema, routes and request tests) and runs the request tests when the local Rails bundle is available. In these tests, the generated `ProductsController` creates, updates and reads `Product` rows in SQLite.

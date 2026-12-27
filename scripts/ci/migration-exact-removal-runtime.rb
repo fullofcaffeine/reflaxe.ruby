@@ -4,7 +4,8 @@
 # irreversible down branch raises Rails' native migration failure.
 require File.expand_path("../../examples/todoapp_rails/build/rails/config/environment", __dir__)
 
-generated_dir = File.expand_path("../../examples/todoapp_rails/tmp/smoke/migration_exact_removal_out/db/migrate", __dir__)
+# The committed snapshot is the compiler output (npm run test:snapshots).
+generated_dir = File.expand_path("../../test/snapshots/m1/rails_migration_operations/db/migrate", __dir__)
 require File.join(generated_dir, "20260101000044_exact_removal_contract_migration")
 require File.join(generated_dir, "20260101000045_irreversible_contract_migration")
 

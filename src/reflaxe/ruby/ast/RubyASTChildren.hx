@@ -60,6 +60,8 @@ class RubyASTChildren {
 				statement;
 			case RubyStatementSequence(body):
 				RubyStatementSequence(mapStatements(body, ExecutableBody, mapStatement));
+			case RubyLocated(position, inner):
+				RubyLocated(position, mapStatement(inner, ExecutableBody));
 			case RubyModuleDecl(name, body):
 				RubyModuleDecl(name, mapStatements(body, DeclarationBody, mapStatement));
 			case RubyClassDecl(name, body):
@@ -110,6 +112,8 @@ class RubyASTChildren {
 				RubyRequireDecl(_, _):
 			case RubyStatementSequence(body):
 				walkStatements(body, ExecutableBody, visitStatement);
+			case RubyLocated(_, inner):
+				visitStatement(inner, ExecutableBody);
 			case RubyModuleDecl(_, body) | RubyClassDecl(_, body) | RubyClassDeclWithSuper(_, _, body) | RubySingletonClassDecl(body) |
 				RubyDeclarationBlock(_, body):
 				walkStatements(body, DeclarationBody, visitStatement);
@@ -160,6 +164,8 @@ class RubyASTChildren {
 				RubyIndex(mapExpr(receiver), mapExpr(index));
 			case RubyMember(receiver, name):
 				RubyMember(mapExpr(receiver), name);
+			case RubySafeMember(receiver, name):
+				RubySafeMember(mapExpr(receiver), name);
 			case RubyBinary(op, left, right):
 				RubyBinary(op, mapExpr(left), mapExpr(right));
 			case RubyUnary(op, value):
@@ -207,7 +213,7 @@ class RubyASTChildren {
 			case RubyIndex(left, right) | RubyBinary(_, left, right):
 				visitExpr(left);
 				visitExpr(right);
-			case RubyMember(value, _) | RubyUnary(_, value):
+			case RubyMember(value, _) | RubySafeMember(value, _) | RubyUnary(_, value):
 				visitExpr(value);
 			case RubyConditional(cond, thenExpr, elseExpr):
 				visitExpr(cond);

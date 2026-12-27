@@ -6,9 +6,9 @@ class Turbo {
 		((document == null) ? window.document : document).addEventListener(event, handler);
 	}
 	static onTyped(event, handler, document) {
-		Turbo.on(event, function (event) {
+		((document == null) ? window.document : document).addEventListener(event, function (event) {
 			handler(event);
-		}, document);
+		});
 	}
 	static onLoad(handler) {
 		Turbo.on("turbo:load", handler);
@@ -18,21 +18,20 @@ class Turbo {
 	}
 	static addFetchRequestHeader(event, name, value) {
 		if (event.detail.fetchOptions != null) {
-			event.detail.fetchOptions.headers = Object.assign({}, event.detail.fetchOptions.headers || {}, Turbo.headerObject(name,value));
+			let headers = Object.assign({}, event.detail.fetchOptions.headers);
+			headers[name] = value;
+			event.detail.fetchOptions.headers = headers;
 		};
 	}
 	static onSubmitStart(handler) {
-		Turbo.on("turbo:submit-start", function (event) {
+		window.document.addEventListener("turbo:submit-start", function (event) {
 			handler(event);
 		});
 	}
 	static onSubmitEnd(handler) {
-		Turbo.on("turbo:submit-end", function (event) {
+		window.document.addEventListener("turbo:submit-end", function (event) {
 			handler(event);
 		});
-	}
-	static headerObject(name, value) {
-		return ({ [name]: value });
 	}
 	static get __name__() {
 		return "rails.turbo.Turbo"

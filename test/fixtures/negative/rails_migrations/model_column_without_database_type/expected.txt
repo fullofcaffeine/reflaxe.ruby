@@ -1,0 +1,2 @@
+compile fails
+Main.hx:6: characters 2-29 : [RHX2054] @:railsColumn StoredFile.size has the type haxe.Int64, and RailsHx does not know its column type in the database. Write it, for example @:railsColumn({dbType: "string"}).

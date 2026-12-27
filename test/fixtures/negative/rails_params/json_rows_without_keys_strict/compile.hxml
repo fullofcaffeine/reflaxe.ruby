@@ -1,0 +1,2 @@
+-cp test/fixtures/negative/rails_params/json_rows_without_keys
+-D reflaxe_ruby_strict_nested_json

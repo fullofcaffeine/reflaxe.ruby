@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "json"
 require "optparse"
 require_relative "../version"
 require_relative "common"
@@ -13,7 +14,7 @@ module HXRuby
         output: ".",
         name: "RailsHxApp",
         source: "src_haxe",
-        main: "Main",
+        main: nil,
         rails_output_root: "app/haxe_gen",
         routes: "auto",
         force: false,
@@ -34,12 +35,15 @@ module HXRuby
       # Where the agent rules go when the app keeps its own `AGENTS.md`.
       KEPT_AGENTS_RULES_PATH = "docs/railshx/agent_rules.md"
 
+      # The Haxe views of an app, as a regular expression of `hxformat.json`.
+      VIEWS_PATTERN = "/views/.*\\.hx"
+
       # The same text documents `--force` for the Rails generator and for the
       # repository script.
       FORCE_HELP = "Replace existing RailsHx scaffold files (build.hxml, build-client.hxml, .haxerc, " \
         "haxe_libraries, the starter Haxe sources, docs/railshx, bin/railshx-*, Procfile.railshx.dev, " \
         "lib/tasks/hxruby.rake, config/initializers/railshx_autoload.rb), also hand-written or edited ones. " \
-        "Never replaces a Rails-owned AGENTS.md, CLAUDE.md, application.js, application.css, or config/importmap.rb."
+        "Never replaces a Rails-owned AGENTS.md, CLAUDE.md, hxformat.json, application.js, application.css, or config/importmap.rb."
 
       def self.run(argv)
         new(parse(argv)).run
@@ -51,7 +55,7 @@ module HXRuby
           parser.on("--output PATH") { |value| options[:output] = value }
           parser.on("--name NAME") { |value| options[:name] = value }
           parser.on("--source PATH") { |value| options[:source] = value }
-          parser.on("--main CLASS") { |value| options[:main] = value }
+          parser.on("--main CLASS", "Also write a main class. The build does not need one.") { |value| options[:main] = value }
           parser.on("--rails-output-root PATH") { |value| options[:rails_output_root] = value }
           parser.on("--routes MODE", "Route mode: auto, haxe, snippet, rails, or none") { |value| options[:routes] = value }
           parser.on("--force", FORCE_HELP) { options[:force] = true }
@@ -93,6 +97,7 @@ module HXRuby
         preflight!(plan)
         plan.each { |step| apply(step) }
         write_claude_import
+        write_formatter_config
 
         puts "[rails:app] Generated RailsHx app files in #{@output_dir}"
         @notices.each { |notice| puts "[rails:app] #{notice}" }
@@ -151,7 +156,7 @@ module HXRuby
         scaffold.call("haxe_libraries/railshx.client.hxml", render_railshx_client_hxml)
         scaffold.call("haxe_libraries/genes.hxml", render_genes_hxml)
         scaffold.call("haxe_libraries/helder.set.hxml", render_helder_set_hxml)
-        starter.call(File.join(@source_dir, "#{@main_class}.hx"), render_main)
+        starter.call(File.join(@source_dir, "#{@main_class}.hx"), render_main) if @main_class
         starter.call(File.join(@source_dir, "client", "Boot.hx"), render_client_boot)
         starter.call(File.join(@source_dir, "controllers", "HomeController.hx"), render_home_controller)
         starter.call(File.join(@source_dir, "views", "ApplicationLayoutView.hx"), render_application_layout_view) if @layout_owner == :haxe
@@ -337,7 +342,7 @@ module HXRuby
         addition << "\n" unless content.empty? || content.end_with?("\n")
         addition << "\n#{IMPORTMAP_MARKER}\n" unless content.include?(IMPORTMAP_MARKER)
         addition << missing.join("\n") << "\n"
-        File.write(path, content + addition)
+        Common.write_without_following_symlinks(path, content + addition) unless Common.pretend?
         @notices << "Added the RailsHx client pins to #{relative_path}. The rest of the file is unchanged."
       end
 
@@ -379,25 +384,32 @@ module HXRuby
 
       # Claude Code reads `CLAUDE.md`, not `AGENTS.md`, so the app gets a small
       # `CLAUDE.md` that imports the generated `AGENTS.md`.
-      #
-      # Many apps already keep a hand-written `CLAUDE.md`. That file is the
-      # user's own agent configuration, so this writer is stricter than
-      # `Common.write_file`: it writes only when the file is missing or is the
-      # unchanged file that RailsHx generated (manifest entry with a matching
-      # checksum). Any other file is kept as it is, with or without `--force`,
-      # and the install continues. The user gets one line that says how to
-      # import `AGENTS.md` by hand.
       def write_claude_import
-        relative_path = "CLAUDE.md"
+        write_or_keep("CLAUDE.md", render_claude, "Add the line `@AGENTS.md` to it so that Claude Code reads the RailsHx rules.")
+      end
+
+      # The `formatter` haxelib, which editors run too, breaks the HHX fragment
+      # `<>...</>`. This file makes it leave out the views.
+      def write_formatter_config
+        write_or_keep("hxformat.json", render_formatter_config, "Add #{VIEWS_PATTERN.to_json} to its \"excludes\": the Haxe formatter breaks HHX fragments.")
+      end
+
+      # Many apps already have a hand-written file here, and it is the user's
+      # own configuration. So this writer is stricter than `Common.write_file`:
+      # it writes only when the file is missing or is the unchanged file that
+      # RailsHx generated (manifest entry with a matching checksum). Any other
+      # file is kept as it is, with or without `--force`, and the install
+      # continues. The user gets one line that says what to add by hand.
+      def write_or_keep(relative_path, content, advice)
         path = File.join(@output_dir, relative_path)
         if File.exist?(path) || File.symlink?(path)
           entry = Common.manifest_entry(Common.read_manifest(@output_dir), @output_dir, path)
           unless entry && File.file?(path) && !File.symlink?(path) && Common.manifest_checksum_matches?(entry, path)
-            puts "[rails:app] Kept the existing #{relative_path}. Add the line `@AGENTS.md` to it so that Claude Code reads the RailsHx rules."
+            puts "[rails:app] Kept the existing #{relative_path}. #{advice}"
             return
           end
         end
-        write(relative_path, render_claude)
+        write(relative_path, content)
       end
 
       def generator_kind(relative_path)
@@ -406,7 +418,7 @@ module HXRuby
           "haxe_source"
         when /\Ahaxe_libraries\//
           "haxe_dependency"
-        when ".haxerc"
+        when ".haxerc", "hxformat.json"
           "haxe_config"
         when /\Aapp\/javascript\//
           "client_js"
@@ -443,10 +455,12 @@ module HXRuby
           "-cp #{@source_dir}",
           "--macro reflaxe.ruby.CompilerBootstrap.Start()",
           "--macro reflaxe.ruby.CompilerInit.Start()",
-          "# Compile the Haxe-authored Rails tests in test_haxe/ (bin/rails generate hxruby:test).",
-          "# Without this line a test that Main does not import is never compiled or run.",
+          "# Compile each class, as Rails loads each file in app/. The browser code in",
+          "# client/ has its own build, and the classes in tools/ run on their own.",
+          "--macro reflaxe.ruby.AppSources.include(\"#{@source_dir}\", [\"client\", \"tools\"])",
+          "# The Rails tests in test_haxe/ (bin/rails generate hxruby:test).",
           "--macro include(\"test_haxe\")",
-          "-main #{@main_class}",
+          @main_class ? "-main #{@main_class}" : nil,
           "",
         ].compact.join("\n")
       end
@@ -505,6 +519,10 @@ module HXRuby
         end
       end
 
+      def render_formatter_config
+        JSON.pretty_generate(excludes: ["\\.git", "\\.haxelib", "node_modules", VIEWS_PATTERN]) + "\n"
+      end
+
       def render_claude
         [
           "@AGENTS.md",
@@ -530,7 +548,7 @@ module HXRuby
           "",
           "- Prefer `bundle exec rake hxruby:start` for a one-command compile-and-run loop.",
           "- Prefer `bin/railshx-dev` (or `bundle exec rake hxruby:dev`) while editing Haxe/HHX/Haxe JS. It builds server/client once, starts Rails, debounces edit bursts, and rebuilds only affected HXML targets. `hxruby:start:watch` remains a compatibility alias.",
-          "- The watcher compiles the server target through a managed Haxe compile server (`haxe --wait`) and prints one line per rebuild, such as `[hxruby] rebuilt the server target in 812 ms (server)`. If the server has a problem the rebuild runs as a direct compile and the line ends with `(direct: <reason>)`. Set `HXRUBY_NO_SERVER=1` to keep every rebuild direct. The server state is in `tmp/hxruby/`; one-shot tasks such as `hxruby:compile` and `hxruby:check` never use the server.",
+          "- The watcher compiles the server and client targets side by side, each through its own managed Haxe compile server (`haxe --wait`). When a compile ends, it prints the compiler output, a `[hxruby] hint:` line for each known Rails mistake, and one result line, such as `[hxruby] rebuilt the server target in 812 ms (server)` or `[hxruby:watch] client rebuild failed: ...`. If the server has a problem the rebuild runs as a direct compile and the line ends with `(direct: <reason>)`. Set `HXRUBY_NO_SERVER=1` to keep every rebuild direct. The server state is in `tmp/hxruby/`; one-shot tasks such as `hxruby:compile` and `hxruby:check` never use the server.",
           "- Use `bundle exec rake hxruby:doctor` for non-mutating Haxe/build-file/manifest/output-root diagnostics while onboarding or debugging.",
           "- Use `bundle exec rake hxruby:check` for a fast compile plus generated Ruby `ruby -c` gate; add `CLIENT=1`, `ROUTES=1`, or `ZEITWERK=1` when that lane should cover more RailsHx/Rails seams.",
           "- Use `bundle exec rake hxruby:clean` only when you want to remove compiled RailsHx output (generated Ruby, ERB, migrations, and routes). It keeps the Haxe sources, `.hxml` files, `.haxerc`, and guidance files that a generator wrote, and it does not delete Rails-owned files. `DRY_RUN=1` lists the files first.",
@@ -539,8 +557,8 @@ module HXRuby
           "- Use `bundle exec rake hxruby:rails TASK=zeitwerk:check` for less common Rails tasks that should run after Haxe-owned artifacts are refreshed.",
           "- Run `bundle exec rake hxruby:compile`, `bundle exec rake hxruby:compile:client`, `bundle exec rake hxruby:gen:routes`, and Rails tests before landing changes that affect generated artifacts.",
           "- Generated Rails files are build output unless they are explicitly Rails-owned adoption files. Do not hand-edit #{generated_ruby_locations}, generated HHX ERB in `app/views/**`, generated importmap client modules in `app/javascript/railshx/**`, or RailsHx-owned migration artifacts.",
-          "- For server failures, use the generated Ruby or ERB path and line from the Ruby/Rails backtrace as the supported line-level debugging source. Use `.railshx/manifest.json` and generated headers to confirm ownership, then fix the owning Haxe/HHX and regenerate.",
-          "- The client build writes a source map beside each module in `app/javascript/railshx/**`, so browser developer tools show the Haxe source. Server-side Ruby does not map backtrace lines to Haxe/HHX, so keep Ruby/Rails debugging knowledge in the loop.",
+          "- For server failures, read the Haxe line that comes after the Ruby line in the error page, the log, and a failed test: `app/models/todo.rb:42 (src_haxe/models/Todo.hx:17)`. For a backtrace in a file, run `bundle exec rake hxruby:trace FORMAT=json < trace.txt`. When a line has no Haxe place, use `.railshx/manifest.json` and generated headers to find the owning Haxe/HHX. Fix the owner and regenerate.",
+          "- The client build writes a source map beside each module in `app/javascript/railshx/**`, so browser developer tools show the Haxe source.",
           "",
           "## Reading A Compile Error",
           "",
@@ -548,8 +566,7 @@ module HXRuby
           "- For data in place of text, run `bundle exec rake hxruby:check FORMAT=json`. Standard output is then one JSON line: `ok`, and `diagnostics` with `severity`, `file`, `line`, `column`, `endLine`, `endColumn`, `message`, `code` and `hint` for each entry. The usual text goes to the error stream. A `code` such as `RHX3001` is stable; match on it, not on the message text. The codes are in #{upstream_doc_url("diagnostic-codes.md")}",
           "- Fix the first line that has this shape. Later errors are often effects of the first one.",
           "- The file in the message is always Haxe or HHX source. Fix that file, then run `bundle exec rake hxruby:check` again.",
-          "- Ignore a trailing `Build failure` line. After an HHX markup error it points into `RailsInlineMarkup.hx`; the line before it has your file and the real message.",
-          "- A typo in a `where` or `create` argument prints several lines about overloads. Find the line that names the problem, such as `has extra field isCompletd`.",
+          "- A wrong name or value in a `where` or `create` argument prints several lines about overloads. Read the `[hxruby] hint:` line after them, or find the line that names the problem, such as `has extra field isCompletd`.",
           "- Add `-D message.reporting=pretty` to `build.hxml` to print the source line with a marker under the failing range. This format is easier for a person. The default one-line format is easier to parse.",
           "- The full guide is #{upstream_doc_url("agent-workflow.md")}",
           "",
@@ -648,46 +665,16 @@ module HXRuby
         ].join("\n")
       end
 
+      # Only for an explicit `--main`: `AppSources.include` in build.hxml compiles the app.
       def render_main
-        haxe_layout = @layout_owner == :haxe
-        imports = [
-          "import controllers.HomeController;",
-          haxe_layout ? "import views.ApplicationLayoutView;" : nil,
-          "import views.HomeIndexView;",
-        ].compact
-        imports << "import routes.AppRoutes;" if @route_mode == "haxe"
-        route_lines = if @route_mode == "haxe"
-                        [
-                          "\t\tvar routes:Class<AppRoutes> = null;",
-                        ]
-                      else
-                        [
-                          "\t\t// Routes are #{@route_mode}-owned for this generated app.",
-                        ]
-                      end
         [
-          *imports,
-          "",
-          "// RailsHx compile sentinel.",
-          "//",
-          "// The generated app starts with a real typed Rails graph instead of an",
-          "// empty Haxe project: a controller and an HHX view, plus a layout and",
-          "// routes where Haxe owns them. Keeping these classes referenced here means",
-          "// renames fail during Haxe compilation before Rails can receive stale",
-          "// generated artifacts. Views and routes compile to ERB and",
-          "// config/routes.rb. They have no Ruby constant, so each reference is a",
-          "// typed `null` local, not a class value.",
+          "// The build compiles each class of the app without this class. Haxe calls",
+          "// `main` only when you run the output with `ruby run.rb`.",
           "class #{@main_class} {",
-          "\tstatic function main() {",
-          "\t\tvar controller:HomeController = null;",
-          haxe_layout ? "\t\tvar layout:Class<ApplicationLayoutView> = null;" : "\t\t// The layout is the Rails-owned app/views/layouts/application.html.erb.",
-          "\t\tvar home:Class<HomeIndexView> = null;",
-          *route_lines,
-          haxe_layout ? "\t\tSys.println(controller == null && layout == null && home == null);" : "\t\tSys.println(controller == null && home == null);",
-          "\t}",
+          "\tstatic function main() {}",
           "}",
           "",
-        ].compact.join("\n")
+        ].join("\n")
       end
 
       def render_client_boot
@@ -698,12 +685,7 @@ module HXRuby
           "import reflaxe.js.Async;",
           "import reflaxe.js.Async.await;",
           "",
-          "// Generated RailsHx client entrypoint.",
-          "//",
-          "// Demonstrates: typed Haxe-authored browser code compiled through Genes",
-          "// into Rails importmap-friendly ES modules. `@:async` is read by Genes",
-          "// and `await(...)` lowers to native JavaScript `await`, so this remains",
-          "// ordinary browser/Turbo code rather than a RailsHx runtime.",
+          "// The browser code of the app. Rails serves it with the import map.",
           "class Boot {",
           "\tpublic static function main():Void {",
           "\t\tBrowser.console.log(#{Common.haxe_string("#{@app_name} RailsHx client boot")});",
@@ -721,54 +703,20 @@ module HXRuby
       end
 
       def render_home_controller
-        haxe_layout = @layout_owner == :haxe
+        layout = @layout_owner == :haxe ? ", {layout: ApplicationLayoutView}" : ""
         [
           "package controllers;",
           "",
-          "import rails.action_view.Template;",
-          "import rails.macros.ViewMacro;",
-          haxe_layout ? "import views.ApplicationLayoutView;" : nil,
+          "import rails.macros.ControllerDsl.*;",
+          layout.empty? ? nil : "import views.ApplicationLayoutView;",
           "import views.HomeIndexView;",
           "",
-          "typedef HomeIndexLocals = {",
-          "\tvar appName:String;",
-          "}",
-          "",
-          "// Generated RailsHx home controller.",
-          "//",
-          *(if haxe_layout
-              [
-                "// Demonstrates: typed ActionController authoring, typed template locals,",
-                "// and a typed layout reference. Rails receives normal controller Ruby.",
-              ]
-            else
-              [
-                "// Demonstrates: typed ActionController authoring and typed template",
-                "// locals. Rails receives normal controller Ruby, and the view renders",
-                "// inside the Rails-owned application layout.",
-              ]
-            end),
-          "// Type safety: renaming `HomeIndexView`, changing `HomeIndexLocals`, or",
-          "// removing the `index` action breaks Haxe compilation before routes/render",
-          "// calls can drift.",
+          "// Try it: write `appNam` for `appName`. Haxe stops with \"Missing: appName\".",
+          "// Rails raises when a user opens the page.",
           "@:railsController",
           "class HomeController extends rails.action_controller.Base {",
-          "\tstatic final lifecycle = [];",
-          "",
-          "\tpublic function index():Void {",
-          *(if haxe_layout
-              [
-                "\t\tViewMacro.renderTemplateWithLayout(this, Template.of(HomeIndexView), {",
-                "\t\t\tappName: #{Common.haxe_string(@app_name)}",
-                "\t\t}, Template.layout(ApplicationLayoutView));",
-              ]
-            else
-              [
-                "\t\tViewMacro.renderTemplate(this, Template.of(HomeIndexView), {",
-                "\t\t\tappName: #{Common.haxe_string(@app_name)}",
-                "\t\t});",
-              ]
-            end),
+          "\tpublic function index() {",
+          "\t\trenderView(HomeIndexView, {appName: #{Common.haxe_string(@app_name)}}#{layout});",
           "\t}",
           "}",
           "",
@@ -781,12 +729,7 @@ module HXRuby
           "",
           "import rails.action_view.HtmlNode;",
           "",
-          "// Generated RailsHx layout authored as typed HHX.",
-          "//",
-          "// Demonstrates: Rails layout helpers as Haxe inline markup instead of",
-          "// hand-written ERB. The compiler emits `app/views/layouts/application.html.erb`.",
           "@:railsTemplate(\"layouts/application\")",
-          "@:railsTemplateAst(\"render\")",
           "class ApplicationLayoutView {",
           "\tpublic static function render():HtmlNode {",
           "\t\treturn <>",
@@ -815,21 +758,16 @@ module HXRuby
         [
           "package views;",
           "",
-          "import controllers.HomeController.HomeIndexLocals;",
           "import rails.action_view.HtmlNode;",
           "",
-          "// Generated RailsHx home page authored as typed HHX.",
-          "//",
-          "// Demonstrates: inline Rails HHX with typed locals. `locals.appName` is",
-          "// checked by Haxe and emitted as normal ERB inside the generated template.",
+          "// The compiler writes this view to app/views/controllers/home/index.html.erb.",
           "@:railsTemplate(\"controllers/home/index\")",
-          "@:railsTemplateAst(\"render\")",
           "class HomeIndexView {",
-          "\tpublic static function render(locals:HomeIndexLocals):HtmlNode {",
+          "\tpublic static function render(appName:String):HtmlNode {",
           "\t\treturn <main class=\"railshx-home\">",
           "\t\t\t<section class=\"railshx-card\">",
           "\t\t\t\t<p class=\"railshx-eyebrow\">RailsHx starter</p>",
-          "\t\t\t\t<h1>${locals.appName} is running from typed Haxe.</h1>",
+          "\t\t\t\t<h1>${appName} is running from typed Haxe.</h1>",
           "\t\t\t\t<p>",
           "\t\t\t\t\tEdit <code>src_haxe/views/HomeIndexView.hx</code>, keep",
           "\t\t\t\t\t<code>bin/railshx-dev</code> running, and refresh Rails.",
@@ -849,10 +787,8 @@ module HXRuby
           "import controllers.HomeController;",
           "import rails.macros.RoutesDsl.*;",
           "",
-          "// Haxe-owned Rails routes.",
-          "//",
-          "// This emits ordinary `config/routes.rb`; route helper externs still come",
-          "// from Rails route output via `bundle exec rake hxruby:gen:routes`.",
+          "// The compiler writes config/routes.rb from this file. After a change, run",
+          "// `bundle exec rake hxruby:gen:routes` to update the helpers in Routes.hx.",
           "@:railsRoutes",
           "class AppRoutes {",
           "\tstatic final routes = {",
@@ -868,14 +804,6 @@ module HXRuby
           "package routes;",
           "",
           "// Run `bundle exec rake hxruby:gen:routes` after adding Rails routes.",
-          "//",
-          "// Demonstrates: the typed route-helper extern that will be regenerated from",
-          "// Rails route output.",
-          "// Type safety: generated helpers give Haxe compile-time arity checks instead",
-          "// of route strings.",
-          "// IntelliSense: editors should complete generated route helpers here after",
-          "// route sync.",
-          "// Ruby/Rails output: direct calls to Rails route helper methods.",
           '@:native("self")',
           "extern class Routes {",
           "\t// Generated route helpers will be written here.",
@@ -1020,7 +948,7 @@ module HXRuby
           "needed by generated realtime resources. Generate one explicitly:",
           "",
           "```bash",
-          "bin/rails generate hxruby:scaffold Message body:String --controller --hotwire",
+          "bin/rails generate hxruby:scaffold Message body:string! --hotwire",
           "bundle exec rake hxruby:compile",
           "haxe hotwire-hooks.hxml",
           "```",
@@ -1060,7 +988,7 @@ module HXRuby
       end
 
       # Rails autoloads `app/lib`, so without this file Zeitwerk expects
-      # `app/lib/railshx/generated/main.rb` to define `Railshx::Generated::Main`.
+      # `app/lib/railshx/generated/greeter.rb` to define `Railshx::Generated::Greeter`.
       # A file in `config/initializers` can still change the main autoloader:
       # Rails sets it up after the initializers have run, and keeps the
       # directories that are already configured.
@@ -1068,7 +996,7 @@ module HXRuby
         [
           "# Zeitwerk wiring for the RailsHx support directories.",
           "#",
-          "# The compiler writes support classes such as `Main` to",
+          "# The compiler writes support classes, such as a service, to",
           "# `app/lib/railshx/generated`. They are top-level constants, so that",
           "# directory is its own autoload root. `app/lib/railshx/runtime` holds a",
           "# copy of the hxruby helpers and the compiled Haxe std types. Those files",

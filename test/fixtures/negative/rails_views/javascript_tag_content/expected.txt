@@ -1,0 +1,2 @@
+compile fails
+Main.hx:8: characters 26-28 : Rails HHX <javascript_tag> content must be a string literal or a rails.action_view.TrustedScript: Rails prints javascript_tag content without escaping. Pass data through a data-* attribute and read it from literal script, or mark reviewed script with TrustedScript.unchecked(...).

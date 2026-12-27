@@ -13,13 +13,14 @@ Use `Irreversible(reason)` when no truthful rollback exists. It is valid only as
 
 ## Evidence and oracle
 
-The contract comes from ActiveRecord 8.1.3.1 migration behavior and its command recorder. A focused Haxe fixture first failed because the three constructors did not exist. The failing command was:
+The contract comes from ActiveRecord 8.1.3.1 migration behavior and its command recorder. A focused Haxe fixture first failed because the three constructors did not exist. These commands own the contract now:
 
 ```sh
-npm run test:migration-rollback-safety
+npm run test:negative -- rails_migrations
+npm run test:snapshots
 ```
 
-The focused contract now checks generated Ruby and invalid placements. The Rails integration lane creates real SQLite tables, rows, an index, and a foreign key. It removes both objects, rolls back, and checks their restored definitions and retained data. A separate generated migration proves that Rails raises the native irreversibility error and preserves its reason.
+The first checks the invalid placements. The second checks the generated Ruby (`rails_migration_operations`). The Rails integration lane creates real SQLite tables, rows, an index, and a foreign key. It removes both objects, rolls back, and checks their restored definitions and retained data. A separate generated migration proves that Rails raises the native irreversibility error and preserves its reason.
 
 SQLite does not expose a custom foreign-key constraint name through its schema inspector. Generated Ruby owns the name check. The runtime check owns the target table, column, cascade action, deferred mode, and preserved row.
 

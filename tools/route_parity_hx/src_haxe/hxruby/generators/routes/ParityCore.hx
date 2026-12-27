@@ -103,7 +103,7 @@ class ParityCore {
 
 	static function supportedDeclarationKind(kind:Null<String>):Bool {
 		return switch kind {
-			case "collection" | "constraints" | "controller" | "defaults" | "deviseFor" | "match" | "member" | "mount" | "namespace" | "rawRuby" | "resource" | "resources" | "root" | "scope" | "verb": true;
+			case "collection" | "concern" | "concerns" | "constraints" | "controller" | "defaults" | "deviseFor" | "match" | "member" | "mount" | "namespace" | "rawRuby" | "redirect" | "resource" | "resources" | "root" | "scope" | "verb": true;
 			case _: false;
 		}
 	}
@@ -203,16 +203,13 @@ class ParityCore {
 
 		var uri = tokens[verbIndex + 1];
 		var target = tokens[verbIndex + 2];
-		if (uri == null || target == null || !StringTools.startsWith(uri, "/")) {
+		if (uri == null || target == null || !isPath(uri)) {
 			return [];
 		}
 
 		var rawPrefix = tokens.slice(0, verbIndex).join("_");
+		// The first routes of the file can have no name.
 		var prefix = rawPrefix == "" ? previousPrefix : rawPrefix;
-		if (prefix == null || prefix == "") {
-			return [];
-		}
-
 		var routes:Array<RailsRoute> = [];
 		for (verb in tokens[verbIndex].split("|")) {
 			routes.push(new RailsRoute(prefix, verb.toLowerCase(), normalizeRailsUri(uri), target));
@@ -221,7 +218,7 @@ class ParityCore {
 	}
 
 	static function parseMountLine(tokens:Array<String>):Array<RailsRoute> {
-		if (tokens.length < 2 || !StringTools.startsWith(tokens[1], "/")) {
+		if (tokens.length < 2 || !isPath(tokens[1])) {
 			return [];
 		}
 		return [new RailsRoute(tokens[0], null, normalizeRailsUri(tokens[1]), null)];
@@ -266,7 +263,20 @@ class ParityCore {
 	}
 
 	static function normalizeRailsUri(uri:String):String {
-		return StringTools.replace(uri, "(.:format)", "");
+		return leadingSlashFirst(StringTools.replace(uri, "(.:format)", ""));
+	}
+
+	/** Rails prints a path that starts with an optional segment as `(/:locale)/notes`. **/
+	static function isPath(uri:String):Bool {
+		return StringTools.startsWith(uri, "/") || StringTools.startsWith(uri, "(/");
+	}
+
+	/** One spelling for the three forms of an optional first segment: `(/:a)/b`, `/(/:a)/b`, and `/(:a)/b` give `/(:a)/b`. **/
+	static function leadingSlashFirst(path:String):String {
+		if (StringTools.startsWith(path, "/(/")) {
+			return "/(" + path.substr(3);
+		}
+		return StringTools.startsWith(path, "(/") ? "/(" + path.substr(2) : path;
 	}
 
 	static function flattenManifest(declarations:Array<Dynamic>, prefix:String):Array<ManifestRoute> {
@@ -288,6 +298,9 @@ class ParityCore {
 				hashArray(decl, "verbs").map(function(verb) {
 					return expectedRoute(decl, nullableName(decl), cast verb, joinedPath(prefix, hashString(decl, "path")), hashString(decl, "target"));
 				});
+			case "redirect":
+				// Rails lists `redirect(301, ...)` as the target, and that text is not one word.
+				[expectedRoute(decl, nullableName(decl), "get", joinedPath(prefix, hashString(decl, "path")), null)];
 			case "mount":
 				[expectedRoute(decl, nullableName(decl), null, joinedPath(prefix, hashString(decl, "path")), null)];
 			case "rawRuby":
@@ -298,9 +311,9 @@ class ParityCore {
 				flattenManifest(childrenOf(decl), joinedPath(prefix, hashString(decl, "path")));
 			case "namespace":
 				flattenManifest(childrenOf(decl), joinedPath(prefix, hashString(decl, "name")));
-			case "defaults" | "constraints" | "controller":
+			case "defaults" | "constraints" | "controller" | "concerns":
 				flattenManifest(childrenOf(decl), prefix);
-			case "resources" | "resource" | "collection" | "member":
+			case "resources" | "resource" | "collection" | "member" | "concern":
 				[];
 			case _:
 				[];
@@ -324,7 +337,7 @@ class ParityCore {
 		var joined:Array<String> = [];
 		appendPathPiece(joined, prefix);
 		appendPathPiece(joined, path == null ? "" : path);
-		return joined.length == 0 ? "/" : "/" + joined.join("/");
+		return joined.length == 0 ? "/" : leadingSlashFirst("/" + joined.join("/"));
 	}
 
 	static function appendPathPiece(out:Array<String>, value:String):Void {

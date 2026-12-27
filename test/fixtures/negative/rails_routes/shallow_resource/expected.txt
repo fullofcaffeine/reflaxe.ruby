@@ -1,0 +1,2 @@
+compile fails
+Main.hx:11: characters 54-84 : resource has no option shallow: its path has no id, so Rails ignores the option. Write it on resources(...).

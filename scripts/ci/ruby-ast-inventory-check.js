@@ -119,7 +119,6 @@ const declarationFunctions = new Set([
   "lateStatements",
   "requirePreludeStatements",
   "rubyExtensionStatements",
-  "typeFieldsMetadata",
   "typeNameMetadata",
 ]);
 
@@ -386,6 +385,7 @@ const ast = readFileSync(join(sourceRoot, "ast", "RubyAST.hx"), "utf8");
 const printer = readFileSync(join(sourceRoot, "ast", "RubyASTPrinter.hx"), "utf8");
 const arrayIndexLowering = readFileSync(join(sourceRoot, "compiler", "RubyArrayIndexLowering.hx"), "utf8");
 const castLowering = readFileSync(join(sourceRoot, "compiler", "RubyCastLowering.hx"), "utf8");
+const railsStrongParams = readFileSync(join(sourceRoot, "rails", "RailsStrongParams.hx"), "utf8");
 const callablePlan = readFileSync(join(sourceRoot, "compiler", "RubyCallablePlan.hx"), "utf8");
 const exceptionLowering = readFileSync(join(sourceRoot, "compiler", "RubyExceptionLowering.hx"), "utf8");
 const int32Lowering = readFileSync(join(sourceRoot, "compiler", "RubyInt32Lowering.hx"), "utf8");
@@ -415,24 +415,20 @@ for (const expected of [
 	"return RubyLoopLowering.compileFor(iteratorName, variableName, compileExpr(iterable), compileFunctionBody(body),",
 	"RubyBlockSemantics.loopPassCaptures(body, null, localName), allocateSyntheticLocalName);",
 	"RubyBlockSemantics.loopPassCaptures(body, v, localName));",
-	"RailsStaticReferenceLowering.token(fullTypeName(classRef.get().pack, classRef.get().name), fieldRef.get().name)",
+	"RailsStaticReferenceLowering.token(classRef.toString(), fieldRef.toString())",
 	"RailsStaticReferenceLowering.token(fullTypeName(classType.pack, classType.name),",
 	"RubyReferenceLowering.knownStaticValue(fullTypeName(classType.pack, classType.name), field.name)",
 	"RubyPlaceLowering.read(RailsActionVisibility.reachVariable(access, place, false), hxrubyCall);",
 	"RubyReferenceLowering.resolvedOwner(moduleTypeName(moduleType));",
 	"return RubyExprStatement(RubyBreak);",
 	"return RubyExprStatement(RubyNext);",
-	'return params.length == 0 ? RubySymbol("") : switch (unwrapTypedExpr(params[0]).expr)',
-	"RubySymbol(RubyNaming.toMethodName(value));",
-	'RubyCall(compileExpr(params[0]), "to_sym", []);',
-	"return RubySymbolHash([]);",
-	"RubySymbolHash([{key: RubyNaming.toMethodName(value), value: children}]);",
+	"railsPermitSpecField: params -> RailsStrongParams.field(params, compileExpr)",
 	"allocateSyntheticLocalName(\"hx_iter_\" + variableName + \"_\" + pos.min)",
 	"var callablePlan = RubyCallablePlan.resolve(field, contract);",
 	"return compileRubyCallableCall(compileExpr(target), method, params, contract);",
 	"RubyPositionalArgument(compileExpr(unwrapRubyCarrier(",
 	'return specialCalls.methodValue(target, access, functionType) ?? RubyCall(compileExpr(target), "method", [RubySymbol(rubyName)]);',
-	"RubyKeywordArgument(keyword.rubyName, compileRubyKeywordArgValue(field.name, field.expr))",
+	"RubyKeywordRecords.literal(keyword, field.expr, value -> compileRubyKeywordArgValue(field.name, value))",
 	"RailsCallArgumentPlan.classifyStatus(expr)",
 	"RailsCallArgumentPlan.classifyLocals(expr)",
 	"static var activeRubyCallableContext:Null<ActiveRubyCallableContext> = null;",
@@ -549,6 +545,13 @@ for (const expected of [
 ]) {
 	requireIncludes(arrayIndexLowering, expected, "RubyArrayIndexLowering");
 }
+for (const expected of [
+	"case TConst(TString(value)): RubySymbol(isExact(params[1]) ? value : keyName(value));",
+	'case _: RubyCall(compileExpr(params[0]), "to_sym", []);',
+	"RubySymbolHash([{key: isExact(params[2]) ? value : keyName(value), value: children}]);",
+]) {
+	requireIncludes(railsStrongParams, expected, "RailsStrongParams");
+}
 requireIncludes(castLowering, "return raisingRuntime(RubyRuntimeHelper.CheckedCast, [value, typeReference()]);", "RubyCastLowering");
 // An instance variable place stays structural: `receiver.name` through
 // RubyReferenceLowering, or a SendPlace (haxe_ruby-fj0j.43).
@@ -621,8 +624,8 @@ for (const forbidden of ["RubyRawExpr(", "RubyRawStatement(", "RubyASTPrinter.",
 	forbidIncludes(dynamicMethods, forbidden, "RubyDynamicMethods");
 }
 for (const expected of [
-	"RubySingletonMethodDecl(DEFERRED_METHOD, [], assignments)",
-	"RubyRequireDecl(RubyRequireRelativePath, line)",
+	"RubySingletonMethodDecl(DEFERRED_METHOD, [], assignments.concat(call))",
+	"RubyKernelCallLowering.requireInClassBody(node.type, line)",
 ]) {
 	requireIncludes(staticInitOrder, expected, "RubyStaticInitOrder");
 }
@@ -638,7 +641,7 @@ for (const expected of [
 	"case RubyNext:",
 	"case RubyRuntimeCall(use, args):",
 	"case RubySymbol(value): rubySymbol(value);",
-	"case RubyConstantPath(path): path;",
+	"case RubyConstantPath(path): RubyConstantScope.path(path);",
 	'return isSimpleRubySymbol(value) ? ":" + value : ":" + quoteRubyString(value);',
 	'if (last == "!" || last == "?" || last == "=")',
 	"if (!isRubyIdentPart(value.charCodeAt(i)))",

@@ -29,6 +29,18 @@ abstract Order<TModel>(String) to String {
 		return new Order(expr.expression + ":" + direction);
 	}
 
+	/**
+		An order by a column of a joined model, for example
+		`Invoice.joins(Invoice.a.customer).order(Order.joined(Invoice.a.customer, Customer.f.name.asc()))`.
+
+		It emits `order(customer: {name: :asc})`. An order by an aggregate of the
+		joined model sorts the rows of `Projection.group`:
+		`Order.joined(Customer.a.invoices, Invoice.f.totalCents.sum().desc())`.
+	**/
+	public static function joined<TModel, TTarget>(association:Association<TModel, TTarget>, order:Order<TTarget>):Order<TModel> {
+		return new Order(association.name + "." + order.expression);
+	}
+
 	public static function lower<TModel>(field:Field<TModel, String>):Expr<TModel, String> {
 		return Expr.lower(field);
 	}

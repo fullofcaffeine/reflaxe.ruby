@@ -2,6 +2,7 @@
 
 require "optparse"
 require_relative "common"
+require_relative "model_names"
 require_relative "test_adapter"
 
 module HXRuby
@@ -9,6 +10,7 @@ module HXRuby
     class Mailer
       PACKAGE_PATTERN = /\A[A-Za-z_][A-Za-z0-9_]*(?:[.][A-Za-z_][A-Za-z0-9_]*)*\z/
       NAME_PATTERN = /\A[A-Za-z_][A-Za-z0-9_]*\z/
+      RAILS_VIEWS_HELP = "Write the views where Rails looks for them: app/views/user_mailer, not app/views/mailers/user_mailer"
 
       def self.run(argv)
         new(parse(argv)).run
@@ -30,6 +32,7 @@ module HXRuby
           test_adapter: "minitest",
           skip_preview: false,
           skip_test: false,
+          rails_views: false,
           force: false,
         }
         parser = OptionParser.new do |opts|
@@ -45,6 +48,7 @@ module HXRuby
           opts.on("--tests-package NAME") { |value| options[:tests_package] = value }
           opts.on("--test-adapter ADAPTER", "minitest, rspec, or auto") { |value| options[:test_adapter] = value }
           opts.on("--skip-preview") { options[:skip_preview] = true }
+          opts.on("--rails-views", RAILS_VIEWS_HELP) { options[:rails_views] = true }
           opts.on("--skip-test") { options[:skip_test] = true }
           opts.on("--force") { options[:force] = true }
         end
@@ -57,17 +61,22 @@ module HXRuby
       end
 
       def initialize(options)
-        @mailer_name = class_name(options.fetch(:name))
+        @namespace, name = split_namespace(options.fetch(:name))
+        @mailer_name = class_name(name)
+        ModelNames.check_namespace!(@namespace, @mailer_name)
+        # Rails finds the views of a mail without a template option only here. A
+        # mailer without a namespace keeps the location of earlier releases.
+        @rails_views = options.fetch(:rails_views) || @namespace.any?
         @action = Common.haxe_identifier(options.fetch(:action), fallback: "welcome")
         @output_dir = File.expand_path(options.fetch(:output))
-        @haxe_dir = Common.safe_relative_path(options.fetch(:haxe_dir), label: "--haxe-dir")
-        @package_name = options.fetch(:package)
-        @views_dir = Common.safe_relative_path(options.fetch(:views_dir), label: "--views-dir")
-        @views_package = options.fetch(:views_package)
-        @previews_dir = Common.safe_relative_path(options.fetch(:previews_dir), label: "--previews-dir")
-        @previews_package = options.fetch(:previews_package)
-        @tests_dir = Common.safe_relative_path(options.fetch(:tests_dir), label: "--tests-dir")
-        @tests_package = options.fetch(:tests_package)
+        @haxe_dir = File.join(Common.safe_relative_path(options.fetch(:haxe_dir), label: "--haxe-dir"), *@namespace)
+        @package_name = [options.fetch(:package), *@namespace].join(".")
+        @views_dir = File.join(Common.safe_relative_path(options.fetch(:views_dir), label: "--views-dir"), *@namespace)
+        @views_package = [options.fetch(:views_package), *@namespace].join(".")
+        @previews_dir = File.join(Common.safe_relative_path(options.fetch(:previews_dir), label: "--previews-dir"), *@namespace)
+        @previews_package = [options.fetch(:previews_package), *@namespace].join(".")
+        @tests_dir = File.join(Common.safe_relative_path(options.fetch(:tests_dir), label: "--tests-dir"), *@namespace)
+        @tests_package = [options.fetch(:tests_package), *@namespace].join(".")
         @test_adapter = TestAdapter.resolve(options.fetch(:test_adapter), root: @output_dir)
         @skip_preview = options.fetch(:skip_preview)
         @skip_test = options.fetch(:skip_test)
@@ -76,6 +85,7 @@ module HXRuby
       end
 
       def run
+        Common.assert_views_free!(@output_dir, ["#{template_base}.html.erb", "#{template_base}.text.erb"]) if @rails_views
         write(File.join(@haxe_dir, "#{@mailer_name}.hx"), render_mailer, kind: "haxe_mailer_source")
         write(File.join(@views_dir, mailer_view_dir, "#{html_view_class}.hx"), render_html_view, kind: "haxe_mailer_view_source")
         write(File.join(@views_dir, mailer_view_dir, "#{text_view_class}.hx"), render_text_view, kind: "haxe_mailer_view_source")
@@ -91,6 +101,13 @@ module HXRuby
         [@package_name, @views_package, @previews_package, @tests_package].each do |package_name|
           raise Error, "Haxe package names must be safe dot-separated identifiers" unless package_name.match?(PACKAGE_PATTERN)
         end
+      end
+
+      # As in the controller generator: only `::` starts a namespace, and a path
+      # such as `admin/notice` keeps the name `AdminNoticeMailer`. The Rails
+      # command always gives the form with `::`.
+      def split_namespace(raw)
+        raw.to_s.include?("::") ? ModelNames.split_namespace(raw) : [[], raw]
       end
 
       def class_name(raw)
@@ -116,11 +133,9 @@ module HXRuby
           "",
           "import rails.action_mailer.MailLayout;",
           "import rails.action_mailer.MessageDelivery;",
-          "import rails.action_view.Template;",
-          "import rails.macros.MailerMacro;",
+          "import rails.macros.MailerDsl.*;",
           "import #{view_package}.#{html_view_class};",
           "import #{view_package}.#{text_view_class};",
-          "import #{view_package}.#{html_view_class}.#{locals_type};",
           "",
           "typedef #{params_type} = {",
           "\tvar email:String;",
@@ -139,17 +154,16 @@ module HXRuby
           "@:railsMailerParams(#{params_type})",
           "class #{@mailer_name} extends rails.action_mailer.Base {",
           "\tpublic function #{@action}():MessageDelivery {",
-          "\t\tvar email = param(#{@mailer_name}.p.email);",
-          "\t\tvar name = param(#{@mailer_name}.p.name);",
-          "\t\tvar message = param(#{@mailer_name}.p.message);",
-          "\t\tvar locals:#{locals_type} = {name: name, message: message, productName: \"RailsHx\"};",
-          "\t\treturn MailerMacro.mailMultipart(this, {",
-          "\t\t\tto: email,",
+          "\t\treturn mailViews({",
+          "\t\t\tto: param(p.email),",
           "\t\t\tfrom: \"team@example.test\",",
-          "\t\t\tsubject: \"#{human_action} from typed RailsHx\",",
+          "\t\t\tsubject: \"#{subject}\",",
           "\t\t\tlayout: MailLayout.none()",
-          "\t\t}, Template.of(#{html_view_class}), locals,",
-          "\t\t\tTemplate.of(#{text_view_class}), locals);",
+          "\t\t}, {html: #{html_view_class}, text: #{text_view_class}}, {",
+          "\t\t\tname: param(p.name),",
+          "\t\t\tmessage: param(p.message),",
+          "\t\t\tproductName: \"RailsHx\"",
+          "\t\t});",
           "\t}",
           "}",
           "",
@@ -162,23 +176,16 @@ module HXRuby
           "",
           "import rails.action_view.HtmlNode;",
           "",
-          "typedef #{locals_type} = {",
-          "\tvar name:String;",
-          "\tvar message:String;",
-          "\tvar productName:String;",
-          "}",
-          "",
           "// Generated by HXRuby::Generators::Mailer.",
           "// Demonstrates: typed HHX mailer HTML. The compiler emits ordinary ERB",
           "// under app/views/#{template_base}.html.erb; no raw ERB is authored here.",
           "@:railsTemplate(#{Common.haxe_string(template_base)})",
-          "@:railsTemplateAst(\"render\")",
           "class #{html_view_class} {",
-          "\tpublic static function render(locals:#{locals_type}):HtmlNode {",
+          "\tpublic static function render(name:String, message:String, productName:String):HtmlNode {",
           "\t\treturn <section class=\"mail-shell\">",
-          "\t\t\t<h1>Hello ${locals.name}</h1>",
-          "\t\t\t<p>${locals.message}</p>",
-          "\t\t\t<p>Sent from ${locals.productName}.</p>",
+          "\t\t\t<h1>Hello ${name}</h1>",
+          "\t\t\t<p>${message}</p>",
+          "\t\t\t<p>Sent from ${productName}.</p>",
           "\t\t</section>;",
           "\t}",
           "}",
@@ -191,7 +198,6 @@ module HXRuby
           "package #{view_package};",
           "",
           "import rails.action_view.HtmlNode;",
-          "#{locals_import}",
           "",
           "// Generated by HXRuby::Generators::Mailer.",
           "// Demonstrates: typed HHX for a text-part template. Rails still receives",
@@ -200,10 +206,9 @@ module HXRuby
           # `.html.erb` and writes `welcome.text.html.erb`, which Rails reads as
           # an HTML template named `welcome.text`: the text part has no template.
           "@:railsTemplate(#{Common.haxe_string("#{template_base}.text.erb")})",
-          "@:railsTemplateAst(\"render\")",
           "class #{text_view_class} {",
-          "\tpublic static function render(locals:#{locals_type}):HtmlNode {",
-          "\t\treturn <>Hello ${locals.name}\\n${locals.message}\\nSent from ${locals.productName}.</>;",
+          "\tpublic static function render(name:String, message:String, productName:String):HtmlNode {",
+          "\t\treturn <>Hello ${name}\\n${message}\\nSent from ${productName}.</>;",
           "\t}",
           "}",
           "",
@@ -246,18 +251,29 @@ module HXRuby
           "// Generated by HXRuby::Generators::Mailer.",
           "// Demonstrates: a Haxe-authored #{TestAdapter.framework_name(@test_adapter)} source file for the mailer.",
           "// The compiler emits an ordinary test artifact under #{TestAdapter.output_root(@test_adapter)}/**.",
+          "// Rails builds a mail lazily: the first read of the mail renders both",
+          "// templates, so a missing template or a wrong local fails this test.",
           TestAdapter.metadata_line(@test_adapter),
           "@:railsTest(\"#{test_artifact_path}\")",
           "class #{test_class} extends ModelTestCase {",
           "\t@:railsTests",
           "\tstatic function define():Void {",
-          "\t\ttest(\"typed parameterized mailer builds a message\", () -> {",
+          "\t\ttest(\"typed parameterized mailer renders both parts\", () -> {",
           "\t\t\tvar mail = #{@mailer_name}.withParams({",
           "\t\t\t\temail: \"reader@example.test\",",
           "\t\t\t\tname: \"Reader\",",
           "\t\t\t\tmessage: \"Generated mailer test\"",
           "\t\t\t}).#{@action}();",
-          "\t\t\tnotNil(mail);",
+          "",
+          "\t\t\tequal(\"#{subject}\", mail.subject());",
+          "\t\t\tequal([\"reader@example.test\"], mail.to());",
+          "\t\t\tequal([\"team@example.test\"], mail.from());",
+          "\t\t\tvar html = mail.htmlPart().body().decoded();",
+          "\t\t\tincludes(html, \"<h1>Hello Reader</h1>\");",
+          "\t\t\tincludes(html, \"<p>Generated mailer test</p>\");",
+          "\t\t\tvar text = mail.textPart().body().decoded();",
+          "\t\t\tincludes(text, \"Hello Reader\");",
+          "\t\t\tincludes(text, \"Generated mailer test\");",
           "\t\t});",
           "\t}",
           "}",
@@ -278,7 +294,7 @@ module HXRuby
       end
 
       def template_base
-        "mailers/#{Common.file_name(@mailer_name)}/#{Common.file_name(@action)}"
+        [*(@rails_views ? @namespace : ["mailers"]), Common.file_name(@mailer_name), Common.file_name(@action)].join("/")
       end
 
       def html_view_class
@@ -289,12 +305,19 @@ module HXRuby
         "#{action_class}EmailTextView"
       end
 
-      def locals_type
-        "#{action_class}EmailLocals"
+      def params_type
+        @params_type ||= begin
+          name = "#{action_class}MailerParams"
+          declared_by_other_mailer?(name) ? "#{@mailer_name.delete_suffix("Mailer")}#{name}" : name
+        end
       end
 
-      def params_type
-        "#{action_class}MailerParams"
+      # Two mailers of one package share the names of their types, and Haxe does
+      # not compile a second `WelcomeMailerParams`.
+      def declared_by_other_mailer?(type)
+        Dir.glob(File.join(@output_dir, @haxe_dir, "*.hx")).any? do |path|
+          File.basename(path) != "#{@mailer_name}.hx" && File.read(path).match?(/^typedef #{Regexp.escape(type)}\b/)
+        end
       end
 
       def preview_class
@@ -306,20 +329,21 @@ module HXRuby
       end
 
       def test_artifact_path
-        "mailers/#{Common.file_name(@mailer_name)}_haxe_#{TestAdapter.file_suffix(@test_adapter)}"
+        "#{["mailers", *@namespace, Common.file_name(@mailer_name)].join("/")}_haxe_#{TestAdapter.file_suffix(@test_adapter)}"
       end
 
       def action_class
         Common.class_name_from_path(@action)
       end
 
+      def subject
+        "#{human_action} from typed RailsHx"
+      end
+
       def human_action
         @action.gsub(/_+/, " ").split.map(&:capitalize).join(" ")
       end
 
-      def locals_import
-        "import #{view_package}.#{html_view_class}.#{locals_type};"
-      end
     end
   end
 end

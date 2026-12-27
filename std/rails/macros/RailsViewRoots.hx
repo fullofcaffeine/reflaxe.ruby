@@ -4,6 +4,7 @@ package rails.macros;
 import haxe.io.Path;
 import haxe.macro.Context;
 import haxe.macro.Expr.Position;
+import reflaxe.macros.TypingWarnings;
 import sys.FileSystem;
 
 /**
@@ -21,6 +22,9 @@ private typedef ViewRootSearch = {
 		into an error.
 	**/
 	final outside:Array<String>;
+
+	/** The project directories themselves. **/
+	final directories:Array<String>;
 }
 
 /**
@@ -123,6 +127,26 @@ class RailsViewRoots {
 		return found;
 	}
 
+	/**
+		The first of the relative `paths` that a project directory has, or null.
+		`rails/<path>` counts too, where an app keeps its Rails-owned files beside
+		its Haxe source. The module that asks depends on the file, so a change of
+		the file types the module again in the compile server.
+	**/
+	public static function projectFile(paths:Array<String>, pos:Position):Null<String> {
+		for (directory in searchFor(Context.getPosInfos(pos).file).directories) {
+			for (path in paths) {
+				for (file in [directory + "/" + path, directory + "/rails/" + path]) {
+					if (isFile(file)) {
+						Context.registerModuleDependency(Context.getLocalModule(), file);
+						return file;
+					}
+				}
+			}
+		}
+		return null;
+	}
+
 	static function searchFor(sourceFile:String):ViewRootSearch {
 		// The cache key is the directory exactly as the position names it. The
 		// working directory does not change during a compile, so the key fixes
@@ -156,7 +180,7 @@ class RailsViewRoots {
 			}
 		];
 		var project = rootsIn(projectDirectories, []);
-		var search:ViewRootSearch = {project: project, outside: rootsIn(outsideDirectories, project)};
+		var search:ViewRootSearch = {project: project, outside: rootsIn(outsideDirectories, project), directories: projectDirectories};
 		searches.set(rawDirectory, search);
 		return search;
 	}
@@ -241,10 +265,11 @@ class RailsViewRoots {
 		if (Context.defined(STRICT_DEFINE)) {
 			Context.error(message, pos);
 		} else {
-			Context.warning(message
+			TypingWarnings.warn(message
 				+ " This becomes a compile error in the next major release; define "
 				+ STRICT_DEFINE
-				+ " to make it an error now.", pos);
+				+ " to make it an error now.",
+				pos);
 		}
 	}
 

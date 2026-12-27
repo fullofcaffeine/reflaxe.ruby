@@ -1,0 +1,2 @@
+compile fails
+Main.hx:12: characters 49-70 : @:railsMigration Reference foreignKeyName must be a safe Rails identifier such as "index_todos_on_title".

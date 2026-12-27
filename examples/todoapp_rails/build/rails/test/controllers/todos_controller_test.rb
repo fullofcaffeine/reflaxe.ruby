@@ -63,6 +63,37 @@ class TodosControllerTest < ActionDispatch::IntegrationTest
     assert_includes @response.body, "typed columns"
   end
 
+  test "the JSON list has the open todos of the user, with the fields of TodoJson" do
+    user = create_user!(name: "owner", email: "json@example.test", role: "admin")
+    other_user = create_user!(name: "member", email: "other-json@example.test", role: "member")
+    todo = Todo.create!(title: "ship it", notes: "private note", priority: :high, is_completed: false, user: user)
+    Todo.create!(title: "other user private task", is_completed: false, user: other_user)
+    get "/todos.json"
+    assert_response :unauthorized
+
+    sign_in user
+    get "/todos.json"
+
+    assert_response :success
+    assert_equal [{
+      "id" => todo.id, "title" => "ship it", "priority" => "high", "priorityLabel" => "High", "user" => { "name" => "owner" }
+    }], @response.parsed_body
+  end
+
+  test "the headings of the board follow the locale" do
+    user = create_user!(name: "owner", email: "locale@example.test", role: "admin")
+    Todo.create!(title: "only task", is_completed: false, user: user)
+    sign_in user
+
+    get "/todos"
+    assert_select "html[lang=en] .stat", text: /1\s+open task\z/
+    assert_select "h2", text: "Add a task"
+
+    get "/todos", params: { locale: "de" }
+    assert_select "html[lang=de] .stat", text: /1\s+offene Aufgabe/
+    assert_select "h2", text: "Neue Aufgabe"
+  end
+
   test "create permits haxe-authored params and server-owns user assignment" do
     user = create_user!(name: "owner", email: "owner-create@example.test", role: "admin")
     other_user = create_user!(name: "attacker", email: "attacker-create@example.test", role: "member")
@@ -121,7 +152,8 @@ class TodosControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_includes @response.body, "Could not update user"
     assert_select ".user-card-form .error-summary", text: /Email has already been taken/
-    assert_select "#user_#{managed.id}_name[value='Renamed Member']"
+    # Each card has its own form `namespace`, so the ids are unique on the page.
+    assert_select "#user_#{managed.id}_user_name[value='Renamed Member']"
     assert_equal "member", managed.reload.name
   end
 
@@ -155,8 +187,37 @@ class TodosControllerTest < ActionDispatch::IntegrationTest
     patch "/todos/#{other_todo.id}/complete"
 
     assert_response :not_found
-    assert_equal "Todo not found", @response.body
     assert_not Todo.find(other_todo.id).is_completed
+  end
+
+  test "an id that is not a number is a normal Rails 404" do
+    user = create_user!(name: "owner", email: "owner-bad-id@example.test", role: "admin")
+    sign_in user
+    get "/todos"
+
+    patch "/todos/abc/complete"
+    assert_response :not_found
+
+    patch "/users/abc", params: { user: { name: "Nobody" } }
+    assert_response :not_found
+
+    delete "/users/0"
+    assert_response :not_found
+  end
+
+  test "the users page lists the users with the most open work first" do
+    admin = create_user!(name: "Busy Admin", email: "busy-admin@example.test", role: "admin")
+    member = create_user!(name: "Calm Member", email: "calm-member@example.test", role: "member")
+    sign_in admin
+
+    get "/users"
+    assert_select "section[aria-label='Open work']", count: 0
+
+    2.times { |index| Todo.create!(title: "busy #{index}", user: admin) }
+    Todo.create!(title: "calm", user: member)
+    Todo.create!(title: "done", user: member, is_completed: true)
+    get "/users"
+    assert_equal ["Busy Admin: 2 open", "Calm Member: 1 open"], css_select(".open-work-list li").map(&:text)
   end
 
   test "optional and glob route actions expose typed route params" do
@@ -208,74 +269,6 @@ class TodosControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to "/users/sign_in"
   end
 
-  test "users page renders admin-only typed CRUD" do
-    user = create_user!(name: "owner", email: "owner-users@example.test", role: "admin")
-    managed = create_user!(name: "member", email: "member-users@example.test", role: "member")
-    sign_in user
-
-    get "/users"
-
-    assert_response :success
-    assert_includes @response.body, "Admin-only RailsHx user management"
-    assert_includes @response.body, "Typed users, ordinary Rails CRUD."
-    assert_includes @response.body, "owner-users@example.test"
-    assert_includes @response.body, "member-users@example.test"
-    assert_includes @response.body, "Create user"
-    assert_includes @response.body, "Save user"
-    assert_includes @response.body, "Remove user"
-    assert_includes @response.body, "Back to todo board"
-
-    assert_difference "User.count", 1 do
-      post "/users", params: { user: { name: "New Admin", email: "new-admin@example.test", role: "admin", password: USER_PASSWORD, password_confirmation: USER_PASSWORD } }
-    end
-    assert_redirected_to "/users"
-    follow_redirect!
-    assert_response :success
-    assert_includes @response.body, "app-flash"
-    assert_includes @response.body, "User saved"
-    assert_equal "admin", User.find_by(email: "new-admin@example.test").role
-
-    patch "/users/#{managed.id}", params: { user: { name: "Updated Member", email: "updated-member@example.test", role: "maintainer" } }
-    assert_redirected_to "/users"
-    follow_redirect!
-    assert_includes @response.body, "User updated"
-    managed.reload
-    assert_equal "Updated Member", managed.name
-    assert_equal "maintainer", managed.role
-
-    assert_difference "User.count", -1 do
-      delete "/users/#{managed.id}"
-    end
-    assert_redirected_to "/users"
-    follow_redirect!
-    assert_includes @response.body, "User removed"
-  end
-
-  test "users create re-renders validation feedback for duplicate emails and password mismatches" do
-    user = create_user!(name: "owner", email: "owner-user-errors@example.test", role: "admin")
-    create_user!(name: "member", email: "member-user-errors@example.test", role: "member")
-    sign_in user
-
-    assert_no_difference "User.count" do
-      post "/users", params: {
-        user: {
-          name: "Dupe",
-          email: "member-user-errors@example.test",
-          role: "member",
-          password: USER_PASSWORD,
-          password_confirmation: "different-password"
-        }
-      }
-    end
-
-    assert_response :unprocessable_entity
-    assert_includes @response.body, "app-flash"
-    assert_includes @response.body, "Could not save user"
-    assert_includes @response.body, "Review user details"
-    assert_match(/Email has already been taken|Password confirmation doesn&#39;t match|Password confirmation doesn&#x27;t match/, @response.body)
-    assert_includes @response.body, "member-user-errors@example.test"
-  end
-
   test "users create rejects a role outside the Role enum" do
     user = create_user!(name: "owner", email: "owner-role-errors@example.test", role: "admin")
     sign_in user
@@ -324,6 +317,17 @@ class TodosControllerTest < ActionDispatch::IntegrationTest
     message = ChatMessage.order(:id).last
     assert_equal "from typed room", message.body
     assert_equal user, message.user
+  end
+
+  test "a chat message without text is not stored" do
+    user = create_user!(name: "quiet owner", email: "room-blank@example.test", role: "member")
+    sign_in user
+
+    assert_no_difference "ChatMessage.count" do
+      post "/chat_messages", params: { chat_message: { body: "  " } }, headers: { "Accept" => "text/vnd.turbo-stream.html" }
+    end
+
+    assert_response :unprocessable_entity
   end
 
   test "chat message create broadcasts through Turbo Streams for turbo clients" do

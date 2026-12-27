@@ -1,0 +1,2 @@
+compile fails
+Main.hx:7: characters 9-13 : @:railsMigration unknown option magic.

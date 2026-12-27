@@ -7,6 +7,9 @@
 							<span class="todo-dot" aria-hidden="true"></span>
 							<div>
 								<span><%= todo.title %></span>
+								<% if todo.priority != "normal" %>
+									<span class="<%= "priority-pill is-#{todo.priority}" %>"><%= todo.priority_label() %></span>
+								<% end %>
 								<% if todo.notes != "" %>
 									<p class="todo-notes"><%= todo.notes %></p>
 								<% end %>

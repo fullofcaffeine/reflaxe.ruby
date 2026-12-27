@@ -249,7 +249,7 @@ try {
     for (const file of [
       "app/controllers/home_controller.rb",
       "app/views/controllers/home/index.html.erb",
-      "app/lib/railshx/generated/main.rb",
+      "config/routes.rb",
       "app/javascript/railshx/app.js",
     ]) {
       if (!existsSync(join(appRoot, file))) {

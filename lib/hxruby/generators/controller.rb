@@ -2,15 +2,19 @@
 
 require "optparse"
 require_relative "common"
+require_relative "model_names"
 
 module HXRuby
   module Generators
     class Controller
       PACKAGE_PATTERN = /\A[A-Za-z_][A-Za-z0-9_]*(?:[.][A-Za-z_][A-Za-z0-9_]*)*\z/
+      RESOURCE_ACTIONS = %w[index show new create edit update destroy].freeze
+      HAXE_ROUTES_PATH = "src_haxe/routes/AppRoutes.hx"
       ACTION_PATTERN = /\A[A-Za-z_][A-Za-z0-9_]*\z/
+      RAILS_VIEWS_HELP = "Write the views where Rails looks for them: app/views/posts, not app/views/controllers/posts"
 
-      def self.run(argv, hotwire: false)
-        new(parse(argv).merge(hotwire: hotwire)).run
+      def self.run(argv)
+        new(parse(argv)).run
       end
 
       def self.parse(argv)
@@ -26,6 +30,7 @@ module HXRuby
           model: nil,
           fields: "",
           routes: "snippet",
+          rails_views: false,
           force: false,
         }
         parser = OptionParser.new do |opts|
@@ -39,6 +44,7 @@ module HXRuby
           opts.on("--model NAME") { |value| options[:model] = value }
           opts.on("--fields FIELDS") { |value| options[:fields] = value }
           opts.on("--routes MODE", "Route mode: haxe, snippet, rails, or none") { |value| options[:routes] = value }
+          opts.on("--rails-views", RAILS_VIEWS_HELP) { options[:rails_views] = true }
           opts.on("--force") { options[:force] = true }
         end
         remaining = parser.parse!(argv)
@@ -50,29 +56,39 @@ module HXRuby
       end
 
       def initialize(options)
-        @controller_name = class_name(options.fetch(:name))
+        @namespace, name = split_namespace(options.fetch(:name))
+        @controller_name = class_name(name)
+        ModelNames.check_namespace!(@namespace, @controller_name)
+        namespace = @namespace
         @actions = normalize_actions(options.fetch(:actions))
         @output_dir = File.expand_path(options.fetch(:output))
-        @haxe_dir = Common.safe_relative_path(options.fetch(:haxe_dir), label: "--haxe-dir")
-        @package_name = options.fetch(:package)
+        @haxe_dir = File.join(Common.safe_relative_path(options.fetch(:haxe_dir), label: "--haxe-dir"), *namespace)
+        @package_name = [options.fetch(:package), *namespace].join(".")
         @with_templates = options.fetch(:templates)
-        @views_dir = Common.safe_relative_path(options.fetch(:views_dir), label: "--views-dir")
-        @views_package = options.fetch(:views_package)
-        @model_name = options.fetch(:model)
+        @views_dir = File.join(Common.safe_relative_path(options.fetch(:views_dir), label: "--views-dir"), *namespace)
+        @views_package = [options.fetch(:views_package), *namespace].join(".")
+        @names = ModelNames.new(options.fetch(:model), root: @output_dir) if options.fetch(:model)
+        @model_name = @names&.model
         @fields = Common.split_csv(options.fetch(:fields))
         @route_mode = validate_route_mode(options.fetch(:routes))
-        @with_hotwire = options.fetch(:hotwire)
+        @rails_views = options.fetch(:rails_views)
         @force = options.fetch(:force)
-        @resource_name = @model_name ? Common.file_name(@model_name) : nil
-        @table_name = @model_name ? Common.pluralize(Common.file_name(@model_name)) : nil
+        @resource_name = @names&.resource
+        @collection_name = @names&.collection
         validate_static_options!
       end
 
       def run
+        Common.assert_views_free!(@output_dir, view_actions.map { |action| template_path(action) }) if @with_templates && @rails_views
         write(File.join(@haxe_dir, "#{@controller_name}.hx"), render_controller, kind: "haxe_controller_source")
-        return unless @with_templates
+        write_views if @with_templates
+        explain_routes unless @route_mode == "none"
+      end
 
-        @actions.each do |action|
+      private
+
+      def write_views
+        view_actions.each do |action|
           write(
             File.join(@views_dir, controller_view_dir, "#{view_class(action)}.hx"),
             render_view(action),
@@ -81,30 +97,71 @@ module HXRuby
         end
       end
 
-      private
+      # The generator does not change a route file. Without these lines nothing
+      # says that the new pages have no address yet.
+      def explain_routes
+        haxe = File.file?(File.join(@output_dir, HAXE_ROUTES_PATH))
+        # A route of `resources` such as `posts/:id` would also match `posts/archive`.
+        resources = @model_name ? @actions & RESOURCE_ACTIONS : []
+        lines = (@actions - resources).map { |action| haxe ? haxe_route(action) : "get #{Common.haxe_string("#{controller_view_dir}/#{action}")}" }
+        lines << resources_line(haxe, resources) unless resources.empty?
+        @namespace.reverse_each do |part|
+          opening, closing = haxe ? ["namespace(#{Common.haxe_string(part)}, {", "});"] : ["namespace :#{part} do", "end"]
+          lines = [opening, *lines.map { |line| "  #{line}" }, closing]
+        end
+        puts "[hxruby:controller] Add the routes to #{haxe ? HAXE_ROUTES_PATH : "config/routes.rb"}, then run `bundle exec rake #{haxe ? "hxruby:compile hxruby:gen:routes" : "hxruby:gen:routes"}`:"
+        lines.each { |line| puts "  #{line}" }
+      end
+
+      def haxe_route(action)
+        "get(#{Common.haxe_string("#{controller_view_dir}/#{action}")}, to(#{@package_name}.#{@controller_name}, #{method_name(action)}));"
+      end
+
+      def resources_line(haxe, actions)
+        return "resources :#{controller_view_dir}, only: [#{actions.map { |action| ":#{action}" }.join(", ")}]" unless haxe
+
+        "resources(#{model_ref}, #{@package_name}.#{@controller_name}, {only: [#{actions.map { |action| method_name(action) }.join(", ")}]});"
+      end
+
+      # `new` is a Haxe keyword, so the function has another name in Haxe.
+      def method_name(action)
+        action == "new" ? "newAction" : action
+      end
 
       def validate_static_options!
         raise Error, "Controller name must be a safe Haxe class name" unless @controller_name.match?(/\A[A-Z][A-Za-z0-9_]*Controller\z/)
         raise Error, "--package must be a safe Haxe package" unless @package_name.match?(PACKAGE_PATTERN)
         raise Error, "--views-package must be a safe Haxe package" unless @views_package.match?(PACKAGE_PATTERN)
-        if @model_name && !@model_name.match?(/\A[A-Z][A-Za-z0-9_]*\z/)
-          raise Error, "--model must be a safe Haxe class name"
-        end
         @fields.each do |field|
           raise Error, "--fields entries must be safe Haxe field names" unless field.match?(ACTION_PATTERN)
-        end
-        if @with_hotwire && (!@model_name || !@with_templates || !@actions.include?("index") || !@actions.include?("create"))
-          raise Error, "--hotwire requires --model, --templates, and both index and create actions"
         end
       end
 
       def normalize_actions(actions)
-        normalized = actions.map { |action| Common.haxe_identifier(action, fallback: "index") }
+        normalized = actions.map { |action| action == "new" ? action : Common.haxe_identifier(action, fallback: "index") }
         normalized = ["index"] if normalized.empty?
         normalized.each do |action|
           raise Error, "Controller actions must be safe Haxe method names" unless action.match?(ACTION_PATTERN)
         end
         normalized.uniq
+      end
+
+      # The namespace of `Admin::Reports`. Without `::`, a path such as
+      # `admin/reports` is the name `AdminReportsController`, as in earlier
+      # releases. The scaffold writes both parts itself.
+      def split_namespace(raw)
+        return [[], raw] unless raw.to_s.include?("::")
+
+        ModelNames.split_namespace(raw)
+      end
+
+      # The create action of a model redirects, so it has no view.
+      def view_actions
+        @model_name ? @actions - ["create"] : @actions
+      end
+
+      def model_ref
+        "#{@names.package("models")}.#{@model_name}"
       end
 
       def class_name(raw)
@@ -133,34 +190,18 @@ module HXRuby
 
       def render_controller
         imports = []
-        imports << "import models.#{@model_name};" if @model_name
-        imports << "import rails.macros.ParamsMacro;" if @model_name && @actions.include?("create")
-        imports << "import rails.action_view.Template;" if @with_templates
-        imports << "import rails.macros.ViewMacro;" if @with_templates
+        imports << "import #{model_ref};" if @model_name
+        imports << "import rails.macros.ControllerDsl.*;" if @with_templates || (@model_name && @actions.include?("create"))
         imports << "import routes.Routes;" if @route_mode == "rails" && @actions.include?("create")
-        imports << "import shared.#{hotwire_contract_class};" if @with_hotwire
-        @actions.each { |action| imports << "import #{@views_package}.#{controller_view_package}.#{view_class(action)};" } if @with_templates
-        local_typedefs = @with_templates ? @actions.flat_map { |action| render_locals_typedef(action) } : []
-
+        view_actions.each { |action| imports << "import #{@views_package}.#{controller_view_package}.#{view_class(action)};" } if @with_templates
         [
           "package #{@package_name};",
           "",
           *imports.sort,
           "",
-          *local_typedefs,
-          "// Generated by HXRuby::Generators::Controller.",
-          "// Demonstrates: a typed RailsHx ActionController class that emits a",
-          "// normal Rails controller. Add lifecycle hooks with",
-          "// `static final lifecycle = { beforeAction(...); }` when needed.",
-          "// Type safety: action names are Haxe methods; optional HHX views are",
-          "// rendered through `Template.of(ViewClass)` so renamed/missing views fail",
-          "// at Haxe compile time instead of becoming stale Rails strings.",
-          "// Strong params use the model-owned key and field refs, preserving the",
-          "// `PermittedParams<Model>` type that model writes require.",
+          "// Add filters with `static final lifecycle = { beforeAction(requireLogin); };`.",
           "@:railsController",
           "class #{@controller_name} extends rails.action_controller.Base {",
-          "\tstatic final lifecycle = [];",
-          "",
           *@actions.flat_map { |action| render_action(action) },
           "}",
           "",
@@ -170,43 +211,37 @@ module HXRuby
       def render_action(action)
         body = if @model_name && action == "index" && @with_templates
                  [
-                   "\t\tvar #{@table_name} = #{@model_name}.all().toArray();",
-                   "\t\tViewMacro.renderTemplate(this, Template.of(#{view_class(action)}), {title: #{Common.haxe_string("#{@controller_name}##{action}")}, #{@table_name}: #{@table_name}});",
+                   "\t\tvar #{@collection_name} = #{@model_name}.all().toArray();",
+                   "\t\trenderView(#{view_class(action)}, {title: #{Common.haxe_string("#{@controller_name}##{action}")}, #{@collection_name}: #{@collection_name}});",
                  ]
                elsif @model_name && action == "index"
                  [
-                   "\t\tvar #{@table_name} = #{@model_name}.all().toArray();",
-                   "\t\trender({json: #{@table_name}});",
+                   "\t\tvar #{@collection_name} = #{@model_name}.all().toArray();",
+                   "\t\trender({json: #{@collection_name}});",
                  ]
                elsif @model_name && action == "create"
                  [
-                   "\t\tvar attrs = ParamsMacro.requirePermit(this.params(), #{@model_name}.railsParamKey, [#{field_refs}]);",
-                   "\t\tvar #{@resource_name} = #{@model_name}.create(attrs);",
-                   ("\t\tif (#{@resource_name}.persisted()) #{hotwire_contract_class}.broadcastCreated(#{@resource_name});" if @with_hotwire),
+                   "\t\tvar #{@resource_name} = #{@model_name}.create(permit(#{@model_name}, [#{@fields.join(", ")}]));",
                    redirect_line,
-                 ].compact
+                 ]
                elsif @with_templates
-                 ["\t\tViewMacro.renderTemplate(this, Template.of(#{view_class(action)}), {title: #{Common.haxe_string("#{@controller_name}##{action}")}});"]
+                 ["\t\trenderView(#{view_class(action)}, {title: #{Common.haxe_string("#{@controller_name}##{action}")}});"]
                else
                  ["\t\trender({plain: #{Common.haxe_string("#{@controller_name}##{action}")}});"]
                end
 
         [
-          "\tpublic function #{action}() {",
+          ("\t@:native(\"new\")" if action == "new"),
+          "\tpublic function #{method_name(action)}() {",
           *body,
           "\t}",
           "",
-        ]
-      end
-
-      def field_refs
-        @fields.map { |field| "#{@model_name}.f.#{field}" }.join(", ")
+        ].compact
       end
 
       def redirect_line
         if @route_mode == "rails"
-          method_prefix = Common.pluralize(@model_name[0].downcase + @model_name[1..])
-          "\t\tredirectTo(Routes.#{method_prefix}Path());"
+          "\t\tredirectTo(Routes.#{Common.haxe_method_name(@names.collection_route)}Path());"
         else
           "\t\tredirectToOptions({action: \"index\"});"
         end
@@ -218,7 +253,7 @@ module HXRuby
                else
                  [
                    "\t\treturn <main class=\"railshx-generated-view\">",
-                   "\t\t\t<h1>${locals.title}</h1>",
+                   "\t\t\t<h1>${title}</h1>",
                    "\t\t\t<p>This view is authored in typed Rails HHX and emitted as Rails ERB.</p>",
                    "\t\t</main>;",
                  ]
@@ -226,43 +261,21 @@ module HXRuby
         [
           "package #{@views_package}.#{controller_view_package};",
           "",
-          "import #{@package_name}.#{@controller_name}.#{locals_type(action)};",
+          ("import #{model_ref};" if @model_name && action == "index"),
           "import rails.action_view.HtmlNode;",
-          ("import shared.#{hotwire_contract_class};" if @with_hotwire && action == "index"),
-          ("import shared.#{hotwire_hooks_class};" if @with_hotwire && action == "index"),
           "",
-          "// Generated by HXRuby::Generators::Controller.",
-          "// Demonstrates: typed Rails HHX as the source format for an ActionView",
-          "// template. The compiler lowers this class to a normal Rails ERB",
-          "// artifact at `app/views/#{template_path(action)}.html.erb`.",
+          "// The compiler writes this view to app/views/#{template_path(action)}.html.erb.",
           "@:railsTemplate(#{Common.haxe_string(template_path(action))})",
-          "@:railsTemplateAst(\"render\")",
-          ("@:railsDomTargets(#{hotwire_hooks_class}.targetId())" if @with_hotwire && action == "index"),
           "class #{view_class(action)} {",
-          "\tpublic static function render(locals:#{locals_type(action)}):HtmlNode {",
+          "\tpublic static function render(#{view_params(action)}):HtmlNode {",
           *body,
           "\t}",
           "}",
           "",
-        ].join("\n")
+        ].compact.join("\n")
       end
 
       def render_model_index_view_body
-        if @with_hotwire
-          return [
-            "\t\treturn <main class=\"railshx-generated-view\">",
-            "\t\t\t<h1>${locals.title}</h1>",
-            "\t\t\t<p>This realtime scaffold renders and broadcasts one typed HHX row partial.</p>",
-            "\t\t\t<turbo_stream_from stream=${#{hotwire_contract_class}.streamName()} />",
-            "\t\t\t<ul id=${#{hotwire_hooks_class}.targetId()}>",
-            "\t\t\t\t<for \${#{@resource_name} in locals.#{@table_name}}>",
-            "\t\t\t\t\t<partial template=${#{hotwire_contract_class}.rowTemplate()} locals=${#{hotwire_contract_class}.rowLocals(#{@resource_name})} />",
-            "\t\t\t\t</for>",
-            "\t\t\t</ul>",
-            "\t\t</main>;",
-          ]
-        end
-
         row = if @fields.first
                 "\t\t\t\t\t<li>\${#{@resource_name}.#{@fields.first}}</li>"
               else
@@ -270,10 +283,10 @@ module HXRuby
               end
         [
           "\t\treturn <main class=\"railshx-generated-view\">",
-          "\t\t\t<h1>${locals.title}</h1>",
+          "\t\t\t<h1>${title}</h1>",
           "\t\t\t<p>This scaffold view receives typed #{@model_name} records from the controller.</p>",
           "\t\t\t<ul>",
-          "\t\t\t\t<for \${#{@resource_name} in locals.#{@table_name}}>",
+          "\t\t\t\t<for \${#{@resource_name} in #{@collection_name}}>",
           row,
           "\t\t\t\t</for>",
           "\t\t\t</ul>",
@@ -281,16 +294,10 @@ module HXRuby
         ]
       end
 
-      def render_locals_typedef(action)
-        fields = [
-          "typedef #{locals_type(action)} = {",
-          "\tvar title:String;",
-        ]
-        fields << "\tvar #{@table_name}:Array<#{@model_name}>;" if @model_name && action == "index"
-        fields.concat([
-          "}",
-          "",
-        ])
+      # The parameters of `render` are the locals that the controller must pass.
+      def view_params(action)
+        records = ", #{@collection_name}:Array<#{@model_name}>" if @model_name && action == "index"
+        "title:String#{records}"
       end
 
       def controller_view_dir
@@ -305,20 +312,10 @@ module HXRuby
         "#{Common.class_name_from_path(action)}View"
       end
 
-      def locals_type(action)
-        "#{Common.class_name_from_path(action)}Locals"
-      end
-
       def template_path(action)
+        return [*@namespace, controller_view_dir, action].join("/") if @rails_views
+
         "#{@package_name.tr('.', '/')}/#{controller_view_dir}/#{action}"
-      end
-
-      def hotwire_hooks_class
-        "#{@model_name}HotwireHooks"
-      end
-
-      def hotwire_contract_class
-        "#{@model_name}HotwireContract"
       end
     end
   end

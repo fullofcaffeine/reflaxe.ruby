@@ -50,7 +50,7 @@ class RubyNamespaceRoot {
 	public static inline final DEFINE = "reflaxe_ruby_namespace_root";
 
 	/** Runtime files that define Haxe-facing constants. `data_define.rb` only extends Ruby's own `Data`. **/
-	static final NESTED_RUNTIME_FILES = ["core.rb", "hx_exception.rb"];
+	static final NESTED_RUNTIME_FILES = ["core.rb", "hx_exception.rb", "source_map.rb"];
 
 	/** Constants that the nested files define. The runtime names some of them from the top level (`::HxException`). **/
 	static final NESTED_RUNTIME_CONSTANTS = ["HXRuby", "HxException", "HxValueException"];

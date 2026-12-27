@@ -1,0 +1,2 @@
+compile fails
+Main.hx:9: characters 45-47 : Name one part of the query or more, for example [QueryPart.order].

@@ -1,0 +1,3 @@
+compile fails
+Main.hx:6: characters 103-113 : { defaultSql : rails.migration.MigrationSqlDefault } has extra field defaultSql
+Main.hx:6: characters 103-113 : ... For function argument 'options'

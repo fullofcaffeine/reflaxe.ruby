@@ -19,8 +19,9 @@ import reflaxe.ruby.ast.RubyAST.RubyExpr;
 	- a String that is known to hold a value is used directly;
 	- any other String is printed as `(operand || "null")`, which is plain Ruby
 	  and needs no runtime helper; and
-	- a value of another type gets its Haxe text from `stringify`: Ruby `to_s`
-	  for an `Int` that `RubyIntegerProof` proves to hold an Integer, and the
+	- a value of another type, or one that comes from an untyped value
+	  (`RubyDynamicValueSemantics.isDynamicOperand`), gets its Haxe text from
+	  `stringify`: Ruby `to_s` for an `Int` that `RubyIntegerProof` proves to hold an Integer, and the
 	  `HXRuby.stringify` helper otherwise.
 
 	"Known to hold a value" is a structural proof only: a literal, the result of
@@ -49,12 +50,14 @@ class RubyStringConcatSemantics {
 		return isStringType(lhs.t) || isStringType(rhs.t);
 	}
 
-	/** Lowers one operand of a String concatenation. **/
-	public static function operand(expr:TypedExpr, compile:TypedExpr->RubyExpr, stringify:TypedExpr->RubyExpr):RubyExpr {
-		if (!isStringType(expr.t)) {
+	/** Lowers one operand of a String concatenation. `nullText` is the text of null: `null`, or nothing in a Rails view. **/
+	public static function operand(expr:TypedExpr, compile:TypedExpr->RubyExpr, stringify:TypedExpr->RubyExpr, nullText:String = "null"):RubyExpr {
+		// Haxe infers the type String for `o.id` in `"id: " + o.id` when `o` comes
+		// from `haxe.Json.parse`, so the value can be a number.
+		if (!isStringType(expr.t) || RubyDynamicValueSemantics.isDynamicOperand(expr)) {
 			return stringify(expr);
 		}
-		return isPresent(expr) ? compile(expr) : RubyBinary("||", compile(expr), RubyString("null"));
+		return isPresent(expr) ? compile(expr) : RubyBinary("||", compile(expr), RubyString(nullText));
 	}
 
 	/**
@@ -70,13 +73,13 @@ class RubyStringConcatSemantics {
 		(the same object), so the value is used directly. Every other value,
 		a String that can be null included, keeps the helper.
 	**/
-	public static function stringify(value:TypedExpr, compile:TypedExpr->RubyExpr, helper:RubyExpr->RubyExpr):RubyExpr {
+	public static function stringify(value:TypedExpr, compile:TypedExpr->RubyExpr, helper:RubyExpr->RubyExpr, nullText:String = "null"):RubyExpr {
 		var literal = RubyIntegerProof.literal(value);
 		if (literal != null) {
 			return RubyString(Std.string(literal));
 		}
 		return switch (value.expr) {
-			case TConst(TNull): RubyString("null");
+			case TConst(TNull): RubyString(nullText);
 			case _ if (RubyIntegerProof.holdsInteger(value)): RubyMember(compile(value), "to_s");
 			case _ if (isPresent(value)): compile(value);
 			case _: helper(compile(value));
@@ -158,10 +161,10 @@ class RubyStringConcatSemantics {
 			case TBinop(OpAssign, _, value):
 				isPresent(value);
 			case TCall({expr: TField(_, FStatic(owner, field))}, _):
-				isStringProducer(owner.get(), field.get().name);
+				isStringProducer(owner.get(), field.toString());
 			case TCall({expr: TField(_, FInstance(owner, _, field))}, _): // Every String method that yields a String, and `Array.join`, yield a value.
 				owner.get().pack.length == 0
-				&& (owner.get().name == "String" || (owner.get().name == "Array" && field.get().name == "join"));
+				&& (owner.get().name == "String" || (owner.get().name == "Array" && field.toString() == "join"));
 			case _:
 				false;
 		}
@@ -196,6 +199,8 @@ class RubyStringConcatSemantics {
 	**/
 	public static function joinKeepsRubyText(array:TypedExpr):Bool {
 		return switch (TypeTools.follow(array.t)) {
+			// `var o:{ids:Array<Int>} = Json.parse(text)`: `o.ids` can hold the Float 1.0.
+			case _ if (RubyDynamicValueSemantics.isDynamic(array)): false;
 			case TInst(_.toString() => "Array", [element]): isStringType(element) || isIntOrBoolType(element);
 			case _: false;
 		}
@@ -218,12 +223,12 @@ class RubyStringConcatSemantics {
 	}
 
 	/** Reports a `String` type, also behind typedefs and `Null<String>`. **/
-	static function isStringType(type:Null<Type>):Bool {
+	public static function isStringType(type:Null<Type>):Bool {
 		if (type == null) {
 			return false;
 		}
 		return switch (TypeTools.follow(type)) {
-			case TInst(classRef, _): classRef.get().pack.length == 0 && classRef.get().name == "String";
+			case TInst(classRef, _): classRef.toString() == "String";
 			case TAbstract(abstractRef, [inner]) if (abstractRef.get().pack.length == 0 && abstractRef.get().name == "Null"):
 				isStringType(inner);
 			case _:

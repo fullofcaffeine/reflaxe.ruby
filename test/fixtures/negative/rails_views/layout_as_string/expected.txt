@@ -1,0 +1,2 @@
+compile fails
+Main.hx:17: characters 6-19 : ViewMacro.renderTemplateWithLayout layout expects Template.layout(ViewClass) or Layout.named("path").

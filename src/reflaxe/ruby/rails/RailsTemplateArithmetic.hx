@@ -11,10 +11,12 @@ import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.ast.RubyRuntimePlan;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 import reflaxe.ruby.compiler.RubyArithmeticLowering;
+import reflaxe.ruby.compiler.RubyEqualityLowering;
 import reflaxe.ruby.compiler.RubyInt32Lowering;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr as unwrap;
 import reflaxe.ruby.compiler.RubyOperators.binopToRuby;
 import reflaxe.ruby.compiler.RubyOperators.unopToRuby;
+import reflaxe.ruby.compiler.RubyTypeSnapshots;
 import reflaxe.ruby.rails.RailsTemplateCode.RailsTemplateNumber;
 
 /**
@@ -31,22 +33,29 @@ import reflaxe.ruby.rails.RailsTemplateCode.RailsTemplateNumber;
 	helpers. Where such a value becomes text, `HXRuby.stringify` gives its Haxe
 	text, `5` or `3.5`. A Float that was a Float in 1.x keeps its Ruby text.
 
-	**Unchanged ERB.** A division that has a Ruby Float operand is right with the
-	Ruby operator and keeps it, and so does a quotient whose fraction cannot
-	change the result (`dropsFraction`). A local, field, or call result of type
-	`Float` counts as a Ruby Float.
+	**Plain ERB.** A division that has a Ruby Float operand is right with the Ruby
+	operator and keeps it, and so does a quotient whose fraction cannot change the
+	result (`dropsFraction`). Haxe lets an Int into a local, a field, or a result
+	of type `Float`, and Ruby keeps the Integer. So a division of such a value is
+	a Float division in Ruby: `price / 2` is `price / 2.0`, and `price / rate` is
+	`price.fdiv(rate)`.
 **/
 class RailsTemplateArithmetic {
 	/** `lhs op rhs` for every operator except String `+`. `host` gives `RubyArithmeticLowering` its operands. **/
 	public static function binary(op:Binop, expr:TypedExpr, lhs:TypedExpr, rhs:TypedExpr, print:TypedExpr->RailsTemplateCode,
 			host:(compile:TypedExpr->RubyExpr)->RubyArithmeticHost):RailsTemplateCode {
+		if (op == OpEq || op == OpNotEq) {
+			return equality(op == OpNotEq, lhs, rhs, print, host);
+		}
 		var left = dropsFraction(op, lhs, rhs) ? plainQuotient(lhs, print) : print(lhs);
 		var right = dropsFraction(mirrored(op), rhs, lhs) ? plainQuotient(rhs, print) : print(rhs);
-		var plain = RailsTemplateCode.binary(binopToRuby(op), left, right, isInt(lhs.t) && isInt(rhs.t));
 		var numbers = [numberOf(lhs, left), numberOf(rhs, right)];
-		if (op == OpDiv && numbers.contains(RubyFloat)) {
-			return plain.numbered(RubyFloat);
+		if (op == OpDiv && (numbers.contains(RubyFloat) || numbers.contains(DeclaredFloat))) {
+			var hasFloat = numbers.contains(RubyFloat) || numbers.contains(ExactFloat);
+			var quotient = hasFloat ? RailsTemplateCode.binary("/", left, right, false) : RailsTemplateCode.floatQuotient(left, right);
+			return quotient.numbered(RubyFloat);
 		}
+		var plain = RailsTemplateCode.binary(binopToRuby(op), left, right, isInt(lhs.t) && isInt(rhs.t));
 		if (isPlainShift(op, lhs, rhs) || (RubyArithmeticLowering.isInt32(expr.t) && keepsInt32Range(expr))) {
 			return plain;
 		}
@@ -55,10 +64,32 @@ class RailsTemplateArithmetic {
 		var code = lowered == null ? plain : RailsTemplateCode.ruby(lowered);
 		return switch (op) {
 			case OpDiv: withNumber(code, ExactFloat);
-			case OpAdd | OpSub | OpMult | OpMod: withNumber(code,
-					numbers.contains(RubyFloat) ? RubyFloat : numbers.contains(ExactFloat) ? ExactFloat : NotFloat);
+			case OpAdd | OpSub | OpMult | OpMod: withNumber(code, numberOfResult(numbers));
 			case _: code;
 		}
+	}
+
+	/**
+		`lhs == rhs`, or `lhs != rhs` with `negate`, with the comparison of
+		ordinary code: Haxe compares arrays and enum values with arguments by
+		identity, and Ruby `==` compares their contents.
+
+		A structure differs in one point. A view gets Rails models through
+		structure types, and two copies of one record are equal by primary key.
+		`HXRuby.dynamic_equal?` keeps that and compares an object literal by
+		identity.
+	**/
+	static function equality(negate:Bool, lhs:TypedExpr, rhs:TypedExpr, print:TypedExpr->RailsTemplateCode,
+			host:(compile:TypedExpr->RubyExpr)->RubyArithmeticHost):RailsTemplateCode {
+		var kind = RubyEqualityLowering.kindOf(lhs, rhs);
+		if (kind == RubyEquals) {
+			return RailsTemplateCode.binary(negate ? "!=" : "==", print(lhs), print(rhs), false);
+		}
+		var operands = host(operand -> RailsTemplateExpressionLowering.printedOperand(operand, print(operand)));
+		if (kind == Identity && (RubyEqualityLowering.isStructure(lhs.t) || RubyEqualityLowering.isStructure(rhs.t))) {
+			kind = Runtime;
+		}
+		return RailsTemplateCode.ruby(RubyEqualityLowering.compareAs(kind, negate, operands.compile(lhs), operands.compile(rhs), operands.markCoreRuntimeUse));
 	}
 
 	/** `!value`, `-value`, or `~value`. **/
@@ -103,17 +134,45 @@ class RailsTemplateArithmetic {
 		return code.number == null ? code.numbered(numberOf(expr, code)) : code;
 	}
 
+	/** The number of a sum, a difference, a product, or a remainder. One Ruby Float makes the result one. **/
+	static function numberOfResult(numbers:Array<RailsTemplateNumber>):RailsTemplateNumber {
+		return if (numbers.contains(RubyFloat)) {
+			RubyFloat;
+		} else if (numbers.contains(DeclaredFloat)) {
+			numbers.contains(ExactFloat) ? RubyFloat : DeclaredFloat;
+		} else {
+			numbers.contains(ExactFloat) ? ExactFloat : NotFloat;
+		}
+	}
+
 	/** The number of a value that is one of several values. It is a Float only when every one of them is. **/
 	static function oneOf(numbers:Array<RailsTemplateNumber>):RailsTemplateNumber {
-		return if (!numbers.contains(RubyFloat)) {
+		return if (!numbers.contains(RubyFloat) && !numbers.contains(DeclaredFloat)) {
 			numbers.contains(ExactFloat) ? ExactFloat : NotFloat;
 		} else {
-			numbers.contains(NotFloat) ? NotFloat : RubyFloat;
+			numbers.contains(NotFloat) ? NotFloat : numbers.contains(DeclaredFloat) ? DeclaredFloat : RubyFloat;
 		}
 	}
 
 	static function numberOf(expr:TypedExpr, code:RailsTemplateCode):RailsTemplateNumber {
-		return code.number ?? (isCoreAbstract(Context.followWithAbstracts(unwrap(expr).t), "Float") ? RubyFloat : NotFloat);
+		return code.number ?? (!isCoreAbstract(Context.followWithAbstracts(unwrap(expr).t),
+			"Float") ? NotFloat : isRubyFloat(expr) ? RubyFloat : DeclaredFloat);
+	}
+
+	/**
+		True for a value of type `Float` that is a Ruby Float for certain: a literal,
+		a function of `Math` that always gives one, or a column of a model, which
+		Rails reads as a Float or a BigDecimal.
+	**/
+	static function isRubyFloat(expr:TypedExpr):Bool {
+		return switch (unwrap(expr).expr) {
+			case TConst(TFloat(_)): true;
+			case TField(_, FStatic(RubyTypeSnapshots.classOf(_) => owner, _.get().name => "PI")) if (isMath(owner)): true;
+			case TField(_, FInstance(_, _, _.get().meta => meta)): meta.has(":railsColumn");
+			case TCall({expr: TField(_, FStatic(RubyTypeSnapshots.classOf(_) => owner, _.get().name => name))},
+				_): isMath(owner) && !["abs", "min", "max"].contains(name);
+			case _: false;
+		}
 	}
 
 	/** An `ExactFloat` prints its Haxe text. `HXRuby` is loaded: the division that made it marked the runtime. **/

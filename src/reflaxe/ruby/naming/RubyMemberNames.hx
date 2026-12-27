@@ -4,10 +4,10 @@ package reflaxe.ruby.naming;
 import haxe.macro.Context;
 import haxe.macro.Expr.MetadataEntry;
 import haxe.macro.Expr.Position;
-import haxe.macro.ExprTools;
 import haxe.macro.Type.ClassField;
 import haxe.macro.Type.ClassType;
 import haxe.macro.Type.FieldAccess;
+import reflaxe.macros.TypeNames;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.ast.RubyAST.RubyHashField;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
@@ -117,8 +117,7 @@ private typedef MemberCandidate = {
 	conversion; the compiler emits them as `__hx_ruby_names` on the class.
 	The runtime builds the accessor name of a listed member from its Ruby name;
 	see `listAccessorsOfRenamedMembers`.
-	A `@:native` member is not listed (Haxe itself stores it under the native
-	name), so reflection by its Haxe name is still not supported.
+	A `@:native` member is found by both of its names; see `listNativeNames`.
 **/
 class RubyMemberNames {
 	/**
@@ -255,9 +254,9 @@ class RubyMemberNames {
 	public static function forAccess(access:FieldAccess):Null<String> {
 		return switch (access) {
 			case FInstance(classRef, _, fieldRef) | FStatic(classRef, fieldRef):
-				lookup(RubyTypeSnapshots.classOf(classRef), fieldRef.get().name);
+				lookup(RubyTypeSnapshots.classOf(classRef), fieldRef.toString());
 			case FClosure(owner, fieldRef) if (owner != null):
-				lookup(RubyTypeSnapshots.classOf(owner.c), fieldRef.get().name);
+				lookup(RubyTypeSnapshots.classOf(owner.c), fieldRef.toString());
 			case _:
 				null;
 		}
@@ -400,7 +399,7 @@ class RubyMemberNames {
 		// owner with a constructor reports above, and so does a parent between.
 		var parent = classType.superClass;
 		while (parent != null) {
-			var ancestor = parent.t.get();
+			var ancestor = RubyTypeSnapshots.classOf(parent.t);
 			var inherited = ancestor.isExtern ? null : classMethodNew(ancestor);
 			var inheritedExtend = ancestor.isExtern || inherited != null ? null : extendedMethodNew(ancestor);
 			if ((inherited != null || inheritedExtend != null) && !hasConstructor(ancestor)) {
@@ -501,22 +500,8 @@ class RubyMemberNames {
 		if (entry.params == null || entry.params.length == 0) {
 			return null;
 		}
-		var path = ExprTools.toString(entry.params[0]);
-		var candidates = [path];
-		if (path.indexOf(".") == -1 && owner.module != null && owner.module != "") {
-			candidates.push(owner.module + "." + path);
-		}
-		for (candidate in candidates) {
-			// Context.getType throws for a path that names no type.
-			var resolved = try Context.getType(candidate) catch (_:haxe.Exception) null;
-			switch (resolved) {
-				case null:
-				case TInst(ref, _):
-					return ref.get();
-				case _:
-			}
-		}
-		return null;
+		var path = TypeNames.pathOf(entry.params[0]);
+		return path == null ? null : TypeNames.metadataClass(path, owner);
 	}
 
 	/** The static member that this compiled class defines as the Ruby class method `new`, or null. **/
@@ -550,7 +535,7 @@ class RubyMemberNames {
 			if (current.constructor != null) {
 				return true;
 			}
-			current = current.superClass == null ? null : current.superClass.t.get();
+			current = current.superClass == null ? null : RubyTypeSnapshots.classOf(current.superClass.t);
 		}
 		return false;
 	}
@@ -609,7 +594,7 @@ class RubyMemberNames {
 		// type and a call through this type must reach one Ruby method.
 		var parents:Array<ClassType> = [];
 		if (classType.superClass != null) {
-			parents.push(classType.superClass.t.get());
+			parents.push(RubyTypeSnapshots.classOf(classType.superClass.t));
 		}
 		if (classType.isInterface && classType.interfaces != null) {
 			for (extended in classType.interfaces) {
@@ -736,7 +721,55 @@ class RubyMemberNames {
 				assign(candidate.haxeName, isReserved ? spelling + "_" : spelling, candidate.pos, false);
 			}
 		}
+		listNativeNames(fields, declared, table, reflected);
 		listAccessorsOfRenamedMembers(table, reflected);
+	}
+
+	/**
+		Lists the names that reflection must know for a `@:native` member. Haxe
+		stores such a field under its native name, and every target finds it by
+		that name only. This target also lists it by its Haxe name
+		(`Type.getInstanceFields`, `Reflect.fields`), so that name must find the
+		member too: else `haxe.Json.stringify` writes null for it, and
+		`Reflect.copy` and `haxe.Serializer` leave it out.
+
+		A native name wins over the Haxe name of another member, as in Haxe. A
+		name is listed only when the run-time conversion gives another Ruby
+		name (`rubyFn` would become `ruby_fn`).
+
+		Limit: a method with a Ruby name such as `ready?` or `save!` is not
+		listed. The runtime reads, writes, and deletes a member by name through
+		`@name`, and Ruby has no such variable name. A variable with a function
+		type and a `dynamic` method are not listed either: `Reflect.fields` would
+		name them, and `haxe.Serializer`, which stops at a function, would refuse
+		an object that 1.x serializes.
+	**/
+	static function listNativeNames(fields:Array<ClassField>, declared:Map<String, String>, table:Map<String, String>, reflected:Map<String, String>):Void {
+		for (field in fields) {
+			if (nativeName(field) == null || !declared.exists(field.name) || isInlineVar(field) || !PLAIN_NAME.match(field.name) || holdsFunction(field)) {
+				continue;
+			}
+			var sourceName = sourceNameOf(field);
+			for (name in [field.name, sourceName]) {
+				if ((name == field.name || !table.exists(name)) && RubyNaming.toMethodName(name) != table.get(field.name)) {
+					reflected.set(name, table.get(field.name));
+				}
+			}
+		}
+	}
+
+	static function holdsFunction(field:ClassField):Bool {
+		return switch (field.kind) {
+			case FMethod(kind): kind == MethDynamic;
+			case FVar(_, _): haxe.macro.TypeTools.follow(field.type).match(TFun(_, _));
+		}
+	}
+
+	static final PLAIN_NAME = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
+
+	/** True for a `static inline var`: every use has its value, so it has no Ruby member. **/
+	public static function isInlineVar(field:ClassField):Bool {
+		return field.kind.match(FVar(AccInline, _));
 	}
 
 	/**
@@ -762,13 +795,13 @@ class RubyMemberNames {
 	static function implementedInterfaces(classType:ClassType, out:Array<ClassType>):Array<ClassType> {
 		if (classType.interfaces != null) {
 			for (implemented in classType.interfaces) {
-				var target = implemented.t.get();
+				var target = RubyTypeSnapshots.classOf(implemented.t);
 				out.push(target);
 				implementedInterfaces(target, out);
 			}
 		}
 		if (!classType.isInterface && classType.superClass != null) {
-			implementedInterfaces(classType.superClass.t.get(), out);
+			implementedInterfaces(RubyTypeSnapshots.classOf(classType.superClass.t), out);
 		}
 		return out;
 	}
@@ -791,7 +824,7 @@ class RubyMemberNames {
 	static function externAncestorName(classType:ClassType, haxeName:String):Null<String> {
 		var parent = classType.superClass;
 		while (parent != null) {
-			var ancestor = parent.t.get();
+			var ancestor = RubyTypeSnapshots.classOf(parent.t);
 			if (ancestor.isExtern) {
 				var declared = externMemberName(ancestor, haxeName);
 				if (declared != null) {

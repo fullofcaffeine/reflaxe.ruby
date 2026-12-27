@@ -195,17 +195,24 @@ class RubyValueTailLowering {
 	static function tail(expr:TypedExpr, lower:RubyValueTailLowerer):Array<RubyStatement> {
 		return switch (expr.expr) {
 			case TUnop(OpIncrement | OpDecrement, true, _):
-				RubyPlaceLowering.blockValue([], lower.expr(expr));
+				[
+					for (statement in RubyPlaceLowering.blockValue([], lower.expr(expr)))
+						RubySourceMap.at(expr, statement)
+				];
 			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, null):
 				body(inner, lower);
 			case TBlock(exprs):
 				block(exprs, lower, _ -> lower.body(expr));
 			case TIf(cond, eThen, eElse) if (eElse != null):
-				[RubyIfStmt(lower.expr(cond), body(eThen, lower), body(eElse, lower))];
+				[
+					RubySourceMap.at(expr, RubyIfStmt(lower.expr(cond), body(eThen, lower), body(eElse, lower)))
+				];
 			case TSwitch(switchExpr, cases, edef):
-				[RubyExprStatement(switchValue(switchExpr, cases, edef, lower))];
+				[
+					RubySourceMap.at(expr, RubyExprStatement(switchValue(switchExpr, cases, edef, lower)))
+				];
 			case TTry(tryExpr, catches):
-				[RubyExprStatement(tryValue(tryExpr, catches, lower))];
+				[RubySourceMap.at(expr, RubyExprStatement(tryValue(tryExpr, catches, lower)))];
 			case _:
 				lower.body(expr);
 		}

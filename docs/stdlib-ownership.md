@@ -169,6 +169,12 @@ their handle state across calls. Ruby permits reopening the existing `Sys`
 class to own those constants, so this does not require a parallel filesystem
 runtime or `HXRuby` wrappers.
 
+`FileSystem.isDirectory` of a path that does not exist throws, as `stat`,
+`readDirectory`, and `fullPath` do. The API of Haxe says so, and the Java and C#
+targets agree. The interpreter, Python, PHP, Lua, and HashLink return `false`.
+Ruby's own `File.directory?` returns `false` too, so this is a decision and not
+a side effect. Call `FileSystem.exists` first when the path can be missing.
+
 A root std type must not reopen a constant that Ruby already defines with
 other behavior. Haxe `Math` and `Date` are therefore written as `HxMath`
 (`hx_math.rb`) and `HxDate` (`hx_date.rb`) in every output mode; the rule is in

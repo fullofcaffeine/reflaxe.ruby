@@ -4,6 +4,7 @@ package reflaxe.ruby.compiler;
 import haxe.macro.Context;
 import haxe.macro.Expr.Position;
 #end
+import rails.macros.RailsDiagnosticCodes;
 import reflaxe.ruby.naming.RubyNaming;
 
 /**
@@ -39,8 +40,10 @@ import reflaxe.ruby.naming.RubyNaming;
 	have the name of a Ruby standard library feature (`uri.rb`, `set.rb`,
 	`json.rb`): `outputFileName` gives those files an `hx_` prefix.
 
-	`claimGenerated` protects the files that the compiler writes at the output
-	root without a Haxe type (`hx_loader.rb`, `run.rb`).
+	`refuseGeneratedPath` and `refuseSecondArtifact` protect the files that are
+	not type files: the ones that the compiler writes itself (`hx_loader.rb`,
+	`run.rb`, the hxruby runtime, Rails initializers) and Rails artifacts such
+	as ERB templates. `RubyCompiler` calls them for the complete write plan.
 
 	`claim` is the per-output allocator for types: each Ruby file and each Ruby
 	constant belongs to one Haxe type. Two types that map to one of them
@@ -142,10 +145,90 @@ class RubyOutputLayout {
 		"zlib"
 	];
 
+	/**
+		Files of the standard library and bundled gems of Ruby 3.3 and 3.4 that a
+		generated file can also be, by directory (`""` is the root). A root name of
+		`RUBY_STDLIB_FEATURES` is not repeated, because `outputFileName` avoids it.
+
+		A packaged type keeps such a path for all of 1.x: `net.Http` is written to
+		`net/http.rb`, and Ruby code can require it by that name. `hidesLibraryFile`
+		finds it, and the loader then puts the output directory last on the load
+		path, not first. The files of tools (irb, rdoc, bundler) are not listed.
+	**/
+	static final RUBY_LIBRARY_FILES = ["" => "continuation date_core kconv mutex_m optionparser rexml",
+		"bigdecimal" => "jacobian ludcmp math math/erf math/gamma newton util",
+		"cgi" => "cookie core escape html session session/pstore util",
+		"csv" => "core_ext/array core_ext/string fields_converter input_record_separator parser row table version writer",
+		"digest" => "bubblebabble loader md5 rmd160 sha1 sha2 sha2/loader version",
+		"drb" => "acl drb eq extserv extservm gw invokemethod observer ssl timeridconv unix version weakidconv",
+		"erb" => "compiler def_method escape util version",
+		"fiddle" => "closure cparser ffi_backend function import pack struct types value version",
+		"forwardable" => "impl",
+		"io" => "console console/size nonblock wait",
+		"json" => "add/bigdecimal add/complex add/core add/date add/date_time add/exception add/ostruct add/range add/rational add/regexp " +
+		"add/set add/struct add/symbol add/time common ext ext/generator ext/generator/state ext/parser generic_object version",
+		"logger" => "errors formatter log_device period severity version",
+		"matrix" => "eigenvalue_decomposition lup_decomposition version",
+		"minitest" => "assertions autorun benchmark bisect complete compress error_on_warning expectations find_minimal_combination hell " +
+		"manual_plugins mock parallel path_expander pride pride_plugin server server_plugin spec sprint sprint_plugin test " + "test_task unit",
+		"net" => "ftp http http/backward http/exceptions http/generic_request http/header http/proxy_delta http/request http/requests "
+		+ "http/response http/responses http/status https imap imap/authenticators imap/command_data imap/config "
+		+ "imap/config/attr_accessors imap/config/attr_inheritance imap/config/attr_type_coercion "
+		+ "imap/config/attr_version_defaults imap/connection_state imap/data_encoding imap/data_lite "
+		+ "imap/deprecated_client_options imap/errors imap/esearch_result imap/fetch_data imap/flags imap/response_data "
+		+ "imap/response_parser imap/response_parser/parser_utils imap/response_reader imap/sasl imap/sasl/anonymous_authenticator "
+		+ "imap/sasl/authentication_exchange imap/sasl/authenticators imap/sasl/client_adapter imap/sasl/cram_md5_authenticator "
+		+ "imap/sasl/digest_md5_authenticator imap/sasl/external_authenticator imap/sasl/gs2_header imap/sasl/login_authenticator "
+		+ "imap/sasl/oauthbearer_authenticator imap/sasl/plain_authenticator imap/sasl/protocol_adapters imap/sasl/scram_algorithm "
+		+ "imap/sasl/scram_authenticator imap/sasl/stringprep imap/sasl/xoauth2_authenticator imap/sasl_adapter imap/search_result "
+		+ "imap/sequence_set imap/stringprep imap/stringprep/nameprep imap/stringprep/saslprep imap/stringprep/saslprep_tables "
+		+ "imap/stringprep/tables imap/stringprep/trace imap/uidplus_data imap/utils imap/vanished_data pop protocol smtp "
+		+ "smtp/auth_cram_md5 smtp/auth_login smtp/auth_plain smtp/auth_xoauth2 smtp/authenticator",
+		"objspace" => "trace",
+		"open3" => "version",
+		"openssl" => "asn1 bn buffering cipher digest hmac marshal pkcs5 pkey ssl version x509",
+		"optparse" => "ac date kwargs shellwords time uri version",
+		"psych" => "class_loader coder core_ext exception handler handlers/document_stream handlers/recorder json/ruby_events json/stream "
+		+ "json/tree_builder json/yaml_events nodes nodes/alias nodes/document nodes/mapping nodes/node nodes/scalar "
+		+ "nodes/sequence nodes/stream omap parser scalar_scanner set stream streaming syntax_error tree_builder versions visitors "
+		+ "visitors/depth_first visitors/emitter visitors/json_tree visitors/to_ruby visitors/visitor visitors/yaml_tree y",
+		"racc" => "compat debugflags exception grammar grammarfileparser info iset logfilegenerator parser parserfilegenerator sourcetext " +
+		"state statetransitiontable static",
+		"rake" => "application backtrace clean cloneable cpu_counter default_loader dsl_definition early_time ext/core ext/string "
+		+ "file_creation_task file_list file_task file_utils file_utils_ext invocation_chain invocation_exception_mixin late_time "
+		+ "linked_list loaders/makefile multi_task name_space options packagetask phony private_reader promise pseudo_status "
+		+ "rake_module rake_test_loader rule_recursion_overflow_error scope task task_argument_error task_arguments task_manager "
+		+ "tasklib testtask thread_history_display thread_pool trace_output version win32",
+		"random" => "formatter",
+		"rbconfig" => "sizeof",
+		"rexml" => "attlistdecl attribute cdata child comment doctype document dtd/attlistdecl dtd/dtd dtd/elementdecl dtd/entitydecl "
+		+ "dtd/notationdecl element encoding entity formatters/default formatters/pretty formatters/transitive functions "
+		+ "instruction light/node namespace node output parent parseexception parsers/baseparser parsers/lightparser "
+		+ "parsers/pullparser parsers/sax2parser parsers/streamparser parsers/treeparser parsers/ultralightparser "
+		+ "parsers/xpathparser quickpath rexml sax2listener security source streamlistener text undefinednamespaceexception "
+		+ "validation/relaxng validation/validation validation/validationexception xmldecl xmltokens xpath xpath_parser",
+		"rinda" => "rinda ring tuplespace",
+		"ripper" => "core filter lexer sexp",
+		"set" => "sorted_set",
+		"strscan" => "strscan",
+		"syslog" => "logger",
+		"test" => "unit unit/assertions unit/attribute unit/autorunner unit/collector unit/collector/descendant unit/collector/dir "
+		+ "unit/collector/load unit/collector/objectspace unit/collector/xml unit/color unit/data unit/diff unit/error "
+		+ "unit/failure unit/fixture unit/notification unit/omission unit/pending unit/priority unit/runner/console "
+		+ "unit/runner/emacs unit/runner/xml unit/testcase unit/testresult unit/testsuite unit/ui/console/outputlevel "
+		+ "unit/ui/console/testrunner unit/ui/emacs/testrunner unit/ui/testrunner unit/ui/testrunnermediator "
+		+ "unit/ui/testrunnerutilities unit/ui/xml/testrunner unit/util/backtracefilter unit/util/observable unit/util/output "
+		+ "unit/util/procwrapper unit/version unit/warning",
+		"uri" => "common file ftp generic http https ldap ldaps mailto rfc2396_parser rfc3986_parser version ws wss",
+		"yaml" => "dbm store"
+	];
+
 	#if (macro || reflaxe_runtime)
 	static var claimedPaths:Map<String, String> = [];
 	static var claimedConstants:Map<String, String> = [];
-	static var claimedPositions:Map<String, Position> = [];
+
+	/** The Ruby constant that each claimed file defines first. **/
+	static var constantsByPath:Map<String, String> = [];
 
 	/**
 		While true, `claim` records nothing. Rails mode sets it while a Haxe std
@@ -159,8 +242,13 @@ class RubyOutputLayout {
 	public static function reset():Void {
 		claimedPaths = [];
 		claimedConstants = [];
-		claimedPositions = [];
+		constantsByPath = [];
 		claimsSuspended = false;
+	}
+
+	/** The Ruby constant of the type in file `path`, or null when no type claimed it. **/
+	public static function constantOf(path:String):Null<String> {
+		return constantsByPath.get(path);
 	}
 
 	/**
@@ -192,30 +280,68 @@ class RubyOutputLayout {
 		}
 		claimedPaths.set(path, typeName);
 		claimedConstants.set(constantPath, typeName);
-		claimedPositions.set(path, pos);
+		constantsByPath.set(path, constantPath);
 	}
 
 	/**
-		Stops the build when a Haxe type owns `path`, a file that the compiler
-		writes itself (`role` says what it is). The loader and `run.rb` are
-		written when the build ends, after every type has claimed its file, so
-		one check there sees all of them. Before this check the generated file
-		silently replaced the file of the type.
+		Stops the build when the Ruby file of Haxe type `owner` is a file that
+		the compiler writes itself. The output boundary calls this for each such
+		file, before the first write. Before this check the file of the type was
+		replaced without a message.
 	**/
-	public static function claimGenerated(path:String, role:String):Void {
-		var owner = claimedPaths.get(path);
-		if (owner != null) {
-			Context.error("Type `"
-				+ owner
-				+ "` compiles to the Ruby file `"
-				+ path
-				+ "`, but the compiler writes "
-				+ role
-				+ " to that file. Rename the type, or give it a different Ruby name with @:native(\"...\").",
-				claimedPositions.get(path));
+	public static function refuseGeneratedPath(path:String, owner:String, pos:Position):Void {
+		Context.error(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.OUTPUT_PATH_COLLISION)
+			+ "Type `"
+			+ owner
+			+ "` compiles to the Ruby file `"
+			+ path
+			+ "`, but the compiler writes "
+			+ generatedRole(path)
+			+ " to that file. Rename the type, or give it a different Ruby name with @:native(\"...\").",
+			pos);
+	}
+
+	/**
+		Stops the build when two Rails artifacts write different text to `path`,
+		for example two `@:railsTemplate` classes with one template path. Before
+		this check only one of them reached the disk. `first` and `second` are
+		the manifest sources (`@:railsTemplate views.Show`), or null.
+	**/
+	public static function refuseSecondArtifact(path:String, first:Null<String>, second:Null<String>, pos:Position):Void {
+		Context.error(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.OUTPUT_PATH_COLLISION)
+			+ (second == null ? "The compiler" : "`" + second + "`")
+			+ " writes `"
+			+ path
+			+ "`, but "
+			+ (first == null ? "the compiler" : "`" + first + "`")
+			+ " already writes that file, so one of the two would be lost. Give one of them another path.",
+			pos);
+	}
+
+	/** Says what the compiler writes to `path`, a file without a Haxe type. **/
+	static function generatedRole(path:String):String {
+		if (path == RubyStaticInitOrder.LOADER_FILE) {
+			return "the loader of the generated files";
 		}
+		if (path == RubyStaticInitOrder.RUNNER_FILE) {
+			return "the runner that calls Main.main";
+		}
+		if (StringTools.startsWith(path, "config/initializers/")) {
+			return "a Rails initializer";
+		}
+		return StringTools.startsWith(path, "hxruby/") || path.indexOf("/hxruby/") != -1 ? "the hxruby runtime" : "a generated Rails file";
 	}
 	#end
+
+	/** The first of the output files `paths` that Ruby code would load in place of a file of Ruby's own libraries, or null. **/
+	static function hidesLibraryFile(paths:Array<String>):Null<String> {
+		return Lambda.find(paths, path -> {
+			var slash = path.indexOf("/");
+			var names = RUBY_LIBRARY_FILES.get(slash == -1 ? "" : path.substr(0, slash));
+			names != null
+			&& names.split(" ").contains(path.substring(slash + 1, path.length - 3));
+		});
+	}
 
 	/**
 		Returns the first lines of the loader (or of a Rails `run.rb`): the
@@ -227,11 +353,20 @@ class RubyOutputLayout {
 		rooted output (`-D reflaxe_ruby_namespace_root`): a library must not
 		put generically named files (`std.rb`, `type.rb`) in front of the
 		host's own features, or of another output's.
+
+		The directory goes first on the load path. When one of the output files
+		`paths` has the name of a Ruby library file (`net/http.rb`), it goes last,
+		so `require "net/http"` in the runtime, in a gem, or in the host still
+		loads Ruby's library.
 	**/
-	public static function runnerPrelude(requires:Array<String>, quote:String->String, onLoadPath:Bool):Array<String> {
+	public static function runnerPrelude(requires:Array<String>, quote:String->String, onLoadPath:Bool, paths:Array<String>):Array<String> {
 		var lines = ["# Generated by reflaxe.ruby"];
 		if (onLoadPath) {
-			lines.push("$LOAD_PATH.unshift(__dir__)");
+			var hidden = hidesLibraryFile(paths);
+			if (hidden != null) {
+				lines.push("# Ruby has a library file named " + hidden + " too. This directory is last on the load path, so `require` finds Ruby's file.");
+			}
+			lines.push(hidden == null ? "$LOAD_PATH.unshift(__dir__)" : "$LOAD_PATH.push(__dir__)");
 		}
 		for (value in requires) {
 			lines.push("require " + quote(value));

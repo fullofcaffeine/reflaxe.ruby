@@ -12,22 +12,9 @@ import models.Todo;
 import models.User;
 import rails.macros.RoutesDsl.*;
 
-// Haxe-owned Rails routes for the todoapp.
-//
-// Demonstrates: greenfield RailsHx route source of truth through `@:railsRoutes`
-// and the canonical `static final routes = { ... }` declaration host.
-// Type safety: `to(TodosController, index)` and the `only` actions validate the
-// controller/action references at Haxe compile time; `resources(Todo, ...)`
-// derives the Rails resource name from typed model metadata.
-// IntelliSense: editors should complete controller classes, action identifiers,
-// model classes, and the RoutesDsl calls from this file.
-// Ruby/Rails output: ordinary `config/routes.rb`; route helper externs remain
-// generated from Rails output in `Routes.hx`.
-//
-// Try it: change `to(TodosController, completed)` to
-// `to(TodosController, completd)` and recompile. Haxe fails with
-// `to references missing controller action "completd"`. Rails reports
-// `ActionNotFound` only when someone requests the URL.
+// Try it: change `to(TodosController, completed)` to `to(TodosController,
+// completd)`. Haxe stops with `to references missing controller action
+// "completd"`. Rails reports `ActionNotFound` when a user opens the URL.
 @:railsRoutes
 class AppRoutes {
 	static final routes = {

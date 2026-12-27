@@ -540,7 +540,7 @@ class OutputManager {
 			outputMetadata.filesGenerated = outputFiles;
 		}
 
-		sys.io.File.saveContent(generatedFilesPath(), haxe.Json.stringify(outputMetadata, "\t") + "\n");
+		AtomicFile.save(generatedFilesPath(), haxe.io.Bytes.ofString(haxe.Json.stringify(outputMetadata, "\t") + "\n"));
 	}
 }
 

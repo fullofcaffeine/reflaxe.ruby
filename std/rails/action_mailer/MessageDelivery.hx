@@ -7,9 +7,10 @@ package rails.action_mailer;
 	Rails object. The methods below keep Haxe call sites typed while lowering to
 	ordinary Rails delivery methods. `deliverLater()` is the ActionMailer seam
 	into ActiveJob; Rails still owns the concrete delivery job class, while Haxe
-	gets a typed enqueue handle instead of `Dynamic`.
+	gets a typed enqueue handle instead of `Dynamic`. The readers of the built
+	mail (`subject()`, `to()`, `htmlPart()`) come from `MailMessage`.
  */
-class MessageDelivery {
+class MessageDelivery extends MailMessage {
 	@:native("deliver_now")
 	public function deliverNow():Dynamic {
 		return null;

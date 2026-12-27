@@ -2,6 +2,7 @@ package routes;
 
 import controllers.admin.ReportsController as AdminReportsController;
 import controllers.billing.InvoicesController as BillingInvoicesController;
+import exports.ExportsController;
 import models.billing.Invoice;
 import rails.macros.RoutesDsl.*;
 
@@ -16,11 +17,13 @@ import rails.macros.RoutesDsl.*;
 // Rails-owned code finds the route too. The model's table is also
 // `billing_invoices`; the compiler drops the namespace prefix inside the
 // namespace and prints `resources :invoices`, not `billing_billing_invoices`. Its member routes use the singular
-// route key: `settle_billing_invoice`. The `newAction` token is the Rails
+// route key: `settle_billing_invoice` and `number_billing_invoice`. Only PUT reaches
+// `replaceNumber`. The `newAction` token is the Rails
 // `:new` action (`new_billing_invoice`).
 @:railsRoutes
 class AppRoutes {
 	static final routes = {
+		post("exports", to(ExportsController, create));
 		namespace("admin", {
 			resources(resourceName("reports"), AdminReportsController, {only: [index]});
 		});
@@ -28,6 +31,7 @@ class AppRoutes {
 			resources(Invoice, BillingInvoicesController, {only: [index, newAction, create]}, {
 				member({
 					patch("settle", to(BillingInvoicesController, settle), {asName: routeName("settle")});
+					put("number", to(BillingInvoicesController, replaceNumber), {asName: routeName("number")});
 				});
 			});
 		});

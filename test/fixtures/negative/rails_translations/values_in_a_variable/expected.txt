@@ -1,0 +1,2 @@
+compile fails
+Main.hx:6: characters 33-39 : [RHX2059] The values of a text must be an object literal, such as `({count: todos.length})`, because each one becomes a keyword argument of `t`.

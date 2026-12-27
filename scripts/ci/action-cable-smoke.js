@@ -167,7 +167,13 @@ if (!/\n  def appear\(\)[\s\S]*\n  private\n/.test(callbacksRuby)) {
   fail("PresenceChannel lost its public action appear.");
 }
 
+const roomRuby = readFileSync(join(callbacksOutputDir, "app", "channels", "room_presence_channel.rb"), "utf8");
+if (!roomRuby.includes("class RoomPresenceChannel < PresenceChannel\n")) {
+  fail("A channel that extends another channel lost its parent.");
+}
+
 assertNamespacedChannelNameParity();
+assertNamespacedChannelNameParity("Watch::LogChannel");
 
 const mainRuby = readFileSync(join(outputDir, "app", "lib", "railshx", "generated", "main.rb"), "utf8");
 if (!/TodosChannel\.announce\("open", "Typed cable payload"\)/.test(mainRuby)) {
@@ -218,6 +224,62 @@ for (const [main, expected] of [
     process.stdout.write(result.stdout);
     process.stderr.write(result.stderr);
     fail(`${main} did not fail with its expected channel-test diagnostic.`);
+  }
+}
+
+// The metadata of a test names its channel or connection. The compiler reads it
+// after typing, when the imports of the file no longer apply. An imported name
+// once ended the compile with "Uncaught exception Type not found". The names in
+// `test_haxe` are full paths, so these fixtures use the imports.
+for (const [main, names, unknown] of [
+  ["ImportedOwnerNamesMain", ["TodosChannel", "ApplicationCableConnection"], null],
+  ["AliasedOwnerNamesMain", ["Renamed", "RenamedConnection"], null],
+  ["UnknownChannelMain", ["TodoChannel", "ApplicationCableConnection"], "TodoChannel"],
+  ["UnknownConnectionMain", ["TodosChannel", "channels.CableConnection"], "channels.CableConnection"],
+]) {
+  const lines = [
+    "import channels.ApplicationCableConnection;",
+    "import channels.ApplicationCableConnection as RenamedConnection;",
+    "import channels.TodosChannel;",
+    "import channels.TodosChannel as Renamed;",
+    "import channels.TodosChannel.TodoBroadcast;",
+    "import channels.TodosChannel.TodoSubscriptionParams;",
+    `@:railsChannelTest(${names[0]})`,
+    '@:railsTest("channels/imported_channel_test")',
+    "class ImportedChannelTest extends rails.test.ChannelTestCase<TodoSubscriptionParams, TodoBroadcast> {",
+    "\t@:test public function passes():Void {}",
+    "}",
+    `@:railsConnectionTest(${names[1]})`,
+    '@:railsTest("channels/imported_connection_test")',
+    "class ImportedConnectionTest extends rails.test.ConnectionTestCase {",
+    "\t@:test public function passes():Void {}",
+    "}",
+    `class ${main} {`,
+    "\tstatic function main():Void { var tests:Array<Class<Dynamic>> = [ImportedChannelTest, ImportedConnectionTest]; }",
+    "}",
+    "",
+  ];
+  writeFileSync(join(invalidChannelTestSourceDir, `${main}.hx`), lines.join("\n"));
+  const result = compileActionCable(invalidChannelTestOutputDir, { classPath: invalidChannelTestSourceDir, main, allowFailure: true });
+  const output = `${result.stdout}${result.stderr}`;
+  let problem = null;
+  if (unknown == null) {
+    const generated = (name) => join(invalidChannelTestOutputDir, "test", "generated", "channels", name);
+    if (result.status !== 0) {
+      problem = "did not compile";
+    } else if (!readFileSync(generated("imported_channel_test.rb"), "utf8").includes("tests TodosChannel")
+      || !readFileSync(generated("imported_connection_test.rb"), "utf8").includes("tests ApplicationCable::Connection")) {
+      problem = "does not name the channel and the connection in Ruby";
+    }
+  } else {
+    const line = lines.findIndex((text) => text.includes(`Test(${unknown})`));
+    const position = `${main}.hx:${line + 1}: characters ${lines[line].indexOf(unknown) + 1}-`;
+    const reported = output.split("\n").some((text) => text.includes(position) && text.includes(`Type not found : ${unknown}`));
+    if (result.status === 0 || !reported || output.includes("Uncaught exception")) problem = `did not report the unknown name at ${position}`;
+  }
+  if (problem != null) {
+    process.stdout.write(output);
+    fail(`${main} ${problem}.`);
   }
 }
 
@@ -476,8 +538,10 @@ console.log("[action-cable] OK");
 // comes from a copy of that rule in rails.macros.ChannelMacro, because client
 // builds do not load the Ruby compiler classpath. A subscription only reaches
 // the channel when both agree, so one namespaced channel is compiled both ways.
-function assertNamespacedChannelNameParity() {
+function assertNamespacedChannelNameParity(native = null) {
   const sourceDir = join(jsWorkDir, "namespaced_channel_src");
+  const expected = native ?? "AdminArea::AuditChannel";
+  const file = native === null ? "admin_area/audit_channel.rb" : "watch/log_channel.rb";
   const rubyOut = join(jsWorkDir, "namespaced_channel_ruby");
   const jsOut = join(jsWorkDir, "namespaced_channel.js");
   mkdirSync(join(sourceDir, "channels", "admin_area"), { recursive: true });
@@ -495,6 +559,7 @@ function assertNamespacedChannelNameParity() {
     "}",
     "",
     "@:railsChannel",
+    ...(native === null ? [] : [`@:native("${native}")`]),
     "class AuditChannel extends Channel<AuditParams, AuditBroadcast> {",
     "\tpublic function subscribed():Void {}",
     "}",
@@ -526,16 +591,16 @@ function assertNamespacedChannelNameParity() {
     "",
   ].join("\n"));
   compileActionCable(rubyOut, { classPath: sourceDir, main: "NamespacedServerMain" });
-  const channelPath = join(rubyOut, "app", "channels", "admin_area", "audit_channel.rb");
+  const channelPath = join(rubyOut, "app", "channels", file);
   if (!existsSync(channelPath)) {
-    fail("Namespaced ActionCable channel was not written to app/channels/admin_area/audit_channel.rb.");
+    fail(`Namespaced ActionCable channel was not written to app/channels/${file}.`);
   }
   const constant = /^class (\S+) < ActionCable::Channel::Base$/m.exec(readFileSync(channelPath, "utf8"))?.[1];
-  if (constant !== "AdminArea::AuditChannel") {
-    fail(`Namespaced ActionCable channel declared ${constant}, expected AdminArea::AuditChannel.`);
+  if (constant !== expected) {
+    fail(`Namespaced ActionCable channel declared ${constant}, expected ${expected}.`);
   }
   run("haxe", ["-cp", join(root, "std"), "-cp", sourceDir, "-main", "NamespacedClientMain", "-js", jsOut, "--dce=full"]);
-  if (!readFileSync(jsOut, "utf8").includes(`channel: "${constant}"`)) {
+  if (!readFileSync(jsOut, "utf8").includes(`channel : "${constant}"`)) {
     fail(`ActionCable client channel name does not match the server constant ${constant}; keep ChannelMacro in step with RailsArtifactNamespace.`);
   }
 }
@@ -635,8 +700,8 @@ function compileClient(options = {}) {
   const js = readFileSync(outFile, "utf8");
   for (const expected of [
     "ActionCable.createConsumer()",
-    'consumer.subscriptions.create(Object.assign({ channel: "TodosChannel" },',
-    "subscription.perform(\"ping\", { title : \"client ping\"})",
+    'consumer.subscriptions.create(Object.assign({ channel : "TodosChannel"},',
+    "subscription.perform(\"ping\",{ title : \"client ping\"})",
     "TodosChannel",
     "received",
   ]) {
@@ -644,7 +709,7 @@ function compileClient(options = {}) {
       fail(`ActionCable JS client output missing ${expected}`);
     }
   }
-  for (const forbidden of ["channels_TodosChannel", "rails_action_$cable_ChannelRef", "Object.assign({ channel: channel }, params)"]) {
+  for (const forbidden of ["channels_TodosChannel", "rails_action_$cable_ChannelRef", "Object.assign({ channel : channel}, params)"]) {
     if (js.includes(forbidden)) {
       fail(`ActionCable JS client output leaked a server class, wrapper, or unchecked channel seam: ${forbidden}`);
     }
@@ -653,7 +718,7 @@ function compileClient(options = {}) {
     "global.ActionCable = {",
     "  createConsumer: function() {",
     "    return { subscriptions: { create: function(identifier, callbacks) {",
-    "      if (identifier.channel !== 'TodosChannel' || identifier.listId !== 'open') throw new Error('typed identifier mismatch');",
+    "      if (identifier.channel !== 'TodosChannel' || identifier.list_id !== 'open' || 'listId' in identifier) throw new Error('typed identifier mismatch');",
     "      if (typeof callbacks.received !== 'function') throw new Error('typed callback missing');",
     "      callbacks.received({ title: 'runtime', completed: false });",
     "      return { perform: function(action, data) {",
@@ -665,11 +730,40 @@ function compileClient(options = {}) {
     `require(${JSON.stringify(outFile)});`,
   ].join("\n");
   run("node", ["-e", nodeProbe]);
-  compileGenesClient(srcDir);
+  // An importmap sets no global, so an app with one lets the client import the module of Rails.
+  const cableImport = 'import * as ActionCableRuntime from "@rails/actioncable"';
+  if (compileGenesClient(srcDir).includes("@rails/actioncable")) {
+    fail("ActionCable Genes client must use the global ActionCable without -D reflaxe_ruby_actioncable_import.");
+  }
+  if (!compileGenesClient(srcDir, ["-D", "reflaxe_ruby_actioncable_import"]).includes(cableImport)) {
+    fail(`ActionCable Genes client must write ${cableImport} with -D reflaxe_ruby_actioncable_import.`);
+  }
+  checkParamKeys();
   return result;
 }
 
-function compileGenesClient(srcDir) {
+// The browser sends each param under the name that the compiled channel reads.
+// The rule is in `std` and in the compiler, because a client build has no compiler.
+function checkParamKeys() {
+  writeFileSync(join(jsWorkDir, "ParamKeys.hx"), [
+    "@:access(rails.action_cable)",
+    "class ParamKeys {",
+    "\tstatic function main():Void {",
+    '\t\tfor (name in ["roomId", "id", "userID", "HTMLPage", "htmlBody2Text", "room_id", "aB", "x2Y", "ABTest"]) {',
+    "\t\t\tvar sent = rails.action_cable.SubscriptionParams.railsKey(name);",
+    "\t\t\tvar read = reflaxe.ruby.naming.RubyNaming.toSnakeCase(name);",
+    '\t\t\tif (sent != read) throw name + ": the browser sends " + sent + ", and the channel reads " + read;',
+    "\t\t}",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  run("haxe", ["-cp", jsWorkDir, "-cp", join(root, "std"), "-cp", join(root, "src"), "-D", "reflaxe_runtime", "-main", "ParamKeys", "-js", join(jsWorkDir, "param_keys.js")]);
+  run("node", [join(jsWorkDir, "param_keys.js")]);
+}
+
+/** Returns the JavaScript of `rails.action_cable.Consumer`. **/
+function compileGenesClient(srcDir, defines = []) {
   const outDir = join(jsWorkDir, "genes");
   const outFile = join(outDir, "_cable_client_tmp.js");
   mkdirSync(outDir, { recursive: true });
@@ -682,6 +776,7 @@ function compileGenesClient(srcDir) {
     "js-es=6",
     "--macro",
     "genes.Generator.use()",
+    ...defines,
     "-cp",
     join(root, "examples", "action_cable"),
     "-cp",
@@ -697,7 +792,7 @@ function compileGenesClient(srcDir) {
     fail("ActionCable Genes client did not emit client/TodosCableClient.js.");
   }
   const js = readFileSync(clientModule, "utf8");
-  for (const expected of ['channel: "TodosChannel"', "consumer.subscriptions.create", "payload.title"]) {
+  for (const expected of ['"channel": "TodosChannel"', "consumer.subscriptions.create", "payload.title"]) {
     if (!js.includes(expected)) {
       fail(`ActionCable Genes client output missing ${expected}`);
     }
@@ -705,6 +800,7 @@ function compileGenesClient(srcDir) {
   if (existsSync(join(outDir, "channels", "TodosChannel.js")) || js.includes("ChannelRef")) {
     fail("ActionCable Genes client emitted the server channel or a ChannelRef runtime wrapper.");
   }
+  return readFileSync(join(outDir, "rails", "action_cable", "Consumer.js"), "utf8");
 }
 
 function compileGenericChannelClient() {
@@ -742,7 +838,7 @@ function compileGenericChannelClient() {
     "--dce=full",
   ]);
   const js = readFileSync(outFile, "utf8");
-  for (const expected of ['channel: "GenericChannel"', "roomId", "payload.title"]) {
+  for (const expected of ['channel : "GenericChannel"', "roomId", "payload.title"]) {
     if (!js.includes(expected)) {
       fail(`Generic-base ActionCable client output missing ${expected}`);
     }
@@ -1168,6 +1264,7 @@ end
   // when Rails subscribes and unsubscribes, a client cannot perform them, and
   // the Haxe call on another receiver reaches the private method.
   writeFile("test/channels/presence_channel_test.rb", `require "test_helper"
+require Rails.root.join("app/channels/application_channel")
 require Rails.root.join("app/channels/presence_channel")
 
 class PresenceChannelTest < ActionCable::Channel::TestCase
@@ -1200,6 +1297,28 @@ class PresenceChannelTest < ActionCable::Channel::TestCase
 
     assert_equal [{"event" => "joined"}, {"event" => "joined"}], transmissions
     assert_raises(NoMethodError) { subscription.subscribed }
+  end
+end
+`);
+
+  // The parent of RoomPresenceChannel is a channel, and the parent of
+  // PresenceChannel is a class without @:railsChannel.
+  writeFile("test/channels/room_presence_channel_test.rb", `require "test_helper"
+require Rails.root.join("app/channels/application_channel")
+require Rails.root.join("app/channels/presence_channel")
+require Rails.root.join("app/channels/room_presence_channel")
+
+class RoomPresenceChannelTest < ActionCable::Channel::TestCase
+  tests RoomPresenceChannel
+
+  test "a channel runs the methods of its Haxe parents" do
+    subscribe
+
+    assert_equal [{"event" => "joined"}, {"event" => "room"}], transmissions
+    assert_equal ["appear"], RoomPresenceChannel.action_methods.to_a
+
+    perform :appear
+    assert_equal({"event" => "appeared"}, transmissions.last)
   end
 end
 `);

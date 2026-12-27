@@ -445,6 +445,12 @@ The adoption inventory records the Devise modules and scope facts separately;
 there is no `@:deviseExtern` authoring API. The typed contract must not cause
 RailsHx to regenerate the Rails-owned model.
 
+An `extern` user can also be a `@:railsModel("users")` contract with columns.
+The generated auth calls are then the same Ruby as for a Haxe-owned user. Do
+not put `@:devise` on it: the `devise` line belongs in `app/models/user.rb`.
+The compiler still checks the module schema, and reports the metadata as
+`RHX2046`.
+
 Known Devise modules should be represented as typed specs:
 
 ```haxe

@@ -1,0 +1,2 @@
+compile fails
+Main.hx:7: characters 17-22 : [RHX2031] aroundDeliver method NoteMailer.check must take the mail delivery as its block: declare it as `@:rubyBlockArg function check(delivery:Void->Void):Void` and call delivery() where the delivery runs.

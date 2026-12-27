@@ -3,6 +3,8 @@
 const { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } = require("node:fs");
 const { dirname, join, relative, resolve, sep } = require("node:path");
 const { reflaxeCandidates, spawnBounded } = require("./lib/haxe-compile");
+const { unreachableRuntimeUses } = require("./lib/runtime-reach");
+const { appSourcesArgs, todoappSourcesArgs } = require("../rails/lib/todoapp-sources");
 
 const root = resolve(__dirname, "..", "..");
 const update = process.env.UPDATE_SNAPSHOTS === "1";
@@ -270,7 +272,8 @@ const cases = [
     // `receiver.then { |string| ... }` so the receiver is evaluated once when
     // the value is taken, and kept by `HXRuby.method_value` for
     // Reflect.compareMethods. A structure that a String or an Array can satisfy
-    // and an untyped value read their members with `HXRuby.reflect_field`. The
+    // and an untyped value read their members with `HXRuby.reflect_field`, and
+    // a call of an untyped member with `HXRuby.called_field`. The
     // source is the differential fixture, so the interpreter checks the same
     // program in both profiles.
     name: "core_method_values",
@@ -335,11 +338,11 @@ const cases = [
     ],
   },
   {
-    // The three helpers that read a structure field, chosen from its static
-    // type (RubyReflectiveFieldSemantics.reader): `value_field`,
-    // `attribute_field` for Dynamic and type parameters, and `reflect_field`
-    // for a function, a call, and an untyped member that stays a function. The source is the
-    // differential fixture.
+    // The helpers that read a structure field, chosen from its static type
+    // (RubyReflectiveFieldSemantics.reader): `value_field`, `attribute_field`
+    // for Dynamic and type parameters, `function_field` for a function, and
+    // `reflect_field` for an untyped member that stays a function. An untyped
+    // call uses `called_field`. The source is the differential fixture.
     name: "structure_reads_of_objects",
     sourceRoot: "test/differential/structure_reads_of_objects",
     files: ["main.rb"],
@@ -347,10 +350,28 @@ const cases = [
   {
     // Members of an untyped value (RubyValueReads): `attribute_field` where the
     // code needs the value (an operator, a condition, a known type, text), and
-    // `reflect_field` where it keeps, passes on, or calls the member. The source
-    // is the differential fixture.
+    // `reflect_field` where it keeps the member or passes it on. The source is
+    // the differential fixture.
     name: "untyped_value_reads",
     sourceRoot: "test/differential/untyped_value_reads",
+    files: ["main.rb"],
+  },
+  {
+    // A call without a static function type asks for a function that accepts the
+    // number of arguments (RubyFunctionCalls): `HXRuby.called_field` for a
+    // member and `HXRuby.callable` for a value. A typed call stays `.call(...)`.
+    // The source is the differential fixture.
+    name: "untyped_call_arguments",
+    sourceRoot: "test/differential/untyped_call_arguments",
+    files: ["main.rb"],
+  },
+  {
+    // A method of a structure type in a program with an object literal that fits
+    // the type: `HXRuby.method_receiver(value, "hasNext").has_next()`. Without
+    // such a literal the call is direct; the other cases show that. The source
+    // is the differential fixture.
+    name: "structure_method_literals",
+    sourceRoot: "test/differential/structure_method_literals",
     files: ["main.rb"],
   },
   {
@@ -384,6 +405,51 @@ const cases = [
     name: "static_init_order",
     sourceRoot: "test/differential/area_static_init",
     files: ["cyc_a.rb", "cyc_b.rb", "deep.rb", "early.rb", "hx_loader.rb", "machine.rb", "main.rb", "nested/helper.rb", "pair.rb", "pkg/gear.rb", "pkg/util.rb", "run.rb", "selfie.rb", "shapes.rb", "z_base.rb"],
+  },
+  {
+    // Private types whose class has a superclass: a private base class and its
+    // siblings in a module beside the class (zoo/dog_private), a private
+    // interface that the class body requires (kennel.rb), and a class file that
+    // hands over to the loader (station.rb). test:ruby-loader requires them first.
+    name: "private_type_loading",
+    sourceRoot: "test/differential/private_type_loading",
+    files: ["hx_loader.rb", "main.rb", "station.rb", "taken.rb", "zoo/dog.rb", "zoo/dog_private/animal.rb", "zoo/kennel.rb"],
+  },
+  {
+    name: "private_type_loading_rails",
+    sourceRoot: "test/differential/private_type_loading",
+    defines: ["reflaxe_ruby_rails"],
+    files: ["app/lib/railshx/generated/station.rb", "app/lib/railshx/generated/zoo/dog.rb", "app/lib/railshx/generated/zoo/kennel.rb", "run.rb"],
+  },
+  {
+    // `static function __init__`: after the static variables, with only the
+    // code of its class, and in a class without static variables.
+    name: "class_init_order",
+    sourceRoot: "test/differential/class_init_order",
+    files: ["alpha.rb", "bare.rb", "hx_loader.rb", "main.rb", "meter.rb", "shape.rb", "sub.rb", "yak.rb"],
+  },
+  {
+    // Rails output: the classes that only `__init__` needs are required in the
+    // class body, above the call.
+    name: "class_init_rails",
+    sourceRoot: "test/fixtures/rails_autoload/class_init",
+    defines: ["reflaxe_ruby_rails"],
+    files: ["app/lib/railshx/generated/a.rb", "app/lib/railshx/generated/b.rb", "app/lib/railshx/generated/base.rb"],
+  },
+  {
+    // The loader registers classes that a static initializer can reach only
+    // through an interface or an override.
+    name: "static_init_dispatch",
+    sourceRoot: "test/differential/static_init_dispatch",
+    files: ["alpha.rb", "hx_loader.rb"],
+  },
+  {
+    // Names that Zeitwerk cannot derive: the initializer, and a model named
+    // like a Ruby constant.
+    name: "rails_constant_names",
+    sourceRoot: "test/fixtures/rails_constant_names/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: ["app/jobs/interrupt.rb", "app/lib/railshx/generated/signal.rb", "app/models/process.rb", "app/models/process/step.rb", "config/initializers/railshx_constant_names.rb"],
   },
   {
     // Forty chained String calls. Lowering the receiver more than once per
@@ -521,8 +587,42 @@ const cases = [
 	      "app/lib/railshx/runtime/hxruby/maps.rb",
 	      "config/initializers/hxruby_active_record_maps.rb",
 	      "run.rb",
+	      // The list of all files, so an extra file (an autoload initializer, a legacy app/haxe_gen tree) fails.
+	      "_GeneratedFiles.json",
 	    ],
 	  },
+  {
+    // Models that compile next to the mistakes in test/fixtures/negative/rails_models:
+    // associations to a Rails-owned extern model, a model with query_constraints
+    // (Rails then derives a composite key, so an explicit foreign_key stays), static
+    // variables with free names, a constructor that only calls super (no `initialize`
+    // in Ruby) and one that only holds an initial value, the after_*_commit callbacks,
+    // and a model without columns.
+    name: "rails_model_shapes",
+    sourceRoot: "test/fixtures/rails_model_shapes/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: [
+      "app/models/columnless_note.rb",
+      "app/models/draft.rb",
+      "app/models/guarded_note.rb",
+      "app/models/note.rb",
+      "app/models/report.rb",
+      "app/models/tier.rb",
+      "app/lib/railshx/generated/main.rb",
+      "_GeneratedFiles.json",
+    ],
+  },
+  {
+    // Rails scopes with default and optional arguments, and scope bodies of
+    // more than one statement (haxe_ruby-jlqg.36). `test:active-record-model`
+    // runs the same scopes against ActiveRecord.
+    name: "rails_scope_arguments",
+    sourceRoot: "test/fixtures/active_record_result_runtime",
+    extraClassPaths: ["examples/active_record_model"],
+    includePackages: ["models"],
+    defines: ["reflaxe_ruby_rails"],
+    files: ["app/models/note.rb"],
+  },
   {
 	    name: "action_controller_params",
 	    defines: ["reflaxe_ruby_rails"],
@@ -530,6 +630,7 @@ const cases = [
 	      "app/controllers/todos_controller.rb",
 	      "app/lib/railshx/generated/main.rb",
 	      "app/lib/railshx/runtime/hxruby/core.rb",
+	      "app/models/todo.rb",
 	      "test/generated/controllers/status_assertion_haxe_test.rb",
 	      "run.rb",
 	    ],
@@ -626,6 +727,7 @@ const cases = [
 	    defines: ["reflaxe_ruby_rails"],
 	    files: [
 	      "app/controllers/mixed_controller.rb",
+	      "app/controllers/products_controller.rb",
 	      "app/lib/railshx/generated/services/typed_stats.rb",
 	      "app/lib/railshx/runtime/hxruby/core.rb",
 	      "app/views/layouts/application.html.erb",
@@ -667,6 +769,94 @@ const cases = [
     ],
   },
   {
+    // Association options: `counter_cache`, `touch`, `primary_key`, and a
+    // polymorphic association, whose id and type columns are one
+    // `t.references ..., polymorphic: true` in the model-derived migration.
+    // scripts/ci/rails-association-options-smoke.js owns the negative cases
+    // and the database run.
+    name: "rails_association_options",
+    sourceRoot: "test/fixtures/rails_association_options/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: [
+      "app/models/author.rb",
+      "app/models/comment.rb",
+      "app/models/photo.rb",
+      "app/models/post.rb",
+      "app/lib/railshx/generated/reports/comment_digest.rb",
+      "db/migrate/20260301000000_create_library.rb",
+    ],
+  },
+  {
+    // Typed queries over more than one model: joined columns and orders, left
+    // joins, grouped and total aggregates, enum map keys, subqueries, and a
+    // typed StaleObjectError. scripts/ci/rails-typed-queries-smoke.js owns the
+    // negative cases and the database run.
+    name: "rails_typed_queries",
+    sourceRoot: "test/fixtures/rails_typed_queries/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: [
+      "app/lib/railshx/generated/reports/invoice_report.rb",
+      "app/lib/railshx/generated/reports/revenue_report.rb",
+    ],
+  },
+  {
+    // <select>, radio buttons, and check boxes over rows, groups, enums, and
+    // lists (haxe_ruby-5ef1.73). scripts/ci/rails-form-choices-smoke.js renders
+    // the forms in Rails and posts them back.
+    name: "rails_form_choices",
+    sourceRoot: "test/fixtures/rails_form_choices/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    includePackages: ["views"],
+    files: [
+      "app/views/regions/_form.html.erb",
+      "app/views/regions/_list.html.erb",
+      "app/views/trips/_details.html.erb",
+      "app/views/trips/_form.html.erb",
+      "app/views/trips/_inputs.html.erb",
+      "app/views/trips/new.html.erb",
+    ],
+  },
+  {
+    // Foreign keys that Rails cannot derive from the association name, a
+    // backfill, and an old migration of a renamed column (haxe_ruby-w7fn.5,
+    // haxe_ruby-5ef1.25). scripts/ci/rails-migration-keys-smoke.js owns the
+    // negative cases and the database run.
+    name: "rails_migration_keys",
+    sourceRoot: "test/fixtures/rails_migration_keys/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: [
+      "db/migrate/20260401000000_create_blog.rb",
+      "db/migrate/20260401000002_index_note_titles.rb",
+      "db/migrate/20260401000004_add_body_to_notes.rb",
+      "db/migrate/20260401000005_name_owner_foreign_key.rb",
+    ],
+  },
+  {
+    // Every migration operation, and the migrations that compile next to the
+    // mistakes in test/fixtures/negative/rails_migrations. test:rails-integration
+    // runs the two files with exact removals and an irreversible step in Rails.
+    name: "rails_migration_operations",
+    sourceRoot: "test/fixtures/rails_migration_operations/src_haxe",
+    extraClassPaths: ["examples/todoapp_rails/src"],
+    defines: ["reflaxe_ruby_rails"],
+    files: [
+      "db/migrate/20260101000009_create_visits.rb",
+      "db/migrate/20260101000012_external_table_migration.rb",
+      "db/migrate/20260101000013_drop_table_migration.rb",
+      "db/migrate/20260101000014_snapshot_operations_migration.rb",
+      "db/migrate/20260101000016_historical_add_column_migration.rb",
+      "db/migrate/20260101000044_exact_removal_contract_migration.rb",
+      "db/migrate/20260101000045_irreversible_contract_migration.rb",
+    ],
+  },
+  {
+    // The typed Action View helpers: each one as a call and as an HHX tag.
+    name: "rails_view_helpers",
+    sourceRoot: "test/fixtures/rails_view_helpers/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: ["app/views/todos/checked_attrs.html.erb"],
+  },
+  {
     // Fields of structure-typed locals (haxe_ruby-5ef1.55): each read in ERB is
     // a method call, because the value can be a model or another Ruby object.
     // scripts/ci/component-smoke.js renders both cases in Rails and owns RHX2034.
@@ -697,7 +887,7 @@ const cases = [
   {
     // String and Array members in HHX expressions (haxe_ruby-5ef1.56): a view
     // prints the Ruby of ordinary code (`upcase`, not `to_upper_case`), and a
-    // member that Ruby has too keeps its direct call (`_direct`). Only views use
+    // member whose Ruby call is the same keeps it (`_direct`). Only views use
     // the HXRuby helpers here, so the initializer must load them.
     // scripts/ci/component-smoke.js renders these views in Rails.
     name: "rails_view_core_members",
@@ -749,6 +939,56 @@ const cases = [
     ],
   },
   {
+    // Views that printed a wrong value without an error (haxe_ruby-5ef1.60, .62,
+    // .63, and .64): core members, Float literals, objects, equality, white space
+    // in labels, helper arguments with an effect, static fields, and state
+    // changes (`_state`, with the warning RHX2037). `Std.isOfType(x, Int)` keeps
+    // the module `Int`. `_defaults` shows the default arguments of view helpers
+    // (haxe_ruby-5ef1.67): an argument that cannot be null gets no check. `_same`
+    // shows values that a view and ordinary code must share (haxe_ruby-5ef1.64):
+    // a Float that holds an Integer, a negative index, String order, and a call
+    // of an application function that must run once. scripts/ci/component-smoke.js renders these views in Rails.
+    name: "rails_view_values",
+    sourceRoot: "test/fixtures/rails_view_values/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    includePackages: ["views"],
+    files: [
+      "app/views/values/_defaults.html.erb",
+      "app/views/values/_helpers.html.erb",
+      "app/views/values/_labels.html.erb",
+      "app/views/values/_same.html.erb",
+      "app/views/values/_state.html.erb",
+      "app/views/values/_values.html.erb",
+      "config/initializers/railshx_haxe_std.rb",
+    ],
+  },
+  {
+    // Inline functions and enum constructors in view expressions
+    // (haxe_ruby-fj0j.21 and .26). scripts/ci/component-smoke.js renders these
+    // views in Rails and compares them with the Haxe interpreter.
+    name: "rails_view_inline_values",
+    sourceRoot: "test/fixtures/rails_view_inline_values/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    includePackages: ["views"],
+    files: [
+      "app/views/inline/_enums.html.erb",
+      "app/views/inline/_functions.html.erb",
+    ],
+  },
+  {
+    // Literal text in raw-text elements such as `<script>`, which must stay text
+    // for ERB and must reach the browser unchanged (haxe_ruby-fj0j.14 and .22).
+    // scripts/ci/component-smoke.js renders these views in Rails.
+    name: "rails_view_raw_text",
+    sourceRoot: "test/fixtures/rails_view_raw_text/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    includePackages: ["views"],
+    files: [
+      "app/views/raw/_markup.html.erb",
+      "app/views/raw/_nodes.html.erb",
+    ],
+  },
+  {
     name: "rails_routes_dsl",
     defines: ["reflaxe_ruby_rails"],
     files: [
@@ -760,8 +1000,8 @@ const cases = [
     ],
   },
   {
-    // A Rails app whose controllers, model and job are namespaced
-    // (`Admin::ReportsController`, `Billing::Invoice`, `Billing::SettleInvoiceJob`).
+    // A Rails app whose controllers, model, job, mailer and preview are namespaced
+    // (`Admin::ReportsController`, `Billing::Invoice`, `Billing::ReceiptMailerPreview`).
     // The form, `requirePermit` and the Haxe-authored test use Rails' param key
     // for `Billing::Invoice`, `billing_invoice`. `InvoicesController.newAction`
     // (`@:native("new")`) must emit `def new`, not be taken for the constructor.
@@ -773,13 +1013,77 @@ const cases = [
     files: [
       "app/controllers/admin/reports_controller.rb",
       "app/controllers/billing/invoices_controller.rb",
+      "app/controllers/reporting/exports_controller.rb",
+      "app/jobs/reporting/application_job.rb",
+      "app/jobs/reporting/export_job.rb",
       "app/models/billing/invoice.rb",
       "app/jobs/billing/settle_invoice_job.rb",
       "app/views/billing/invoices/index.html.erb",
       "app/views/billing/invoices/new.html.erb",
+      "app/mailers/billing/receipt_mailer.rb",
+      "app/views/billing/receipt_mailer/paid.html.erb",
+      "app/views/billing/receipt_mailer/paid.text.erb",
       "config/routes.rb",
       "db/migrate/20260201000000_create_invoices.rb",
       "test/generated/controllers/billing_invoices_haxe_request_test.rb",
+      "test/mailers/previews/billing/receipt_mailer_preview.rb",
+      "test/mailers/previews/sample_preview.rb",
+    ],
+  },
+  {
+    // `redirect`, `shallow` and `concern`. scripts/ci/rails-route-forms.js
+    // (test:rails-route-forms) runs the output in Rails.
+    name: "rails_route_forms",
+    sourceRoot: "test/fixtures/rails_route_forms/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: ["config/routes.rb", ".railshx/routes.haxe.json"],
+  },
+  {
+    // Cached values and cached parts of a page. scripts/ci/rails-cache.js
+    // (test:rails-cache) runs the output in Rails.
+    name: "rails_cache",
+    sourceRoot: "test/fixtures/rails_cache/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: ["app/lib/railshx/generated/stats/board_stats.rb", "app/views/boards/_card.html.erb", "app/views/boards/index.html.erb"],
+  },
+  {
+    // The list of the extern models that the task hxruby:models compares with the app.
+    // scripts/ci/rails-owned-models.js (test:rails-owned-models) runs the task.
+    name: "rails_owned_models",
+    sourceRoot: "test/fixtures/rails_owned_models/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: [".railshx/models.haxe.json"],
+  },
+  {
+    // JSON responses and request bodies whose shape is a typedef. scripts/ci/rails-json.js
+    // (test:rails-json) runs the output in Rails, and gives it to a Haxe client.
+    name: "rails_json",
+    sourceRoot: "test/fixtures/rails_json/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: [
+      "app/controllers/orders_controller.rb",
+      "app/controllers/projects_controller.rb",
+      "app/lib/railshx/generated/rails_hx_json_body.rb",
+      "app/lib/railshx/generated/reports/project_report.rb",
+    ],
+  },
+  {
+    // The texts of two locale files: a view, a controller, one in a namespace, a
+    // mailer, and a class where `self` has no `t`. scripts/ci/rails-translations.js
+    // (test:translations) proves that `i18n/Texts.hx` is current and runs the
+    // output in Rails.
+    name: "rails_translations",
+    sourceRoot: "test/fixtures/rails_translations/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: [
+      "app/controllers/admin/notes_controller.rb",
+      "app/controllers/application_controller.rb",
+      "app/controllers/notes_controller.rb",
+      "app/lib/railshx/generated/reports/note_report.rb",
+      "app/mailers/note_mailer.rb",
+      "app/views/note_mailer/created.html.erb",
+      "app/views/note_mailer/created.text.erb",
+      "app/views/notes/index.html.erb",
     ],
   },
   {
@@ -793,6 +1097,35 @@ const cases = [
     files: ["app/controllers/reports_controller.rb", "app/lib/railshx/generated/support/report_labels.rb"],
   },
   {
+    // The controller calls that take String names: `PermitSpec.nested` with a
+    // runtime key and `redirectToOptions`. The example uses typed names.
+    // test:action-controller-params runs it in Rails.
+    name: "rails_low_level_controller",
+    sourceRoot: "test/fixtures/rails_low_level_controller/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: ["app/controllers/low_level_controller.rb"],
+  },
+  {
+    // An app without a main class: `AppSources.include` compiles a controller
+    // and a class that nothing refers to, and leaves out `client`. The
+    // controller has the short forms `renderView`, `permit` and
+    // `params().route(...)`, with a nested route and a UUID key.
+    name: "rails_short_forms",
+    sourceRoot: "test/fixtures/rails_short_forms/src_haxe",
+    entry: appSourcesArgs(join(root, "test", "fixtures", "rails_short_forms", "src_haxe"), ["client"]),
+    defines: ["reflaxe_ruby_rails", "railshx_strict_required_filters", "reflaxe_ruby_strict_types"],
+    files: [
+      "app/controllers/documents_controller.rb",
+      "app/lib/railshx/generated/rules/page_rule.rb",
+      "app/models/document.rb",
+      "app/models/folder.rb",
+      "app/views/documents/empty.html.erb",
+      "app/views/documents/show.html.erb",
+      "app/views/layouts/plain.html.erb",
+      "config/routes.rb",
+    ],
+  },
+  {
     // A channel whose public Haxe lifecycle callbacks `subscribed` and
     // `unsubscribed` (also one named with `@:native`) are below the Ruby
     // `private` line, so a client cannot perform them (haxe_ruby-fj0j.42),
@@ -800,7 +1133,7 @@ const cases = [
     name: "rails_channel_callbacks",
     sourceRoot: "test/fixtures/rails_channel_callbacks/src_haxe",
     defines: ["reflaxe_ruby_rails"],
-    files: ["app/channels/presence_channel.rb"],
+    files: ["app/channels/application_channel.rb", "app/channels/room_presence_channel.rb", "app/channels/presence_channel.rb"],
   },
   {
     // The private Haxe instance variables of a channel, a controller, and a
@@ -834,18 +1167,39 @@ const cases = [
     // The typed mailer lifecycle (haxe_ruby-5ef1.49) beyond the canonical
     // example: every MailDefaults header and its Rails name, list values, a
     // constant, afterAction with except, and a callback named with @:native.
+    // AlertMailer has the delivery callbacks, rescueFrom, computed defaults,
+    // and mailViews (haxe_ruby-5ef1.50).
     // test:action-mailer owns the declarations that must not compile.
     name: "rails_mailer_lifecycle",
     sourceRoot: "test/fixtures/rails_mailer_lifecycle/src_haxe",
     defines: ["reflaxe_ruby_rails"],
-    files: ["app/mailers/digest_mailer.rb"],
+    files: ["app/mailers/alert_mailer.rb", "app/mailers/digest_mailer.rb", "test/generated/mailers/alert_mailer_haxe_test.rb"],
+  },
+  {
+    // The test helpers in Minitest and in RSpec, from one set of checks.
+    // test:rails-test-helpers runs both files in Rails.
+    name: "rails_test_helpers",
+    sourceRoot: "test/fixtures/rails_test_helpers/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: [
+      "app/controllers/boards_controller.rb",
+      "app/models/board.rb",
+      "app/views/boards/edit.html.erb",
+      "db/migrate/20261224000001_create_boards.rb",
+      "test/generated/helpers_haxe_test.rb",
+      "spec/generated/helpers_haxe_spec.rb",
+    ],
   },
   {
     name: "todoapp_rails",
     // Same defines as `scripts/rails/todoapp.js compile`, so the snapshot is the app the gates run.
-    defines: ["reflaxe_ruby_rails", "railshx_strict_required_filters"],
-	    extraClassPaths: ["examples/todoapp_rails/src"],
+    // One more define: the migrations hold a duplicate foreign key (CreateTodos, UpdateTodos) and its
+    // repair (DeduplicateTodosUserForeignKey). The strict define proves that the repair ends the report.
+    defines: ["reflaxe_ruby_rails", "railshx_strict_required_filters", "reflaxe_ruby_strict_types", "reflaxe_ruby_strict_duplicate_foreign_keys"],
+	    sourceRoot: "examples/todoapp_rails/src",
+	    entry: todoappSourcesArgs(join(root, "examples", "todoapp_rails", "src")),
 	    files: [
+	      "app/lib/railshx/generated/shared/todo_rules.rb",
 	      "app/models/todo.rb",
 	      "app/models/user.rb",
 	      "app/models/chat_message.rb",
@@ -854,17 +1208,21 @@ const cases = [
 	      "app/controllers/users_controller.rb",
 	      "app/controllers/sessions_controller.rb",
 	      "app/controllers/chat_messages_controller.rb",
+	      "app/jobs/send_welcome_email_job.rb",
+	      "app/mailers/user_mailer.rb",
+	      "app/views/user_mailer/welcome.html.erb",
+	      "app/views/user_mailer/welcome.text.erb",
 	      "app/views/todos/index.html.erb",
 	      "app/views/todos/_app_top_bar.html.erb",
 	      "app/views/todos/_card.html.erb",
 	      "app/views/todos/_chat_message.html.erb",
 	      "app/views/todos/_chat_panel.html.erb",
-	      "app/views/todos/_composer.html.erb",
 	      "app/views/todos/_dashboard.html.erb",
 	      "app/views/todos/_list.html.erb",
 	      "app/views/todos/_summary.html.erb",
 	      "app/views/todos/_typed_form.html.erb",
 	      "app/views/devise/sessions/new.html.erb",
+	      "app/views/users/_errors.html.erb",
 	      "app/views/users/index.html.erb",
 	      "app/views/layouts/application.html.erb",
 	      "db/migrate/20260101000000_create_todos.rb",
@@ -876,6 +1234,9 @@ const cases = [
 	      "test/generated/models/todo_haxe_test.rb",
 	      "test/generated/models/user_haxe_test.rb",
 	      "test/generated/controllers/todos_haxe_request_test.rb",
+	      "test/generated/controllers/users_haxe_request_test.rb",
+	      "test/generated/mailers/welcome_mail_haxe_test.rb",
+	      "test/mailers/previews/user_mailer_preview.rb",
 	      "config/routes.rb",
 	      ".railshx/routes.haxe.json",
 	      ".railshx/manifest.json",
@@ -901,10 +1262,12 @@ const cases = [
       "app/lib/railshx/runtime/haxe_std/haxe/json.rb",
       "app/lib/railshx/runtime/haxe_std/hx_date.rb",
       "app/lib/railshx/runtime/haxe_std/hx_math.rb",
+      "app/lib/railshx/runtime/haxe_std/int.rb",
       "app/lib/railshx/runtime/haxe_std/lambda.rb",
       "app/lib/railshx/runtime/haxe_std/ruby/native_hash.rb",
       "app/lib/railshx/runtime/haxe_std/ruby/native_hash_entry.rb",
       "app/lib/railshx/runtime/haxe_std/ruby/native_iterator.rb",
+      "app/lib/railshx/runtime/haxe_std/unicode_string/unicode_string_impl.rb",
       "app/views/inventory/_names.html.erb",
       "app/views/inventory/_summary.html.erb",
       "config/initializers/railshx_haxe_std.rb",
@@ -1112,6 +1475,10 @@ async function runCase({ testCase, produce }) {
   rmSync(stabilityOutputDir, { force: true, recursive: true });
   await produce(testCase, outputDir);
 
+  const unreachable = unreachableRuntimeUses(outputDir);
+  if (unreachable.length > 0) {
+    throw new SnapshotFailure(`[snapshots] ${testCase.name}: a generated Rails file uses the hxruby runtime, and nothing loads it first:\n  ${unreachable.join("\n  ")}`);
+  }
   for (const relativeFile of testCase.files) {
     compareSnapshot(testCase.name, relativeFile, outputDir);
   }
@@ -1158,7 +1525,7 @@ function compileCase(testCase, outputDir) {
   if (testCase.dceFull) {
     args.push("--macro", 'haxe.macro.Compiler.keep("Main")', "--dce", "full");
   }
-  args.push("-main", "Main");
+  args.push(...(testCase.entry ?? ["-main", "Main"]));
   return run(testCase.name, "haxe", args);
 }
 

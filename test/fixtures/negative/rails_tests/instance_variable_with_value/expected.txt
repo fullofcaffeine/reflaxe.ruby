@@ -1,0 +1,2 @@
+compile fails
+Main.hx:11: characters 17-22 : [RHX2026] Instance variable TodosNoteTest.title has no storage in the generated Rails test. Rails makes a new test object for each test, so an initial value would never run. Declare the variable without a value and set it in a setup block, use a `static inline final` constant, or use a function that returns the value.

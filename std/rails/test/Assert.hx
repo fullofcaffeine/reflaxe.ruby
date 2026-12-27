@@ -1,6 +1,22 @@
 package rails.test;
 
+import haxe.macro.Expr;
 import rails.action_controller.Status;
+
+/** The conditions of `assertSelect`. Without one, the page must have at least one match. **/
+typedef SelectOptions = {
+	/** The text of each match, without the tags in it. **/
+	@:optional var text:String;
+
+	/** The inner HTML of each match. **/
+	@:optional var html:String;
+
+	/** The number of matches. `0` checks that there is none. **/
+	@:optional var count:Int;
+
+	@:optional var minimum:Int;
+	@:optional var maximum:Int;
+}
 
 /**
 	Typed RailsHx assertion facade.
@@ -44,20 +60,27 @@ class Assert {
 		unlowered("assertFalse");
 	}
 
-	public static function includes<C, T>(collection:C, value:T):Void {
-		unlowered("includes");
+	/**
+		Checks that a list, a relation or a text contains `value`:
+		`includes(responseBody(), "Saved")`. The value has the type of the elements,
+		so `includes(roles, Admin)` works. See `MembershipAssert` for the message
+		about a value of another type.
+	**/
+	public static macro function includes(collection:Expr, ?value:Expr):Expr {
+		return MembershipAssert.expand(collection, value, false);
 	}
 
-	public static function assertIncludes<C, T>(collection:C, value:T):Void {
-		unlowered("assertIncludes");
+	public static macro function assertIncludes(collection:Expr, ?value:Expr):Expr {
+		return MembershipAssert.expand(collection, value, false);
 	}
 
-	public static function notIncludes<C, T>(collection:C, value:T):Void {
-		unlowered("notIncludes");
+	/** Checks that a list, a relation or a text does not contain `value`. **/
+	public static macro function notIncludes(collection:Expr, ?value:Expr):Expr {
+		return MembershipAssert.expand(collection, value, true);
 	}
 
-	public static function assertNotIncludes<C, T>(collection:C, value:T):Void {
-		unlowered("assertNotIncludes");
+	public static macro function assertNotIncludes(collection:Expr, ?value:Expr):Expr {
+		return MembershipAssert.expand(collection, value, true);
 	}
 
 	public static function nilValue<T>(value:Null<T>):Void {
@@ -90,6 +113,23 @@ class Assert {
 
 	public static function assertNoDifference<T>(measure:Void->T, body:Void->Void):Void {
 		unlowered("assertNoDifference");
+	}
+
+	/**
+		Checks the elements of the response page that match a CSS selector:
+		`assertSelect("h1", {text: "Todos"})`. An attribute or an HTML entity does
+		not have to be spelled as in the page source.
+	**/
+	public static function assertSelect(selector:String, ?options:SelectOptions):Void {
+		unlowered("assertSelect");
+	}
+
+	/**
+		Checks that `body` raises `exception`: `assertRaises(RecordNotFound, () -> Todo.find(0))`.
+		RSpec also accepts a subclass. Minitest does too.
+	**/
+	public static function assertRaises<T>(exception:Class<T>, body:Void->Void):Void {
+		unlowered("assertRaises");
 	}
 
 	static function unlowered(name:String):Void {

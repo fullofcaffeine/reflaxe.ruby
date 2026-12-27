@@ -35,6 +35,50 @@ class RailsDiagnosticText {
 			+ "For a field without a form builder, use a *_tag helper such as <text_field_tag>.";
 	}
 
+	/** `key` is a key of the locale file, and `isText` is false for a level that holds other keys. **/
+	public static function textNotCalled(key:String, isText:Bool):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TEXT_MISUSED)
+			+ "\""
+			+ key
+			+ "\" of the locale file has no value here. "
+			+
+			(isText ? "Call the text: add `()`, or `({name: value})` when the text has values." : "It holds other keys and is no text. Call one of its texts. For a key that comes from data, write this level as the first argument of I18n.lookup.");
+	}
+
+	public static function textValuesNotLiteral():String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TEXT_MISUSED)
+			+ "The values of a text must be an object literal, such as `({count: todos.length})`, because each one becomes a keyword argument of `t`.";
+	}
+
+	public static function textGroupNotNamed():String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TEXT_MISUSED)
+			+
+			"I18n.lookup needs the group itself, such as `Texts.todos.statuses`, because its key becomes the `scope` of `t`. A variable does not have the key.";
+	}
+
+	public static function cacheKeyWithoutTimestamp(model:String):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.CACHE_KEY_UNCHANGED)
+			+ "The key of a "
+			+ model
+			+ " is the same after each change, because the model has no updated_at column, so the page would show the old "
+			+ model
+			+ ". Add @:railsTimestamps and the column, or list the values that the fragment shows: `key=${[record.id, record.title]}`.";
+	}
+
+	public static function cacheKeyWithoutLocale():String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.CACHE_KEY_LOCALE)
+			+
+			"This text depends on the locale, and the key of the <cache> around it does not, so every visitor would see the language of the first one. Add the locale: `key=${[record, I18n.locale]}`.";
+	}
+
+	public static function htmlInAttribute(name:String):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TEXT_HTML_IN_ATTRIBUTE)
+			+ "The attribute `"
+			+ name
+			+
+			"` cannot hold SafeHtml: Rails prints it without escaping, so a quote in the text ends the attribute. Use a text whose key does not end with `_html`.";
+	}
+
 	/** `operation` is the migration operation name: `ExecuteSql` or `DataMigration`. **/
 	public static function migrationSqlNotLiteral(operation:String):String {
 		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.MIGRATION_SQL_NOT_LITERAL)
@@ -47,16 +91,31 @@ class RailsDiagnosticText {
 			+ "A variable, a concatenation or an empty string is rejected, because the rollback must be known at compile time.";
 	}
 
-	/** `text` is the refused default, `type` the Rails column type (`date`, `datetime`, or `time`). **/
-	public static function migrationDateDefault(text:String, type:String):String {
+	/** `text` is the refused default, `type` the Rails column type (`date`, `datetime`, or `time`), and `ofModel` is true for a column of `models`, which has no `defaultSql`. **/
+	public static function migrationDateDefault(text:String, type:String, ofModel:Bool):String {
 		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.MIGRATION_DATE_DEFAULT_INVALID)
 			+ "@:railsMigration defaultValue \""
 			+ text
 			+ "\" is not a "
 			+ type
 			+ " value. Rails does not run it as SQL: it would create the column without this default and report nothing. "
-			+ "Write a value such as \"2026-01-31 10:20:30\". For a database expression, remove defaultValue and set the default "
-			+ "in an ExecuteSql operation, with the SQL of your database and its rollback.";
+			+ (ofModel ? migrationSqlDefault(type, modelSqlDefault("CurrentTimestamp"),
+				modelSqlDefault("CurrentDate")) : migrationSqlDefault(type, "defaultSql: CurrentTimestamp", "defaultSql: CurrentDate"));
+	}
+
+	static function modelSqlDefault(expression:String):String {
+		return "remove defaultValue from @:railsColumn and add ChangeDefault(table, column, NullDefault, SqlDefault("
+			+ expression
+			+ ")) to the operations of the migration";
+	}
+
+	/** What to write instead of SQL text as the default of a `type` column. `timestamp` and `date` are the two typed forms. **/
+	public static function migrationSqlDefault(type:String, timestamp:String, date:String):String {
+		return switch (type) {
+			case "time": "Write a value such as \"10:20:30\". For a database expression, set the default in an ExecuteSql operation, with the SQL of your database and its rollback.";
+			case "date": "Write a value such as \"2026-01-31\", or " + date + " for the date of the insert.";
+			case _: "Write a value such as \"2026-01-31 10:20:30\", or " + timestamp + " for the time of the insert.";
+		}
 	}
 
 	/** `path` is the Rails render path, `read` the field read of the view (`user.name`), `local` its local (`user`). **/
@@ -155,10 +214,20 @@ class RailsDiagnosticText {
 			+ " "
 			+ member
 			+ " has no storage in the generated Rails test. "
+			+ "Rails makes a new test object for each test, so an initial value would never run. "
 			+
-			"RailsHx emits the functions of a @:railsTest class and of its Haxe base classes as private methods of the Rails test class and declares no variables, "
-			+ "because each test runs on a new test object. "
-			+ "Use a local variable in the test, a `static inline final` constant, or a function that returns the value.";
+			"Declare the variable without a value and set it in a setup block, use a `static inline final` constant, or use a function that returns the value.";
+	}
+
+	/** `name` is the Ruby name of the variable, without `@`. **/
+	public static function testVariableReserved(kind:String, member:String, name:String):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TEST_CLASS_VARIABLE)
+			+ kind
+			+ " "
+			+ member
+			+ " would be @"
+			+ name
+			+ ", which Rails uses for its own state in a test. Rename the variable.";
 	}
 
 	/** `helper` is the Haxe name `OtherTest.helper`, and `test` the Haxe name of the test class that uses it. **/

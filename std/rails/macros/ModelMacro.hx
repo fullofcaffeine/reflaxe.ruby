@@ -4,9 +4,14 @@ package rails.macros;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.TypeTools;
+import reflaxe.macros.EditorRequest;
+import reflaxe.macros.TypeNames;
+import reflaxe.macros.TypingWarnings;
+import reflaxe.macros.UserCode;
 import reflaxe.ruby.compiler.RubyStageTimes;
 import reflaxe.ruby.naming.RubyNameSuggestions;
 import reflaxe.ruby.naming.RubyNaming;
+import reflaxe.ruby.naming.RubyNativePath;
 import reflaxe.ruby.rails.RailsArtifactNamespace;
 import sys.FileSystem;
 import sys.io.File;
@@ -14,7 +19,7 @@ import sys.io.File;
 class ModelMacro {
 	/** `-D reflaxe_ruby_stage_times` times this macro as its own section; without the define this is a plain call. **/
 	public static function build():Array<Field> {
-		return RubyStageTimes.measure(RubyStageSection.RailsModelBuild, buildFields);
+		return RubyStageTimes.measure(RubyStageSection.RailsModelBuild, () -> EditorRequest.declare(buildFields));
 	}
 
 	static function buildFields():Array<Field> {
@@ -31,18 +36,25 @@ class ModelMacro {
 		// Create/build/update accept model attributes, not arbitrary Dynamic hashes.
 		// Reuse the schema-derived optional column shape without association-only
 		// query fields so @:rubyKwargs remains a truthful, toolable ABI contract.
-		var attributesType = criteriaComplexTypeForFields(fields, false, true);
+		var attributesType = withNestedAttributes(criteriaComplexTypeForFields(fields, false, true), fields);
 		var hasTypedAttributes = hasTypedModelAttributes(fields);
 
 		// An `extern` model is a typed contract for a model that Rails owns: see
 		// `validateRailsOwnedModel`. The check runs first, so a user who declares
 		// something that needs an emitted model gets the mode diagnostic, not a
 		// later one about metadata details.
-		if (cls.isExtern) {
-			validateRailsOwnedModel(fields, cls.name, railsOwnedModelPath(cls.pack, cls.name));
-		}
-		validateModelMetadata(fields);
-		addModelFieldRefs(fields, selfType, cls.pack, cls.name, pos);
+		EditorRequest.check(() -> {
+			if (cls.isExtern) {
+				validateRailsOwnedModel(fields, cls.name, railsOwnedModelPath(cls.pack, cls.name));
+				RailsOwnedModelClassMacros.check(cls);
+			}
+			validateModelMetadata(fields);
+			ModelDeclarationChecks.check(cls, fields);
+		});
+		// A name such as `@:native("Bill")` keeps the key of the Haxe name, as it always did. A namespace changes the key in Rails too.
+		var rubyPath = RubyNativePath.identity(cls, "models");
+		var paramKeyOwner:{pack:Array<String>, name:String} = rubyPath.pack.length > 0 ? rubyPath : cls;
+		addModelFieldRefs(fields, selfType, paramKeyOwner.pack, paramKeyOwner.name, pos);
 		addModelAssociationRefs(fields, selfType, pos);
 		addModelAttachmentRefs(fields, selfType, pos);
 		addCriteriaOrPredicateStub(fields, "where", criteriaType, selfType, relationComplexType(selfType, criteriaType, pos), pos);
@@ -78,6 +90,9 @@ class ModelMacro {
 		addAssociationStub(fields, "preload", "preload", selfType, relationComplexType(selfType, criteriaType, pos), pos);
 		addAssociationStub(fields, "joins", "joins", selfType, relationComplexType(selfType, criteriaType, pos), pos);
 		addAssociationStub(fields, "eagerLoad", "eager_load", selfType, relationComplexType(selfType, criteriaType, pos), pos);
+		addAssociationStub(fields, "leftJoins", "left_joins", selfType, relationComplexType(selfType, criteriaType, pos), pos);
+		addAssociationInStub(fields, selfType, relationComplexType(selfType, criteriaType, pos), pos);
+		addNoArgNativeStub(fields, "strictLoading", "strict_loading", relationComplexType(selfType, criteriaType, pos), pos);
 		addPlainStub(fields, "offset", macro :Int, relationComplexType(selfType, criteriaType, pos), "count", pos);
 		addNoArgStub(fields, "all", relationComplexType(selfType, criteriaType, pos), pos);
 		addNoArgStub(fields, "distinct", relationComplexType(selfType, criteriaType, pos), pos);
@@ -86,7 +101,7 @@ class ModelMacro {
 		addNoArgNativeStub(fields, "reverseOrder", "reverse_order", relationComplexType(selfType, criteriaType, pos), pos);
 		addNoArgNativeStub(fields, "readOnly", "readonly", relationComplexType(selfType, criteriaType, pos), pos);
 		addFieldRelationStub(fields, "select", selfType, relationComplexType(selfType, criteriaType, pos), pos);
-		addStub(fields, "find", primaryKeyComplexType(fields), selfType, pos);
+		addFindStub(fields, selfType, pos);
 		addStub(fields, "findBy", criteriaType, nullableSelf, pos, true);
 		addOptionalStub(fields, "exists", criteriaType, macro :Bool, "criteria", "exists?", pos);
 		addNoArgStub(fields, "count", macro :Int, pos);
@@ -96,14 +111,16 @@ class ModelMacro {
 			addStub(fields, "build", attributesType, selfType, pos, true, selfType);
 			addInstanceStub(fields, "update", attributesType, macro :Bool, "attrs", pos, true, selfType);
 		}
-		addNoArgInstanceStub(fields, "destroy", macro :Bool, pos);
+		addNoArgInstanceStub(fields, "destroy", "destroy", macro :Bool, pos);
+		// Raises when a `before_destroy` callback stops it. `destroy` returns false then.
+		addNoArgInstanceStub(fields, "destroyBang", "destroy!", macro :Void, pos);
 		addNoArgStub(fields, "first", nullableSelf, pos);
 		addNoArgStub(fields, "last", nullableSelf, pos);
 		addPluckStub(fields, selfType, pos);
 		addFieldProjectionStub(fields, "minimum", selfType, nullableGenericComplexType("TValue"), pos);
 		addFieldProjectionStub(fields, "maximum", selfType, nullableGenericComplexType("TValue"), pos);
-		addIntFieldProjectionStub(fields, "sum", selfType, macro :Int, pos);
-		addIntFieldProjectionStub(fields, "average", selfType, macro :Null<Float>, pos);
+		addNumericFieldProjectionStub(fields, "sum", selfType, macro :Int, macro :Float, pos);
+		addNumericFieldProjectionStub(fields, "average", selfType, macro :Null<Float>, macro :Null<Float>, pos);
 		addTransactionStub(fields, pos);
 		addTypedColumnCount(fields, pos);
 		// Last: the steps above read the association field types as written.
@@ -123,7 +140,9 @@ class ModelMacro {
 	**/
 	static final emittedModelOnlyMetadata = [
 		":validates" => "a validation",
+		":validate" => "a validation",
 		":railsEnum" => "an enum declaration",
+		":acceptsNestedAttributes" => "nested attributes",
 		":railsScope" => "a scope",
 		":railsDefaultScope" => "a default scope",
 		":railsCallback" => "a callback",
@@ -176,8 +195,8 @@ class ModelMacro {
 			if (field.meta != null) {
 				for (meta in field.meta) {
 					var what = emittedModelOnlyMetadata.get(meta.name);
-					if (what != null) {
-						Context.error(mode + " @" + meta.name + " on " + field.name + " declares " + what
+					if (what != null && !(meta.name == NestedAttributes.META && NestedAttributes.isExternal(meta))) {
+						UserCode.fail(mode + " @" + meta.name + " on " + field.name + " declares " + what
 							+ " that only an emitted model can carry. Declare it in " + rubyPath + "." + wayOut,
 							meta.pos);
 					}
@@ -190,7 +209,7 @@ class ModelMacro {
 			}
 			switch (field.kind) {
 				case FFun(fn) if (fn.expr != null):
-					Context.error(mode
+					UserCode.fail(mode
 						+ " The method "
 						+ field.name
 						+ " has a body, which would never run. Declare only the signature (`public function "
@@ -201,7 +220,7 @@ class ModelMacro {
 						+ wayOut,
 						field.pos);
 				case FVar(_, expr) | FProp(_, _, _, expr) if (expr != null):
-					Context.error(mode
+					UserCode.fail(mode
 						+ " The field "
 						+ field.name
 						+ " has an initial value, which would never be assigned. Declare only its type."
@@ -294,7 +313,7 @@ class ModelMacro {
 						pos: pos
 					}
 				],
-				pos: pos
+				pos: EditorRequest.namePosition(field)
 			});
 		}
 	}
@@ -332,7 +351,7 @@ class ModelMacro {
 					{name: ":railsAttachment", params: [macro $v{field.name}], pos: pos},
 					{name: ":railsAttachmentKind", params: [macro $v{attachmentKind(field)}], pos: pos}
 				],
-				pos: pos
+				pos: EditorRequest.namePosition(field)
 			});
 			values.push({
 				field: field.name,
@@ -357,12 +376,16 @@ class ModelMacro {
 		for (field in associationFields) {
 			var targetType = associationTargetType(field);
 			var assocType = associationComplexType(selfType, targetType);
+			var refMeta:Metadata = [{name: ":railsAssociation", params: [macro $v{field.name}], pos: pos}];
+			if (isPolymorphicBelongsTo(field)) {
+				refMeta.push({name: ":railsPolymorphicAssociation", params: [], pos: pos});
+			}
 			objectFields.push({
 				name: field.name,
 				access: [],
 				kind: FVar(assocType, null),
-				meta: [{name: ":railsAssociation", params: [macro $v{field.name}], pos: pos}],
-				pos: pos
+				meta: refMeta,
+				pos: EditorRequest.namePosition(field)
 			});
 			values.push({
 				field: field.name,
@@ -391,7 +414,7 @@ class ModelMacro {
 				access: [],
 				kind: FVar(fieldType, null),
 				meta: [{name: ":railsField", params: [macro $v{field.name}], pos: pos}],
-				pos: pos
+				pos: EditorRequest.namePosition(field)
 			});
 			values.push({
 				field: field.name,
@@ -436,13 +459,12 @@ class ModelMacro {
 	/**
 		Validates the model metadata before any typed member is generated.
 
-		Every mistake is reported with `Context.error` at the user's own source:
+		Every mistake is reported with `UserCode.fail` at the user's own source:
 		the metadata entry, the offending metadata argument, or the field. Haxe
 		then prints `models/Todo.hx:12: characters 14-21 : message`, which an
-		editor or a coding agent can jump to. A plain `throw` from a build macro
-		prints an "Uncaught exception" stack trace that starts in this file, so
-		this validator must not throw for a user mistake. `Context.error` aborts
-		the build macro, so the code after each call only runs for valid input.
+		editor or a coding agent can jump to. Any other `throw` from a build macro
+		prints an "Uncaught exception" stack trace that starts in this file.
+		`fail` ends the build macro, so the code after each call only runs for valid input.
 	**/
 	static function validateModelMetadata(fields:Array<Field>):Void {
 		for (field in fields) {
@@ -453,40 +475,42 @@ class ModelMacro {
 				switch (meta.name) {
 					case ":railsColumn":
 						if (!isVarField(field)) {
-							Context.error("@:railsColumn can only be used on model fields. Move it to a `public var` field.", meta.pos);
+							UserCode.fail("@:railsColumn can only be used on model fields. Move it to a `public var` field.", meta.pos);
 						}
 						validateColumnOptions(field, meta);
 					case ":railsExternalAttribute":
 						if (!isVarField(field) || !hasAccess(field, APublic) || hasAccess(field, AStatic)) {
-							Context.error("@:railsExternalAttribute can only be used on a public instance model field.", meta.pos);
+							UserCode.fail("@:railsExternalAttribute can only be used on a public instance model field.", meta.pos);
 						}
 						if (meta.params != null && meta.params.length != 0) {
-							Context.error("@:railsExternalAttribute does not accept arguments; use @:native for a different Ruby attribute name.",
+							UserCode.fail("@:railsExternalAttribute does not accept arguments; use @:native for a different Ruby attribute name.",
 								meta.params[0].pos);
 						}
 						if (isRailsColumn(field) || isRailsAssociation(field)) {
-							Context.error("@:railsExternalAttribute cannot also be a Rails column or association. Remove one of the two metadata entries.",
+							UserCode.fail("@:railsExternalAttribute cannot also be a Rails column or association. Remove one of the two metadata entries.",
 								meta.pos);
 						}
 						if (!fieldHasPreciseType(field)) {
-							Context.error("@:railsExternalAttribute requires a precise field type. Declare the field type, and do not use Dynamic.", field.pos);
+							UserCode.fail("@:railsExternalAttribute requires a precise field type. Declare the field type, and do not use Dynamic.", field.pos);
 						}
 					case ":belongsTo" | ":hasMany" | ":hasOne":
 						if (!isVarField(field)) {
-							Context.error("@" + meta.name + " can only be used on model fields. Move it to a `public var` field.", meta.pos);
+							UserCode.fail("@" + meta.name + " can only be used on model fields. Move it to a `public var` field.", meta.pos);
 						}
 						validateAssociationOptions(field, meta, fields);
+					case NestedAttributes.META:
+						NestedAttributes.validate(field, meta, associationMetaName(field), isPolymorphicBelongsTo(field), fields, associationTargetType(field));
 					case ":hasOneAttached" | ":hasManyAttached":
 						if (!isVarField(field)) {
-							Context.error("@" + meta.name + " can only be used on model fields. Move it to a `public var` field.", meta.pos);
+							UserCode.fail("@" + meta.name + " can only be used on model fields. Move it to a `public var` field.", meta.pos);
 						}
 						validateAttachmentType(field, meta.name);
 					case ":railsEnum":
 						if (!isVarField(field)) {
-							Context.error("@:railsEnum can only be used on model fields. Move it to a `public var` field.", meta.pos);
+							UserCode.fail("@:railsEnum can only be used on model fields. Move it to a `public var` field.", meta.pos);
 						}
 						if (!isRailsColumn(field)) {
-							Context.error("@:railsEnum requires the same field to be marked @:railsColumn. Add @:railsColumn to this field.", meta.pos);
+							UserCode.fail("@:railsEnum requires the same field to be marked @:railsColumn. Add @:railsColumn to this field.", meta.pos);
 						}
 						// A `String`/`Int` field keeps the 1.x literal mapping. Any other
 						// field type must be an enum abstract: `ModelEnumMacro` reads the
@@ -498,16 +522,16 @@ class ModelMacro {
 						}
 					case ":validates":
 						if (!isVarField(field)) {
-							Context.error("@:validates can only be used on model fields. Declare a `public var titleValidation:rails.ActiveRecord.Validation<String>;` field.",
+							UserCode.fail("@:validates can only be used on model fields. Declare a `public var titleValidation:rails.ActiveRecord.Validation<String>;` field.",
 								meta.pos);
 						}
 						if (!hasValidValidationArgs(meta.params)) {
-							Context.error("@:validates expects an options object, or a field name followed by an options object. Write @:validates({presence: true}) or @:validates(\"title\", {presence: true}).",
+							UserCode.fail("@:validates expects an options object, or a field name followed by an options object. Write @:validates({presence: true}) or @:validates(\"title\", {presence: true}).",
 								meta.pos);
 						}
 						validateValidationMetadata(field, fields, meta);
-					case ":beforeValidation" | ":afterValidation" | ":beforeSave" | ":afterSave" | ":beforeCreate" | ":afterCreate" | ":beforeUpdate" |
-						":afterUpdate" | ":beforeDestroy" | ":afterDestroy" | ":afterCommit" | ":afterRollback" | ":railsCallback":
+					case ":validate" | ":beforeValidation" | ":afterValidation" | ":beforeSave" | ":afterSave" | ":beforeCreate" | ":afterCreate" |
+						":beforeUpdate" | ":afterUpdate" | ":beforeDestroy" | ":afterDestroy" | ":afterCommit" | ":afterRollback" | ":railsCallback":
 						validateCallbackMetadata(field, meta);
 					case _:
 				}
@@ -523,6 +547,10 @@ class ModelMacro {
 			}
 			var associationMeta = associationMetaName(field);
 			var target = associationTargetType(field);
+			if (isPolymorphicBelongsTo(field)) {
+				validatePolymorphicBelongsTo(field, target, fields);
+				continue;
+			}
 			validateAssociationTarget(field, target, associationMeta);
 			if (associationMeta == ":belongsTo") {
 				validateBelongsToForeignKey(field, fields);
@@ -587,12 +615,17 @@ class ModelMacro {
 		switch (target) {
 			case TPath(path) if (path.name != "Dynamic"):
 				var fullName = path.pack.concat([path.name]).join(".");
-				switch (Context.getType(fullName)) {
+				var type = TypeNames.find(fullName);
+				if (type == null) {
+					// Haxe types the field after this macro and reports the name itself.
+					return;
+				}
+				switch (Context.follow(type)) {
 					case TInst(ref, _):
 						var cls = ref.get();
 						var resolvedName = cls.pack.concat([cls.name]).join(".");
 						if (cls.meta == null || !cls.meta.has(":railsModel")) {
-							Context.error("@"
+							UserCode.fail("@"
 								+ associationMeta
 								+ " target "
 								+ resolvedName
@@ -601,10 +634,10 @@ class ModelMacro {
 								field.pos);
 						}
 					case _:
-						Context.error("@" + associationMeta + " target " + fullName + " must resolve to a class.", field.pos);
+						UserCode.fail("@" + associationMeta + " target " + fullName + " must resolve to a class.", field.pos);
 				}
 			case _:
-				Context.error("@"
+				UserCode.fail("@"
 					+ associationMeta
 					+
 					" must specify a concrete @:railsModel target type. Type the field as rails.ActiveRecord.BelongsTo<Model>, HasMany<Model>, or HasOne<Model>.",
@@ -612,21 +645,75 @@ class ModelMacro {
 		}
 	}
 
-	static function validateBelongsToForeignKey(field:Field, fields:Array<Field>):Void {
+	/** Whether the field is `@:belongsTo({polymorphic: true})`: one association with several target models. **/
+	static function isPolymorphicBelongsTo(field:Field):Bool {
+		return associationOptionExpr(associationMeta(field), "polymorphic") != null;
+	}
+
+	/**
+		Checks `@:belongsTo({polymorphic: true})` in the declaring model.
+
+		The target type is an interface that each target model implements. So
+		`comment.commentable = user` compiles only when `User` implements it,
+		and a reader gives the members that all targets share. Rails stores the
+		row in two columns: `<field>Id` (or `foreignKey`) and `<field>Type`.
+	**/
+	static function validatePolymorphicBelongsTo(field:Field, target:ComplexType, fields:Array<Field>):Void {
+		var isInterface = switch (target) {
+			case TPath(path) if (path.name != "Dynamic"): var type = TypeNames.find(path.pack.concat([path.name])
+					.join(".")); // Haxe types the field after this macro and reports an unknown name itself.
+				type == null || Context.follow(type).match(TInst(_.get() => {isInterface: true}, _));
+			case _: false;
+		}
+		if (!isInterface) {
+			UserCode.fail("@:belongsTo({polymorphic: true}) field "
+				+ field.name
+				+
+				" must have an interface as its target type. Declare an interface with the members that the target models share, add `implements` to each target model, and type the field as rails.ActiveRecord.BelongsTo<ThatInterface>.",
+				field.pos);
+		}
+		requireBelongsToForeignKey(field, fields);
+		var typeName = field.name + "Type";
+		var typeColumn = findFieldNamed(fields, typeName);
+		if (typeColumn == null || !isRailsColumn(typeColumn) || complexTypeName(fieldValueType(typeColumn)) != "String") {
+			UserCode.fail("@:belongsTo({polymorphic: true}) field "
+				+ field.name
+				+ " requires a String @:railsColumn named "
+				+ typeName
+				+ ", where Rails stores the class of the target. Declare `@:railsColumn public var "
+				+ typeName
+				+ ":String;` on this model.",
+				typeColumn != null ? typeColumn.pos : associationMeta(field).pos);
+		}
+	}
+
+	static function requireBelongsToForeignKey(field:Field, fields:Array<Field>):Field {
 		var foreignKeyName = belongsToForeignKeyName(field);
 		var foreignKey = findFieldNamed(fields, foreignKeyName);
 		var meta = associationMeta(field);
 		if (foreignKey == null || !isRailsColumn(foreignKey)) {
 			var explicit = associationOptionExpr(meta, "foreignKey");
-			Context.error(missingBelongsToForeignKeyMessage(field, fields, foreignKeyName),
+			UserCode.fail(missingBelongsToForeignKeyMessage(field, fields, foreignKeyName),
 				explicit != null ? explicit.pos : (meta != null ? meta.pos : field.pos));
 		}
+		return foreignKey;
+	}
+
+	static function validateBelongsToForeignKey(field:Field, fields:Array<Field>):Void {
+		var foreignKeyName = belongsToForeignKeyName(field);
+		var foreignKey = requireBelongsToForeignKey(field, fields);
+		// `primaryKey` names the column of the target that the key holds, so the
+		// key has the type of that column: see `RailsAssociationColumns`.
+		if (associationOptionExpr(associationMeta(field), "primaryKey") != null) {
+			return;
+		}
 		if (complexTypeName(fieldValueType(foreignKey)) != "Int") {
-			Context.error("@:belongsTo foreign key "
+			UserCode.fail("@:belongsTo foreign key "
 				+ foreignKeyName
 				+ " must be Int for the current RailsHx association validator. Declare it as `public var "
 				+ foreignKeyName
-				+ ":Int;` (or Null<Int> for an optional association).",
+				+
+				":Int;` (or Null<Int> for an optional association). If the target model has a key of another type, name that key, for example primaryKey: \"id\".",
 				foreignKey.pos);
 		}
 	}
@@ -649,7 +736,7 @@ class ModelMacro {
 			return;
 		}
 		if (meta.params.length != 1) {
-			Context.error("@" + meta.name + " expects zero arguments or one options object.", meta.params[1].pos);
+			UserCode.fail("@" + meta.name + " expects zero arguments or one options object.", meta.params[1].pos);
 		}
 		switch (meta.params[0].expr) {
 			case EObjectDecl(options):
@@ -659,15 +746,15 @@ class ModelMacro {
 							validateDependentOption(meta.name, option.expr);
 						case "optional":
 							if (meta.name != ":belongsTo") {
-								Context.error("@:association option optional is only valid for @:belongsTo. Remove it from @" + meta.name + ".",
+								UserCode.fail("@:association option optional is only valid for @:belongsTo. Remove it from @" + meta.name + ".",
 									option.expr.pos);
 							}
 							if (!isBoolExpr(option.expr)) {
-								Context.error('@:association option optional must be a Bool literal.', option.expr.pos);
+								UserCode.fail('@:association option optional must be a Bool literal.', option.expr.pos);
 							}
 						case "foreignKey":
 							if (!isStringExpr(option.expr)) {
-								Context.error('@:association option foreignKey must be a String literal.', option.expr.pos);
+								UserCode.fail('@:association option foreignKey must be a String literal.', option.expr.pos);
 							}
 							validateForeignKeyOption(field, meta.name, fields, option.expr);
 						case "inverseOf":
@@ -675,32 +762,34 @@ class ModelMacro {
 							// reflaxe.ruby.rails.RailsAssociationValidator when the model is
 							// emitted, because the target is not always built at this point.
 							if (!isStringExpr(option.expr)) {
-								Context.error('@:association option inverseOf must be a String literal.', option.expr.pos);
+								UserCode.fail('@:association option inverseOf must be a String literal.', option.expr.pos);
 							}
 						case "className":
 							if (!isStringExpr(option.expr)) {
-								Context.error('@:association option className must be a String literal.', option.expr.pos);
+								UserCode.fail('@:association option className must be a String literal.', option.expr.pos);
 							}
 							validateClassNameOption(option.expr);
 						case "through":
 							if (meta.name == ":belongsTo") {
-								Context.error('@:association option through is not valid for @:belongsTo. Rails supports through only on has_many and has_one.',
+								UserCode.fail('@:association option through is not valid for @:belongsTo. Rails supports through only on has_many and has_one.',
 									option.expr.pos);
 							}
 							if (!isStringExpr(option.expr)) {
-								Context.error('@:association option through must be a String literal.', option.expr.pos);
+								UserCode.fail('@:association option through must be a String literal.', option.expr.pos);
 							}
 							validateThroughOption(field, fields, option.expr);
 						case "source":
 							if (meta.name == ":belongsTo") {
-								Context.error('@:association option source is not valid for @:belongsTo. Rails supports source only on a through association.',
+								UserCode.fail('@:association option source is not valid for @:belongsTo. Rails supports source only on a through association.',
 									option.expr.pos);
 							}
 							if (!isStringExpr(option.expr)) {
-								Context.error('@:association option source must be a String literal.', option.expr.pos);
+								UserCode.fail('@:association option source must be a String literal.', option.expr.pos);
 							}
+						case name if (ModelAssociationOptions.names.indexOf(name) >= 0):
+							ModelAssociationOptions.validate(meta.name, option);
 						case _:
-							Context.error("@:association unknown option "
+							UserCode.fail("@:association unknown option "
 								+ option.field
 								+ "."
 								+ RubyNameSuggestions.hint(option.field, associationOptionNames)
@@ -710,8 +799,9 @@ class ModelMacro {
 								option.expr.pos);
 					}
 				}
+				ModelAssociationOptions.validateTogether(options);
 			case _:
-				Context.error("@" + meta.name + " expects an options object, for example @" + meta.name + "({inverseOf: \"name\"}).", meta.params[0].pos);
+				UserCode.fail("@" + meta.name + " expects an options object, for example @" + meta.name + "({inverseOf: \"name\"}).", meta.params[0].pos);
 		}
 	}
 
@@ -723,19 +813,19 @@ class ModelMacro {
 		"className",
 		"through",
 		"source"
-	];
+	].concat(ModelAssociationOptions.names);
 	static final dependentValues = ["destroy", "deleteAll", "nullify", "restrictWithError", "restrictWithException"];
 
 	static function validateDependentOption(associationMeta:String, expr:Expr):Void {
 		if (associationMeta == ":belongsTo") {
-			Context.error('@:association option dependent is not valid for @:belongsTo. Declare it on the @:hasMany or @:hasOne side.', expr.pos);
+			UserCode.fail('@:association option dependent is not valid for @:belongsTo. Declare it on the @:hasMany or @:hasOne side.', expr.pos);
 		}
 		if (!isStringExpr(expr)) {
-			Context.error('@:association option dependent must be a String literal.', expr.pos);
+			UserCode.fail('@:association option dependent must be a String literal.', expr.pos);
 		}
 		var value = stringExprValue(expr);
 		if (dependentValues.indexOf(value) < 0) {
-			Context.error("@:association option dependent has unsupported value " + value + "." + RubyNameSuggestions.hint(value, dependentValues)
+			UserCode.fail("@:association option dependent has unsupported value " + value + "." + RubyNameSuggestions.hint(value, dependentValues)
 				+ " Supported values: " + dependentValues.join(", ") + ".",
 				expr.pos);
 		}
@@ -749,7 +839,7 @@ class ModelMacro {
 	static function validateClassNameOption(expr:Expr):Void {
 		var value = stringExprValue(expr);
 		if (!~/^(::)?[A-Z][A-Za-z0-9_]*(::[A-Z][A-Za-z0-9_]*)*$/.match(value)) {
-			Context.error("@:association option className must be a Ruby constant path such as \"User\" or \"Billing::Invoice\", but is \"" + value + "\".",
+			UserCode.fail("@:association option className must be a Ruby constant path such as \"User\" or \"Billing::Invoice\", but is \"" + value + "\".",
 				expr.pos);
 		}
 	}
@@ -762,7 +852,7 @@ class ModelMacro {
 				for (candidate in fields)
 					if (isRailsAssociation(candidate) && candidate.name != field.name) candidate.name
 			];
-			Context.error("@:association through option on "
+			UserCode.fail("@:association through option on "
 				+ field.name
 				+ " must reference a model association named "
 				+ throughName
@@ -772,7 +862,7 @@ class ModelMacro {
 				throughExpr.pos);
 		}
 		if (through.name == field.name) {
-			Context.error("@:association through option on " + field.name + " cannot reference itself.", throughExpr.pos);
+			UserCode.fail("@:association through option on " + field.name + " cannot reference itself.", throughExpr.pos);
 		}
 	}
 
@@ -785,7 +875,7 @@ class ModelMacro {
 		var foreignKeyName = stringExprValue(foreignKeyExpr);
 		var foreignKey = findFieldNamed(fields, foreignKeyName);
 		if (foreignKey == null || !isRailsColumn(foreignKey)) {
-			Context.error(missingBelongsToForeignKeyMessage(field, fields, foreignKeyName), foreignKeyExpr.pos);
+			UserCode.fail(missingBelongsToForeignKeyMessage(field, fields, foreignKeyName), foreignKeyExpr.pos);
 		}
 	}
 
@@ -805,7 +895,7 @@ class ModelMacro {
 			var advice = explicitTarget ? " Pass the name of a @:railsColumn field of this model." : " The target comes from the field name "
 				+ field.name
 				+ ": name the field <column>Validation, or pass the column explicitly as @:validates(\"column\", {...}).";
-			Context.error("@:validates target "
+			UserCode.fail("@:validates target "
 				+ targetName
 				+ " must match a @:railsColumn field."
 				+ RubyNameSuggestions.hint(targetName, columns)
@@ -815,7 +905,7 @@ class ModelMacro {
 		var validationType = validationValueType(field);
 		var targetType = fieldValueType(targetField);
 		if (complexTypeName(validationType) != "Dynamic" && complexTypeName(validationType) != complexTypeName(targetType)) {
-			Context.error("@:validates field "
+			UserCode.fail("@:validates field "
 				+ field.name
 				+ " must use Validation<"
 				+ complexTypeName(targetType)
@@ -829,26 +919,26 @@ class ModelMacro {
 
 	static function validateCallbackMetadata(field:Field, meta:MetadataEntry):Void {
 		if (!isFuncField(field)) {
-			Context.error("@" + meta.name + " can only be used on model methods.", meta.pos);
+			UserCode.fail("@" + meta.name + " can only be used on model methods.", meta.pos);
 		}
 		switch (field.kind) {
 			case FFun(fn):
 				if (fn.args != null && fn.args.length > 0) {
-					Context.error("@"
+					UserCode.fail("@"
 						+ meta.name
 						+ " callback methods must not declare arguments. Rails calls a model callback without arguments.", field.pos);
 				}
 			case _:
 		}
 		if (field.name == "new") {
-			Context.error("@" + meta.name + " cannot be used on model constructors. Put the callback on a separate instance method.", meta.pos);
+			UserCode.fail("@" + meta.name + " cannot be used on model constructors. Put the callback on a separate instance method.", meta.pos);
 		}
 		if (hasAccess(field, AStatic)) {
-			Context.error("@" + meta.name + " callback methods must be instance methods. Remove `static`.", field.pos);
+			UserCode.fail("@" + meta.name + " callback methods must be instance methods. Remove `static`.", field.pos);
 		}
 		var callbackName = callbackRubyName(meta);
-		if (!isAllowedCallbackName(callbackName)) {
-			Context.error("@:railsCallback unknown callback "
+		if (meta.name == ":railsCallback" && !isAllowedCallbackName(callbackName)) {
+			UserCode.fail("@:railsCallback unknown callback "
 				+ callbackName
 				+ "."
 				+ RubyNameSuggestions.hint(callbackName, callbackRubyNames)
@@ -875,12 +965,17 @@ class ModelMacro {
 		"before_destroy",
 		"after_destroy",
 		"after_commit",
+		"after_create_commit",
+		"after_update_commit",
+		"after_destroy_commit",
+		"after_save_commit",
 		"after_rollback",
 		"after_initialize"
 	];
 
 	static function callbackRubyName(meta:MetadataEntry):String {
 		return switch (meta.name) {
+			case ":validate": "validate";
 			case ":beforeValidation": "before_validation";
 			case ":afterValidation": "after_validation";
 			case ":beforeSave": "before_save";
@@ -895,7 +990,7 @@ class ModelMacro {
 			case ":afterRollback": "after_rollback";
 			case ":railsCallback":
 				if (meta.params == null || meta.params.length != 1 || !isStringExpr(meta.params[0])) {
-					Context.error('@:railsCallback expects one Rails callback name string, for example @:railsCallback("after_commit").', meta.pos);
+					UserCode.fail('@:railsCallback expects one Rails callback name string, for example @:railsCallback("after_commit").', meta.pos);
 				}
 				stringExprValue(meta.params[0]);
 			case _:
@@ -910,34 +1005,34 @@ class ModelMacro {
 	static function validateEnumMetadata(field:Field, meta:MetadataEntry):Void {
 		var params = meta.params;
 		if (params == null || params.length != 1) {
-			Context.error("@:railsEnum expects one options object, for example @:railsEnum({open: \"open\", done: \"done\"}).", meta.pos);
+			UserCode.fail("@:railsEnum expects one options object, for example @:railsEnum({open: \"open\", done: \"done\"}).", meta.pos);
 		}
 		var enumValueKind = "";
 		switch (params[0].expr) {
 			case EObjectDecl(options):
 				if (options.length == 0) {
-					Context.error("@:railsEnum expects at least one enum value.", params[0].pos);
+					UserCode.fail("@:railsEnum expects at least one enum value.", params[0].pos);
 				}
 				for (option in options) {
 					var currentKind = switch (option.expr.expr) {
 						case EConst(CString(_, _)): "String";
 						case EConst(CInt(_, _)): "Int";
 						case _:
-							Context.error("@:railsEnum value " + option.field + " must be a String or Int literal.", option.expr.pos);
+							UserCode.fail("@:railsEnum value " + option.field + " must be a String or Int literal.", option.expr.pos);
 							"";
 					}
 					if (enumValueKind == "") {
 						enumValueKind = currentKind;
 					} else if (enumValueKind != currentKind) {
-						Context.error("@:railsEnum values must all use the same literal type.", option.expr.pos);
+						UserCode.fail("@:railsEnum values must all use the same literal type.", option.expr.pos);
 					}
 				}
 			case _:
-				Context.error("@:railsEnum expects one options object, for example @:railsEnum({open: \"open\", done: \"done\"}).", params[0].pos);
+				UserCode.fail("@:railsEnum expects one options object, for example @:railsEnum({open: \"open\", done: \"done\"}).", params[0].pos);
 		}
 		var fieldType = fieldTypeName(field);
 		if (fieldType != enumValueKind) {
-			Context.error("@:railsEnum " + field.name + " values are " + enumValueKind + " literals, so the field must be " + enumValueKind + ".", field.pos);
+			UserCode.fail("@:railsEnum " + field.name + " values are " + enumValueKind + " literals, so the field must be " + enumValueKind + ".", field.pos);
 		}
 	}
 
@@ -979,28 +1074,28 @@ class ModelMacro {
 					switch (option.field) {
 						case "presence" | "uniqueness" | "absence" | "acceptance" | "confirmation":
 							if (!isBoolExpr(option.expr) && !isObjectExpr(option.expr)) {
-								Context.error("@:validates option " + option.field + " must be a Bool literal or an options object.", option.expr.pos);
+								UserCode.fail("@:validates option " + option.field + " must be a Bool literal or an options object.", option.expr.pos);
 							}
 							validateMetadataLiteralValue(option.expr, "@:validates option " + option.field);
 						case "length" | "format" | "inclusion" | "exclusion" | "numericality":
 							if (!isObjectExpr(option.expr)) {
-								Context.error("@:validates option " + option.field + " must be an options object.", option.expr.pos);
+								UserCode.fail("@:validates option " + option.field + " must be an options object.", option.expr.pos);
 							}
 							validateMetadataLiteralValue(option.expr, "@:validates option " + option.field);
 						case "allowBlank" | "allowNil":
 							if (!isBoolExpr(option.expr)) {
-								Context.error("@:validates option " + option.field + " must be a Bool literal.", option.expr.pos);
+								UserCode.fail("@:validates option " + option.field + " must be a Bool literal.", option.expr.pos);
 							}
 						case "message" | "on" | "if" | "unless":
 							if (!isStringExpr(option.expr)) {
-								Context.error("@:validates option " + option.field + " must be a String literal.", option.expr.pos);
+								UserCode.fail("@:validates option " + option.field + " must be a String literal.", option.expr.pos);
 							}
 						case "strict":
 							if (!isBoolExpr(option.expr) && !isStringExpr(option.expr)) {
-								Context.error("@:validates option strict must be a Bool or String literal.", option.expr.pos);
+								UserCode.fail("@:validates option strict must be a Bool or String literal.", option.expr.pos);
 							}
 						case _:
-							Context.error("@:validates unknown option "
+							UserCode.fail("@:validates unknown option "
 								+ option.field
 								+ "."
 								+ RubyNameSuggestions.hint(option.field, validationOptionNames)
@@ -1011,7 +1106,7 @@ class ModelMacro {
 					}
 				}
 			case _:
-				Context.error("@:validates expects an options object, for example @:validates({presence: true}).", expr.pos);
+				UserCode.fail("@:validates expects an options object, for example @:validates({presence: true}).", expr.pos);
 		}
 	}
 
@@ -1023,7 +1118,7 @@ class ModelMacro {
 				// Rails validation metadata can lower Haxe regex literals to Ruby regexes,
 				// but only the shared case-insensitive flag has matching semantics here.
 				if (options != null && options != "" && options != "i") {
-					Context.error(label + " regex literal only supports the Ruby-compatible i flag.", expr.pos);
+					UserCode.fail(label + " regex literal only supports the Ruby-compatible i flag.", expr.pos);
 				}
 			case EArrayDecl(values):
 				for (value in values) {
@@ -1034,7 +1129,7 @@ class ModelMacro {
 					validateMetadataLiteralValue(option.expr, label + "." + option.field);
 				}
 			case _:
-				Context.error(label
+				UserCode.fail(label
 					+ " must contain only literal metadata values. Metadata is read at compile time, so a variable or call cannot be used here.",
 					expr.pos);
 		}
@@ -1057,7 +1152,7 @@ class ModelMacro {
 			return;
 		}
 		if (params.length > 1) {
-			Context.error("@:railsColumn expects zero arguments or one options object.", params[1].pos);
+			UserCode.fail("@:railsColumn expects zero arguments or one options object.", params[1].pos);
 		}
 		switch (params[0].expr) {
 			case EObjectDecl(options):
@@ -1065,24 +1160,24 @@ class ModelMacro {
 					switch (option.field) {
 						case "nullable" | "primaryKey" | "index" | "unique":
 							if (!isBoolExpr(option.expr)) {
-								Context.error("@:railsColumn option " + option.field + " must be a Bool literal.", option.expr.pos);
+								UserCode.fail("@:railsColumn option " + option.field + " must be a Bool literal.", option.expr.pos);
 							}
 						case "defaultValue":
 							validateDefaultValue(field, option.expr);
 						case "dbType":
 							if (!isStringExpr(option.expr)) {
-								Context.error("@:railsColumn option dbType must be a String literal.", option.expr.pos);
+								UserCode.fail("@:railsColumn option dbType must be a String literal.", option.expr.pos);
 							}
 						case "precision":
 							if (!isPositiveIntExpr(option.expr)) {
-								Context.error("@:railsColumn option precision must be a positive Int literal.", option.expr.pos);
+								UserCode.fail("@:railsColumn option precision must be a positive Int literal.", option.expr.pos);
 							}
 						case "scale":
 							if (!isNonNegativeIntExpr(option.expr)) {
-								Context.error("@:railsColumn option scale must be a non-negative Int literal.", option.expr.pos);
+								UserCode.fail("@:railsColumn option scale must be a non-negative Int literal.", option.expr.pos);
 							}
 						case _:
-							Context.error("@:railsColumn unknown option "
+							UserCode.fail("@:railsColumn unknown option "
 								+ option.field
 								+ "."
 								+ RubyNameSuggestions.hint(option.field, columnOptionNames)
@@ -1093,7 +1188,7 @@ class ModelMacro {
 					}
 				}
 			case _:
-				Context.error("@:railsColumn expects an options object, for example @:railsColumn({nullable: true}).", params[0].pos);
+				UserCode.fail("@:railsColumn expects an options object, for example @:railsColumn({nullable: true}).", params[0].pos);
 		}
 	}
 
@@ -1102,19 +1197,19 @@ class ModelMacro {
 		switch (fieldType) {
 			case "String":
 				if (!isStringExpr(expr)) {
-					Context.error("@:railsColumn defaultValue for String fields must be a String literal.", expr.pos);
+					UserCode.fail("@:railsColumn defaultValue for String fields must be a String literal.", expr.pos);
 				}
 			case "Bool":
 				if (!isBoolExpr(expr)) {
-					Context.error("@:railsColumn defaultValue for Bool fields must be a Bool literal.", expr.pos);
+					UserCode.fail("@:railsColumn defaultValue for Bool fields must be a Bool literal.", expr.pos);
 				}
 			case "Int":
 				if (!isIntExpr(expr)) {
-					Context.error("@:railsColumn defaultValue for Int fields must be an Int literal.", expr.pos);
+					UserCode.fail("@:railsColumn defaultValue for Int fields must be an Int literal.", expr.pos);
 				}
 			case "Float":
 				if (!isIntExpr(expr) && !isFloatExpr(expr)) {
-					Context.error("@:railsColumn defaultValue for Float fields must be a numeric literal.", expr.pos);
+					UserCode.fail("@:railsColumn defaultValue for Float fields must be a numeric literal.", expr.pos);
 				}
 			case _:
 		}
@@ -1234,21 +1329,24 @@ class ModelMacro {
 	static function validateAttachmentType(field:Field, metaName:String):Void {
 		var expected = metaName == ":hasManyAttached" ? "Many" : "One";
 		switch (fieldValueType(field)) {
-			case TPath(path)
-				if (attachmentTypePathName(path) == "rails.active_storage." + expected
-					|| attachmentTypePathName(path) == "rails.ActiveStorage." + expected):
+			// The name can be imported or a typedef, so the type decides and not its spelling.
+			case TPath(path) if (attachmentTypeName(path) == "rails.active_storage." + expected):
 			case _:
-				Context.error("@" + metaName + " field " + field.name + " must be typed as rails.ActiveStorage." + expected + "<ThisModel>.", field.pos);
+				UserCode.fail("@" + metaName + " field " + field.name + " must be typed as rails.ActiveStorage." + expected + "<ThisModel>.", field.pos);
 		}
 	}
 
-	static function attachmentTypePathName(path:TypePath):String {
-		var parts = path.pack.copy();
-		parts.push(path.name);
+	static function attachmentTypeName(path:TypePath):Null<String> {
+		var parts = path.pack.concat([path.name]);
 		if (path.sub != null) {
 			parts.push(path.sub);
 		}
-		return parts.join(".");
+		var type = TypeNames.find(parts.join("."));
+		return type == null ? null : switch (Context.follow(type)) {
+			case TInst(_.get() => found, _): found.pack.concat([found.name]).join(".");
+			case TAbstract(_.get() => found, _): found.pack.concat([found.name]).join(".");
+			case _: null;
+		};
 	}
 
 	static function hasFieldNamed(fields:Array<Field>, name:String):Bool {
@@ -1389,20 +1487,22 @@ class ModelMacro {
 			+ " Define "
 			+ STRICT_MODEL_CRITERIA_DEFINE
 			+ " to make a criteria call on such a model a compile error.";
-		Context.warning(message, pos);
+		TypingWarnings.warn(message, pos);
 		return macro :Dynamic;
 	}
 
 	static function criteriaComplexTypeForFields(fields:Array<Field>, includeAssociations:Bool, includeExternalAttributes:Bool = false):ComplexType {
 		var criteriaFields:Array<Field> = [];
 		for (field in fields) {
-			if (isRailsColumn(field) || (includeExternalAttributes && isRailsExternalAttribute(field))) {
+			// Rails accepts the target record itself for a polymorphic association, in
+			// criteria and in attributes, and sets or compares the id and the type.
+			if (isRailsColumn(field) || isPolymorphicBelongsTo(field) || (includeExternalAttributes && isRailsExternalAttribute(field))) {
 				criteriaFields.push({
 					name: field.name,
 					access: [],
-					kind: FVar(fieldValueType(field), null),
+					kind: FVar(isPolymorphicBelongsTo(field) ? associationTargetType(field) : fieldValueType(field), null),
 					meta: keywordCarrierFieldMetadata(field),
-					pos: field.pos
+					pos: EditorRequest.namePosition(field)
 				});
 			} else if (includeAssociations && isRailsAssociation(field)) {
 				var targetCriteria = associationTargetCriteriaType(field);
@@ -1412,7 +1512,7 @@ class ModelMacro {
 						access: [],
 						kind: FVar(targetCriteria, null),
 						meta: keywordCarrierFieldMetadata(field),
-						pos: field.pos
+						pos: EditorRequest.namePosition(field)
 					});
 				}
 			}
@@ -1451,28 +1551,47 @@ class ModelMacro {
 	}
 
 	static function associationTargetCriteriaType(field:Field):Null<ComplexType> {
+		var columns = associationTargetFields(field, [":railsColumn"]);
+		return columns == null ? null : criteriaColumnsComplexType(columns);
+	}
+
+	/** `attributes` and the keywords of the associations that accept nested attributes. **/
+	static function withNestedAttributes(attributes:ComplexType, fields:Array<Field>):ComplexType {
+		return switch (attributes) {
+			case TAnonymous(own):
+				TAnonymous(own.concat(NestedAttributes.writeFields(fields, field -> [
+					for (column in associationTargetFields(field, [":railsColumn", ":railsExternalAttribute"]) ?? [])
+						keywordCarrierField(column)
+				])));
+			case _: attributes;
+		}
+	}
+
+	/** The fields of the associated model with one of the metadata names, or null when the target is no class. **/
+	static function associationTargetFields(field:Field, metadata:Array<String>):Null<Array<Field>> {
 		return switch (associationTargetType(field)) {
 			case TPath(path) if (path.name != "Dynamic"):
 				var fullName = path.pack.concat([path.name]).join(".");
-				switch (Context.getType(fullName)) {
-					case TInst(ref, _):
+				switch (TypeNames.findClass(fullName)) {
+					case null:
+						null;
+					case target:
 						var targetFields:Array<Field> = [];
-						for (classField in ref.get().fields.get()) {
-							if (classFieldHasMeta(classField, ":railsColumn")) {
+						for (classField in target.fields.get()) {
+							if (Lambda.exists(metadata, name -> classFieldHasMeta(classField, name))) {
 								targetFields.push({
 									name: classField.name,
 									access: [],
 									kind: FVar(portableComplexType(classField.type), null),
+									meta: classField.meta.extract(":native"),
 									pos: classField.pos
 								});
 							}
 						}
 						if (targetFields.length == 0) {
-							targetFields = railsColumnFieldsFromSource(ref.get(), field.pos);
+							targetFields = railsColumnFieldsFromSource(target, metadata, field.pos);
 						}
-						criteriaColumnsComplexType(targetFields);
-					case _:
-						null;
+						targetFields;
 				}
 			case _:
 				null;
@@ -1480,21 +1599,21 @@ class ModelMacro {
 	}
 
 	static function criteriaColumnsComplexType(columnFields:Array<Field>):ComplexType {
-		var criteriaFields:Array<Field> = [];
-		for (field in columnFields) {
-			criteriaFields.push({
-				name: field.name,
-				access: [],
-				kind: FVar(fieldValueType(field), null),
-				meta: keywordCarrierFieldMetadata(field),
-				pos: field.pos
-			});
-		}
-		if (criteriaFields.length == 0) {
+		if (columnFields.length == 0) {
 			// An associated model without columns: RHX2017 is reported at that model.
 			return Context.defined(STRICT_MODEL_CRITERIA_DEFINE) ? macro :rails.active_record.UndeclaredCriteria : macro :Dynamic;
 		}
-		return TAnonymous(criteriaFields);
+		return TAnonymous([for (field in columnFields) keywordCarrierField(field)]);
+	}
+
+	static function keywordCarrierField(field:Field):Field {
+		return {
+			name: field.name,
+			access: [],
+			kind: FVar(fieldValueType(field), null),
+			meta: keywordCarrierFieldMetadata(field),
+			pos: field.pos
+		};
 	}
 
 	/**
@@ -1524,8 +1643,9 @@ class ModelMacro {
 	}
 
 	/**
-		Reads the `@:railsColumn` fields of an associated model from its source
-		file, for the nested criteria of an association (`where({user: {...}})`).
+		Reads the fields of an associated model with one of the `metadata` names
+		from its source file, for the nested criteria of an association
+		(`where({user: {...}})`) and for its nested attributes.
 
 		Why from source: the associated model may still be inside its own build
 		macro (two models that name each other), and Haxe gives its class no
@@ -1533,22 +1653,29 @@ class ModelMacro {
 		in the scope of that file, so `sourceColumnType` resolves each one the
 		way that file sees it before the type is used in this model.
 	**/
-	static function railsColumnFieldsFromSource(classType:haxe.macro.Type.ClassType, pos:Position):Array<Field> {
+	static function railsColumnFieldsFromSource(classType:haxe.macro.Type.ClassType, metadata:Array<String>, pos:Position):Array<Field> {
 		var source = Context.getPosInfos(classType.pos).file;
 		if (source == null || source == "" || !FileSystem.exists(source)) {
-			Context.error("RailsHx nested criteria could not inspect target model source for " + classType.name + ".", pos);
+			UserCode.fail("RailsHx nested criteria could not inspect target model source for " + classType.name + ".", pos);
 			return [];
 		}
 		var content = File.getContent(source);
 		var scope = sourceTypeScope(classType, content);
 		var out:Array<Field> = [];
 		var pendingColumn = false;
+		// `@:native` can stand before or after the other metadata of the field.
+		var nativePattern = ~/@:native\("([^"]+)"\)/;
+		var native:Null<String> = null;
 		var varPattern = ~/public\s+var\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([^;]+)\s*;/;
 		var lineStart = 0;
 		for (line in content.split("\n")) {
-			var columnMeta = line.indexOf("@:railsColumn");
+			var written = Lambda.find(metadata, name -> line.indexOf("@" + name) >= 0);
+			var columnMeta = written == null ? -1 : line.indexOf("@" + written);
 			// The declaration may follow the metadata on the same line.
-			var declarationStart = columnMeta >= 0 ? columnMeta + "@:railsColumn".length : 0;
+			var declarationStart = written == null ? 0 : columnMeta + written.length + 1;
+			if (nativePattern.match(line)) {
+				native = nativePattern.matched(1);
+			}
 			if (columnMeta >= 0) {
 				pendingColumn = true;
 			}
@@ -1559,11 +1686,21 @@ class ModelMacro {
 					name: varPattern.matched(1),
 					access: [],
 					kind: FVar(sourceColumnType(varPattern.matched(2), scope, classType.name + "." + varPattern.matched(1), typePos), null),
+					meta: native == null ? [] : [
+						{
+							name: ":native",
+							params: [macro $v{native}],
+							pos: pos
+						}
+					],
 					pos: pos
 				});
 				pendingColumn = false;
 			} else if (pendingColumn && columnMeta < 0 && line.indexOf("@:") < 0 && StringTools.trim(line) != "") {
 				pendingColumn = false;
+			}
+			if (line.indexOf(";") >= 0 || line.indexOf("{") >= 0 && line.indexOf("@:") < 0) {
+				native = null;
 			}
 			lineStart += line.length + 1;
 		}
@@ -1652,9 +1789,9 @@ class ModelMacro {
 	static function reportUntypedColumn(detail:String, pos:Position):Void {
 		var message = RailsDiagnosticCodes.tag(RailsDiagnosticCodes.MODEL_COLUMN_TYPE_UNRESOLVED) + detail;
 		if (Context.defined(STRICT_COLUMN_TYPES_DEFINE)) {
-			Context.error(message, pos);
+			UserCode.fail(message, pos);
 		} else {
-			Context.warning(message + " Define " + STRICT_COLUMN_TYPES_DEFINE + " to make this an error.", pos);
+			TypingWarnings.warn(message + " Define " + STRICT_COLUMN_TYPES_DEFINE + " to make this an error.", pos);
 		}
 	}
 
@@ -1770,7 +1907,7 @@ class ModelMacro {
 			candidates.push(path.name);
 		}
 		for (candidate in candidates) {
-			var found = try Context.getType(path.sub == null ? candidate : candidate + "." + path.sub) catch (error:haxe.Exception) null;
+			var found = TypeNames.find(path.sub == null ? candidate : candidate + "." + path.sub);
 			var base = found == null ? null : sourceBaseType(found);
 			if (base != null && !base.isPrivate) {
 				return base;
@@ -1907,7 +2044,7 @@ class ModelMacro {
 	public static function privateType(module:String, name:String, params:Array<Expr>):haxe.macro.Type {
 		var type = privateModuleType(module, name);
 		if (type == null) {
-			return Context.error("RailsHx could not find the private type " + name + " of module " + module + ".", Context.currentPos());
+			return UserCode.fail("RailsHx could not find the private type " + name + " of module " + module + ".", Context.currentPos());
 		}
 		var resolved:Array<haxe.macro.Type> = [];
 		for (param in params) {
@@ -1915,7 +2052,7 @@ class ModelMacro {
 				case ECheckType(_, paramType):
 					resolved.push(Context.resolveType(paramType, param.pos));
 				case _:
-					return Context.error("RailsHx expected a (null : T) type parameter for the private type " + name + ".", param.pos);
+					return UserCode.fail("RailsHx expected a (null : T) type parameter for the private type " + name + ".", param.pos);
 			}
 		}
 		return switch (type) {
@@ -2184,6 +2321,15 @@ class ModelMacro {
 		});
 	}
 
+	/** `find` takes the type of the primary key, or a required route segment (`params().route("id")`), which Rails converts. **/
+	static function addFindStub(fields:Array<Field>, selfType:ComplexType, pos:Position):Void {
+		if (findFieldNamed(fields, "find") != null) {
+			return;
+		}
+		addPlainStub(fields, "find", primaryKeyComplexType(fields), selfType, "id", pos);
+		findFieldNamed(fields, "find").meta.push(overloadMeta("id", macro :rails.routing.PathParam, selfType, pos));
+	}
+
 	static function addCriteriaOrPredicateStub(fields:Array<Field>, name:String, criteriaType:ComplexType, selfType:ComplexType, ret:ComplexType,
 			pos:Position):Void {
 		for (field in fields) {
@@ -2329,14 +2475,20 @@ class ModelMacro {
 		var permittedType:ComplexType = TPath({
 			pack: ["rails", "action_controller"],
 			name: "PermittedParams",
+			// The alias, because the class can already have its Ruby name.
+			sub: "PermittedModelParams",
 			params: [TPType(modelType)]
 		});
+		return overloadMeta(argName, permittedType, ret, pos);
+	}
+
+	static function overloadMeta(argName:String, argType:ComplexType, ret:ComplexType, pos:Position):MetadataEntry {
 		return {
 			name: ":overload",
 			params: [
 				{
 					expr: EFunction(null, {
-						args: [{name: argName, type: permittedType}],
+						args: [{name: argName, type: argType}],
 						ret: ret,
 						expr: macro {}
 					}),
@@ -2347,7 +2499,7 @@ class ModelMacro {
 		};
 	}
 
-	static function addNoArgInstanceStub(fields:Array<Field>, name:String, ret:ComplexType, pos:Position):Void {
+	static function addNoArgInstanceStub(fields:Array<Field>, name:String, nativeName:String, ret:ComplexType, pos:Position):Void {
 		for (field in fields) {
 			if (field.name == name) {
 				return;
@@ -2359,10 +2511,10 @@ class ModelMacro {
 			kind: FFun({
 				args: [],
 				ret: ret,
-				expr: macro return cast null
+				expr: ret.match(TPath({name: "Void"})) ? macro {} : macro return cast null
 			}),
 			meta: [
-				{name: ":native", params: [macro $v{name}], pos: pos},
+				{name: ":native", params: [macro $v{nativeName}], pos: pos},
 				{name: ":rubyExternStub", params: [], pos: pos}
 			],
 			pos: pos
@@ -2398,7 +2550,8 @@ class ModelMacro {
 		addFieldRefStub(fields, name, selfType, ret, pos);
 	}
 
-	static function addIntFieldProjectionStub(fields:Array<Field>, name:String, selfType:ComplexType, ret:ComplexType, pos:Position):Void {
+	static function addNumericFieldProjectionStub(fields:Array<Field>, name:String, selfType:ComplexType, ret:ComplexType, floatRet:ComplexType,
+			pos:Position):Void {
 		if (hasFieldNamed(fields, name)) {
 			return;
 		}
@@ -2412,7 +2565,22 @@ class ModelMacro {
 			}),
 			meta: [
 				{name: ":native", params: [macro $v{name}], pos: pos},
-				{name: ":rubyExternStub", params: [], pos: pos}
+				{name: ":rubyExternStub", params: [], pos: pos},
+				// A Float column has a Float sum.
+				{
+					name: ":overload",
+					params: [
+						{
+							expr: EFunction(null, {
+								args: [{name: "field", type: typedFieldComplexType(selfType, macro :Float)}],
+								ret: floatRet,
+								expr: macro {}
+							}),
+							pos: pos
+						}
+					],
+					pos: pos
+				}
 			],
 			pos: pos
 		});
@@ -2684,6 +2852,34 @@ class ModelMacro {
 				{name: ":native", params: [macro $v{nativeName}], pos: pos},
 				{name: ":rubyExternStub", params: [], pos: pos}
 			],
+			pos: pos
+		});
+	}
+
+	/** The static form of `Relation.whereAssociationIn`. **/
+	static function addAssociationInStub(fields:Array<Field>, selfType:ComplexType, ret:ComplexType, pos:Position):Void {
+		if (hasFieldNamed(fields, "whereAssociationIn")) {
+			return;
+		}
+		var target:ComplexType = TPath({pack: [], name: "TTarget"});
+		var related:ComplexType = TPath({
+			pack: ["rails", "active_record"],
+			name: "Relation",
+			params: [TPType(target), TPType(TPath({pack: [], name: "TTargetCriteria"}))]
+		});
+		fields.push({
+			name: "whereAssociationIn",
+			access: [APublic, AStatic],
+			kind: FFun({
+				params: [{name: "TTarget"}, {name: "TTargetCriteria"}],
+				args: [
+					{name: "association", type: associationComplexType(selfType, target)},
+					{name: "related", type: related}
+				],
+				ret: ret,
+				expr: macro return cast null
+			}),
+			meta: [{name: ":rubyExternStub", params: [], pos: pos}],
 			pos: pos
 		});
 	}

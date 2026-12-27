@@ -17,13 +17,10 @@ abstract ChannelRef<TParams, TPayload>(String) {
 
 	/**
 		Subscribe through Rails' native ActionCable client using the server-derived
-		params and payload contract.
-
-		`js.Syntax.code` is intentionally local to this browser interop seam: Haxe
-		does not model ActionCable's runtime-owned `subscriptions` object, while the
-		public inputs and returned handle remain nominal and fully typed.
+		params and payload contract. The params get the snake_case keys that the
+		compiled channel reads: `{roomId: "a"}` is `params["room_id"]`.
 	**/
 	public inline function subscribe(consumer:Consumer, params:TParams, callbacks:SubscriptionCallbacks<TPayload>):Subscription<TPayload> {
-		return js.Syntax.code("{0}.subscriptions.create(Object.assign({ channel: {1} }, {2}), {3})", consumer, this, params, callbacks);
+		return Consumer.connect(consumer, this, SubscriptionParams.withRailsKeys(params), callbacks);
 	}
 }

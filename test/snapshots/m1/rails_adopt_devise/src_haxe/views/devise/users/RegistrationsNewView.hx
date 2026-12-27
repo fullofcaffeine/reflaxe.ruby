@@ -7,27 +7,21 @@ import devisehx.hhx.DeviseFormFields;
 import models.User;
 import rails.action_view.HtmlNode;
 
-typedef RegistrationsNewLocals = {
-	var resource:User;
-}
-
 // Generated DeviseHx HHX registration view skeleton.
 // The compiler checks that DeviseErrors receives a DeviseResource<User>
 // and DeviseFormFields emits Rails' expected snake_case form keys.
-
 @:railsTemplate("devise/registrations/new")
-@:railsTemplateAst("render")
 class RegistrationsNewView {
-	public static function render(locals:RegistrationsNewLocals):HtmlNode {
+	public static function render(resource:User):HtmlNode {
 		return <main class="devisehx-auth-shell">
 			<section class="devisehx-auth-card">
 				<span class="eyebrow">DeviseHx registration</span>
 				<h1>Create your account</h1>
-				<if ${DeviseErrors.hasAny(locals.resource)}>
+				<if ${DeviseErrors.hasAny(resource)}>
 					<section class="devisehx-errors" aria-label="Registration errors">
-						<strong>${DeviseErrors.count(locals.resource)}</strong>
+						<strong>${DeviseErrors.count(resource)}</strong>
 						<ul>
-							<for ${message in DeviseErrors.fullMessages(locals.resource)}>
+							<for ${message in DeviseErrors.fullMessages(resource)}>
 								<li>${message}</li>
 							</for>
 						</ul>

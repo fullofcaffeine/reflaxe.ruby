@@ -6,7 +6,7 @@
 			<main class="todo-shell">
 				<%= render partial: "todos/app_top_bar", locals: {current_user: current_user} %>
 				<% if flash[:alert].present? || flash[:notice].present? %>
-					<div class="<%= "app-flash is-#{(flash[:alert].present? ? "alert" : "notice")}" %>" role="status" aria-live="polite" data-railshx-server-flash>
+					<div class="<%= "app-flash is-#{(flash[:alert].present? ? "alert" : "notice")}" %>" role="status" aria-live="polite">
 						<span>Session message</span>
 						<p><%= flash[:alert] || flash[:notice] %></p>
 					</div>
@@ -24,12 +24,12 @@
 
 					<aside class="card" aria-label="Todo stats">
 						<div class="stat">
-							<strong><%= todo_count %></strong>
-							<span>open tasks</span>
+							<strong><%= todos.length %></strong>
+							<span><%= t("board.open_tasks", count: todos.length) %></span>
 						</div>
 						<div class="stat">
-							<strong><%= typed_column_count %></strong>
-							<span>typed columns</span>
+							<strong><%= 6 %></strong>
+							<span><%= t("board.typed_columns", count: 6) %></span>
 						</div>
 					</aside>
 				</section>
@@ -38,12 +38,12 @@
 
 				<section class="workspace">
 					<div class="card">
-						<h2>Add a task</h2>
-						<%= render partial: "todos/composer", locals: {current_user: current_user, form_todo: form_todo} %>
+						<h2><%= t("board.add_task") %></h2>
+						<%= render partial: "todos/typed_form", locals: {current_user_name: current_user.name, todo: form_todo} %>
 					</div>
 
 					<div id="open-work" class="card open-work-card" tabindex="-1">
-						<h2>Open work</h2>
+						<h2><%= t("board.open_work") %></h2>
 						<%= render partial: "todos/list", locals: {todos: todos} %>
 					</div>
 				</section>

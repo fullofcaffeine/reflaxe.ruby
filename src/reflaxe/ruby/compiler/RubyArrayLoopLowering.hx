@@ -11,6 +11,7 @@ import haxe.macro.TypedExprTools;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
 import reflaxe.ruby.compiler.RubyLocalNames.LocalNameScope;
+import reflaxe.ruby.rails.RailsQueryJoinCheck;
 
 /**
 	The `RubyCompiler` entry points this service needs. They are passed in, so the
@@ -301,6 +302,7 @@ class RubyArrayLoopLowering {
 				return null;
 			}
 		}
+		RailsQueryJoinCheck.rows(source);
 		return {
 			source: source,
 			variable: variable,

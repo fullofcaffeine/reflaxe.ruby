@@ -1,0 +1,2 @@
+compile fails
+controllers/PagesController.hx:7: characters 3-8 : Unknown identifier : rendr

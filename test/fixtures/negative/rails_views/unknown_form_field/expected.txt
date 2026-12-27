@@ -1,0 +1,2 @@
+compile fails
+Main.hx:8: characters 88-95 : { userId : rails.active_record.Field<models.Todo, Int>, title : rails.active_record.Field<models.Todo, String>, priority : rails.active_record.Field<models.Todo, models.Priority>, notes : rails.active_record.Field<models.Todo, String>, isCompleted : rails.active_record.Field<models.Todo, Bool>, id : rails.active_record.Field<models.Todo, Int> } has no field missing

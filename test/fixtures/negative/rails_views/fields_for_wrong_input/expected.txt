@@ -1,0 +1,2 @@
+compile fails
+Main.hx:10: characters 103-116 : Rails form field refs must belong to the same model as the typed <form_with> scope: "color" is a models.Cover field ref, but the form is scoped to models.Card, so Rails would post it as a models.Card attribute. Use a Card field ref such as Card.f.<field>, or move this field into a form scoped to Cover.railsParamKey.

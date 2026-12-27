@@ -1,20 +1,23 @@
 package rails.turbo;
 
+import haxe.DynamicAccess;
 import js.Browser;
+import js.Syntax;
 import js.html.Document;
 import js.html.Element;
 import js.html.Event;
 import js.lib.Promise;
+import rails.turbo.TurboGlobal.TurboWindow;
 
 class Turbo {
 	public static function on(event:TurboEvent, handler:Event->Void, ?document:Document):Void {
-		(document == null ? Browser.document : document).addEventListener(event, handler);
+		listen(document).addEventListener(event, handler);
 	}
 
 	public static function onTyped<TDetail>(event:TurboEvent, handler:TurboTypedEvent<TDetail>->Void, ?document:Document):Void {
-		on(event, function(event:Event):Void {
-			handler(cast event);
-		}, document);
+		listen(document).addEventListener(event, function(event:TurboTypedEvent<TDetail>):Void {
+			handler(event);
+		});
 	}
 
 	public static function onLoad(handler:Event->Void):Void {
@@ -43,7 +46,10 @@ class Turbo {
 
 	public static function addFetchRequestHeader(event:TurboTypedEvent<TurboFetchRequestDetail>, name:String, value:String):Void {
 		if (event.detail.fetchOptions != null) {
-			js.Syntax.code("{0}.headers = Object.assign({}, {0}.headers || {}, {1})", event.detail.fetchOptions, headerObject(name, value));
+			// A new object, because another handler can hold the current one.
+			var headers = HeaderObject.assign({}, event.detail.fetchOptions.headers);
+			headers[name] = value;
+			event.detail.fetchOptions.headers = headers;
 		}
 	}
 
@@ -68,14 +74,14 @@ class Turbo {
 	}
 
 	public static function onSubmitStart(handler:TurboSubmitEvent->Void):Void {
-		on(SubmitStart, function(event:Event):Void {
-			handler(cast event);
+		Browser.document.addEventListener(TurboEvent.SubmitStart, function(event:TurboSubmitEvent):Void {
+			handler(event);
 		});
 	}
 
 	public static function onSubmitEnd(handler:TurboSubmitEvent->Void):Void {
-		on(SubmitEnd, function(event:Event):Void {
-			handler(cast event);
+		Browser.document.addEventListener(TurboEvent.SubmitEnd, function(event:TurboSubmitEvent):Void {
+			handler(event);
 		});
 	}
 
@@ -84,14 +90,14 @@ class Turbo {
 			Browser.window.location.assign(location);
 			return;
 		}
-		js.Syntax.code("window.Turbo.visit({0}, {1})", location, options == null ? {} : options);
+		TurboWindow.current.visit(location, options == null ? {} : options);
 	}
 
 	public static function renderStreamMessage(html:String):Void {
 		if (!isAvailable()) {
 			return;
 		}
-		js.Syntax.code("window.Turbo.renderStreamMessage({0})", html);
+		TurboWindow.current.renderStreamMessage(html);
 	}
 
 	/**
@@ -103,9 +109,18 @@ class Turbo {
 		Genes lowers `@:async` plus `await(...)` to native ES async/await.
 	**/
 	public static function fetchStream(location:String):Promise<Bool> {
-		return
-			js.Syntax.code("fetch({0}, { headers: { Accept: 'text/vnd.turbo-stream.html' }, credentials: 'same-origin' }).then(function(response) { if (!response.ok) return false; return response.text().then(function(html) { if (window.Turbo && typeof window.Turbo.renderStreamMessage === 'function') window.Turbo.renderStreamMessage(html); return true; }); })",
-			location);
+		return Browser.window.fetch(location, {headers: {Accept: "text/vnd.turbo-stream.html"}, credentials: SAME_ORIGIN}).then(response -> {
+			if (!response.ok) {
+				return Promise.resolve(false);
+			}
+			return response.text().then(html -> {
+				var turbo = TurboWindow.current;
+				if (turbo != null && Syntax.typeof(turbo.renderStreamMessage) == "function") {
+					turbo.renderStreamMessage(html);
+				}
+				return true;
+			});
+		});
 	}
 
 	public static function stream(action:TurboStreamAction, target:String, ?template:String):String {
@@ -135,21 +150,27 @@ class Turbo {
 	}
 
 	public static function reloadFrame(frame:Element):Void {
-		if (Reflect.hasField(frame, "reload")) {
-			js.Syntax.code("{0}.reload()", frame);
-		} else {
-			var src = frame.getAttribute("src");
-			if (src != null) {
-				frame.setAttribute("src", src);
-			}
+		// Turbo loads the frame again when `src` is written, also with the same value.
+		var src = frame.getAttribute("src");
+		if (src != null) {
+			frame.setAttribute("src", src);
 		}
 	}
 
 	public static function isAvailable():Bool {
-		return js.Syntax.code("typeof window.Turbo !== 'undefined' && typeof window.Turbo.visit === 'function'");
+		var turbo = TurboWindow.current;
+		return turbo != null && Syntax.typeof(turbo.visit) == "function";
 	}
 
-	static function headerObject(name:String, value:String):{} {
-		return js.Syntax.code("({ [{0}]: {1} })", name, value);
+	static inline function listen(document:Null<Document>):Document {
+		return document == null ? Browser.document : document;
 	}
+}
+
+// `js.lib.Object.assign` does not accept a `DynamicAccess`.
+
+@:native("Object")
+private extern class HeaderObject {
+	/** Copies the headers of `source`, which can be null, into `target`. **/
+	static function assign(target:DynamicAccess<String>, source:Null<DynamicAccess<String>>):DynamicAccess<String>;
 }

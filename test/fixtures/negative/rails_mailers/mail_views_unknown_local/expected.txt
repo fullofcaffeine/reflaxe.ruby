@@ -1,0 +1,2 @@
+compile fails
+Main.hx:31: characters 93-131 : [RHX2009] mailViews passes locals that the template does not declare: rol. The view cannot read them. Remove each one, or add it to the locals type of the view class if the view or its layout reads it.

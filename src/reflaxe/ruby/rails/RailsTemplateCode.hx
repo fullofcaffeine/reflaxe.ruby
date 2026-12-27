@@ -14,6 +14,13 @@ enum RailsTemplateNumber {
 	/** An Integer, a value that can be an Integer, or no number. Ruby `/` on two of these drops the fraction. **/
 	NotFloat;
 
+	/**
+		A value of the Haxe type `Float` that nothing proves to be a Ruby Float: a
+		local, a field, or the result of a function. Haxe lets an Int into it, so it
+		can hold an Integer.
+	**/
+	DeclaredFloat;
+
 	/** A Ruby Float, also in 1.x. An ERB tag prints its Ruby text (`5.0`; docs/profiles.md, "Text Of Values"). **/
 	RubyFloat;
 
@@ -150,6 +157,11 @@ class RailsTemplateCode {
 		} else {
 			new RailsTemplateCode(value.code, value.level, null, null, null, conditional(cond, thenCode.shown ?? thenCode, elseCode.shown ?? elseCode));
 		}
+	}
+
+	/** `left / right` as a Float division for operands that can be Integers: `price / 2.0`, or `price.fdiv(rate)`. **/
+	public static function floatQuotient(left:RailsTemplateCode, right:RailsTemplateCode):RailsTemplateCode {
+		return ~/^[0-9]+$/.match(right.code) ? binary("/", left, primary(right.code + ".0"), false) : left.followedBy(".fdiv(" + right.argument() + ")");
 	}
 
 	/** The value as the receiver of `suffix`: `.name`, `.call(...)`, or `[...]`. **/

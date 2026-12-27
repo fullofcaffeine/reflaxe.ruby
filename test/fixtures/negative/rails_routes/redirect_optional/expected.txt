@@ -1,0 +1,2 @@
+compile fails
+Main.hx:11: characters 25-39 : redirect destination: id is optional in "old(/:id)", and Rails raises when it is missing. Write two redirects.

@@ -1,0 +1,47 @@
+compile fails
+Main.hx:6: characters 15-17 : Int should be String
+Main.hx:6: characters 15-17 : ... For function argument 'content'
+Main.hx:7: characters 15-17 : Int should be String
+Main.hx:7: characters 15-17 : ... For function argument 'value'
+Main.hx:8: characters 18-20 : Int should be String
+Main.hx:8: characters 18-20 : ... For function argument 'name'
+Main.hx:9: characters 20-22 : Int should be String
+Main.hx:9: characters 20-22 : ... For function argument 'name'
+Main.hx:10: characters 19-21 : Int should be String
+Main.hx:10: characters 19-21 : ... For function argument 'name'
+Main.hx:11: characters 23-25 : Int should be String
+Main.hx:11: characters 23-25 : ... For function argument 'name'
+Main.hx:12: characters 17-19 : Int should be String
+Main.hx:12: characters 17-19 : ... For function argument 'name'
+Main.hx:13: characters 32-38 : String should be Null<Float>
+Main.hx:13: characters 32-38 : ... For function argument 'value'
+Main.hx:14: characters 33-39 : String should be Null<Float>
+Main.hx:14: characters 33-39 : ... For function argument 'value'
+Main.hx:15: characters 29-35 : Int should be Null<String>
+Main.hx:15: characters 29-35 : ... For function argument 'value'
+Main.hx:16: characters 28-36 : Int should be Null<String>
+Main.hx:16: characters 28-36 : ... For function argument 'value'
+Main.hx:17: characters 31-34 : Int should be Null<String>
+Main.hx:17: characters 31-34 : ... For function argument 'value'
+Main.hx:18: characters 38-50 : Float should be Null<String>
+Main.hx:18: characters 38-50 : ... For function argument 'value'
+Main.hx:19: characters 36-42 : Int should be Null<String>
+Main.hx:19: characters 36-42 : ... For function argument 'value'
+Main.hx:20: characters 34-40 : Int should be Null<String>
+Main.hx:20: characters 34-40 : ... For function argument 'value'
+Main.hx:21: characters 22-24 : Int should be String
+Main.hx:21: characters 22-24 : ... For function argument 'name'
+Main.hx:22: characters 20-22 : Int should be String
+Main.hx:22: characters 20-22 : ... For function argument 'name'
+Main.hx:23: characters 18-20 : Int should be String
+Main.hx:23: characters 18-20 : ... For function argument 'name'
+Main.hx:24: characters 17-19 : Int should be String
+Main.hx:24: characters 17-19 : ... For function argument 'name'
+Main.hx:25: characters 17-19 : Int should be String
+Main.hx:25: characters 17-19 : ... For function argument 'name'
+Main.hx:26: characters 34-36 : Int should be String
+Main.hx:26: characters 34-36 : ... For function argument 'value'
+Main.hx:27: characters 51-53 : Int should be String
+Main.hx:27: characters 51-53 : ... For function argument 'name'
+Main.hx:28: characters 50-52 : Int should be String
+Main.hx:28: characters 50-52 : ... For function argument 'name'

@@ -8,17 +8,7 @@ import devisehx.ScopeName;
 import models.User;
 import rails.action_controller.Base;
 
-// App-local DeviseHx contract for the todoapp's User scope.
-//
-// Demonstrates: the generated contract shape apps get from DeviseHx adoption.
-// DeviseHx reads `@:deviseHxRoute`; generic Rails/compiler metadata carries the
-// validated filter and helper shapes without teaching core about Devise.
-// Type safety: `scope` carries `DeviseScope<User>`, so sign-in/current-user APIs
-// return or accept `User` instead of Dynamic.
-// IntelliSense: editors should complete `UserAuth.authenticate`, `current`,
-// `currentRequired`, `signedIn`, `signIn`, and `signOut`.
-// Ruby/Rails output: calls lower to `authenticate_user!`, `current_user`,
-// `user_signed_in?`, `sign_in(:user, user)`, and `sign_out(:user)`.
+// The signed-in user. Devise signs the user in and out.
 @:rubyNoEmit
 final class UserAuth {
 	@:deviseHxRoute({
@@ -38,13 +28,10 @@ final class UserAuth {
 		return Auth.current(controller, scope);
 	}
 
-	// The todoapp compiles with `-D railshx_strict_required_filters`, which
-	// reads this metadata. Try it: call `UserAuth.currentRequired(this)` in
-	// `SessionsController.createGuest`, which has no
-	// `beforeAction(UserAuth.authenticate)`, and recompile. Haxe fails with
+	// Try it: call `UserAuth.currentRequired(this)` in
+	// `SessionsController.createGuest`, which has no `beforeAction`. Haxe stops with
 	// `Controller action "createGuest" calls a value requiring filter
-	// "authenticate_user!" and requires a matching beforeAction guard`.
-	// Without the define the same call is a nil `current_user` at run time.
+	// "authenticate_user!"`. In Rails, `current_user` is nil when a user signs in.
 
 	@:railsRequiresFilter("authenticate_user!")
 	public static inline function currentRequired(controller:Base):User {

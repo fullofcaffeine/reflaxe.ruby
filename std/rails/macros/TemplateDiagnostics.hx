@@ -87,6 +87,15 @@ class TemplateDiagnostics {
 		return rule + " " + parts.join(" ") + " Pass exactly the locals that the locals type of the view class declares.";
 	}
 
+	/** The locals `names` of a render that the locals type of the view does not declare. `context` is the call, for example `MailerMacro.mailHtml`. **/
+	public static function undeclaredLocals(context:String, names:Array<String>):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TEMPLATE_LOCALS_MISMATCH)
+			+ context
+			+ " passes locals that the template does not declare: "
+			+ names.join(", ")
+			+ ". The view cannot read them. Remove each one, or add it to the locals type of the view class if the view or its layout reads it.";
+	}
+
 	static function anonymousFields(type:Type):Null<Array<ClassField>> {
 		return switch (TypeTools.follow(type)) {
 			case TAnonymous(anonymous): anonymous.get().fields;

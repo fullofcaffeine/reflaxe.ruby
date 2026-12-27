@@ -18,6 +18,7 @@ require "open3"
 require "rbconfig"
 require "tmpdir"
 require "hxruby/diagnostics"
+require "hxruby/generators/translations"
 require_relative "support/json_schema_subset"
 
 class DiagnosticsTest < Minitest::Test
@@ -190,6 +191,85 @@ class DiagnosticsTest < Minitest::Test
     assert_match(/\AThe render does not pass the template local `todos`\./, found[2]["hint"])
   end
 
+  # `npm run test:docs-diagnostics` proves that the compiler prints the messages
+  # on the page. This test proves that each message gets the hint code under
+  # which the page lists it.
+  def test_the_examples_page_lists_each_message_under_its_hint_code
+    page = File.read(File.join(ROOT, "docs/diagnostic-examples.md"))
+    sections = page.scan(/^### (RHX3\d{3}): .*?\n(.*?)(?=^\#{2,3} )/m)
+
+    assert_equal(HXRuby::DiagnosticCodes.all.map(&:code).grep(/\ARHX3/), sections.map(&:first))
+    # The hints for a text read the generated file with the texts.
+    write("config/locales/en.yml", File.read(File.join(ROOT, "test/fixtures/rails_translations/config/locales/en.yml")))
+    capture_io { HXRuby::Generators::Translations.run(["--root", @root, "--output", "src_haxe/i18n/Texts.hx"]) }
+    sections.each do |code, body|
+      sources = body.scan(/^The mistake, in .*?```haxe\n(.*?)```/m).flatten
+      messages = body.scan(/^The message:\n\n```text\n(.*?)```/m).flatten
+      refute_empty(messages)
+      messages.zip(sources).each do |message, source|
+        # The page has no positions, so the example becomes one line of a file.
+        write("Example.hx", source.lines.map(&:strip).join(" "))
+        # Haxe prints these in a list of overloads, which the page leaves out.
+        message = "Overload resolution failed for rails.active_record.Relation\n#{message}" if %w[RHX3006 RHX3010].include?(code)
+        output = message.lines.map { |line| "Example.hx:1: characters 1-2 : #{line}" }.join
+        assert_equal([code], parse(output).filter_map { |entry| entry["code"] }, message)
+      end
+    end
+  end
+
+  # Haxe prints one column typo in `where` as many errors. The document has one
+  # diagnostic: the position and the text of the cause, and then all other
+  # lines of the report.
+  def test_an_overload_report_with_a_known_cause_is_one_diagnostic
+    report = <<~TEXT
+      src_haxe/A.hx:3: characters 10-34 : Could not find a suitable overload, reasons follow
+      src_haxe/A.hx:3: characters 10-34 : Overload resolution failed for (attrs : { ?title : Null<String> }) -> rails.active_record.Relation<models.Todo>
+      src_haxe/A.hx:3: characters 22-27 : { titel : String } has extra field titel
+      src_haxe/A.hx:3: characters 22-27 : ... For function argument 'attrs'
+      src_haxe/A.hx:3: characters 10-34 : Overload resolution failed for (predicate : rails.active_record.Predicate<models.Todo>) -> rails.active_record.Relation<models.Todo>
+      src_haxe/A.hx:3: characters 21-33 : { titel : String } should be rails.active_record.Predicate<models.Todo>
+      src_haxe/A.hx:3: characters 21-33 : ... For function argument 'predicate'
+      src_haxe/A.hx:3: characters 10-34 : End of overload failure reasons
+    TEXT
+    before = "src_haxe/A.hx:2: characters 1-2 : String should be Int\n"
+    after = "src_haxe/A.hx:4: characters 1-2 : Unknown identifier : x\n"
+
+    found = parse(before + report + after)
+
+    assert_equal([[nil, 2], ["RHX3006", 3], [nil, 4]], found.map { |entry| entry.values_at("code", "line") })
+    typo = found[1]
+    assert_equal([22, 27], typo.values_at("column", "endColumn"))
+    assert_match(/\A\{ titel : String \} has extra field titel\nFor function argument 'attrs'\n/, typo["message"])
+    assert_match(/\A`titel` is not a model column\. Did you mean `title`\?/, typo["hint"])
+    report.lines.each { |line| assert_includes(typo["message"], line.chomp.sub(/\A.*?characters \d+-\d+ : (?:\.\.\. )?/, "")) }
+  end
+
+  def test_an_overload_report_without_a_known_cause_stays_as_haxe_wrote_it
+    found = parse(<<~TEXT)
+      src_haxe/A.hx:3: characters 10-34 : Could not find a suitable overload, reasons follow
+      src_haxe/A.hx:3: characters 10-34 : Overload resolution failed for (value : Int) -> Void
+      src_haxe/A.hx:3: characters 22-27 : String should be Int
+      src_haxe/A.hx:3: characters 22-27 : ... For function argument 'value'
+      src_haxe/A.hx:3: characters 10-34 : End of overload failure reasons
+    TEXT
+
+    assert_equal(4, found.length)
+    assert_equal([nil], found.map { |entry| entry["code"] }.uniq)
+  end
+
+  # The two guides show one build as text and as a JSON document.
+  def test_the_documents_in_the_guides_are_what_the_parser_gives
+    guide = File.read(File.join(ROOT, "docs/agent-workflow.md"))
+    compiler, hint = guide[/^```text\n(src_haxe.*?)```/m, 1].lines(chomp: true)
+
+    [guide, File.read(File.join(ROOT, "docs/diagnostic-codes.md"))].each do |text|
+      shown = JSON.parse(text[/^```json\n(\{\n  "schemaVersion".*?)```/m, 1])
+      assert_empty(JsonSchemaSubset.errors(SCHEMA, shown))
+      assert_equal(parse(compiler), shown.fetch("diagnostics"))
+    end
+    assert_equal("[hxruby] #{HXRuby::DiagnosticHints.messages(compiler).fetch(0)}", hint)
+  end
+
   def test_hint_attaches_in_the_pretty_format
     found = parse(<<~TEXT)
       [ERROR] src_haxe/views/TodoListView.hx:9: characters 36-47
@@ -221,8 +301,9 @@ class DiagnosticsTest < Minitest::Test
     "manifest output checksum drifted: app/models/todo.rb (this compiled file was edited outside RailsHx: move the change into the Haxe source and run bundle exec rake hxruby:compile)" => ["RHX1001", "app/models/todo.rb"],
     "manifest output checksum drifted: src_haxe/routes/Routes.hx (run its generator again with --force, or FORCE=1 for a Rake task, to replace it; or remove its manifest entry and generated header to keep the edit under Rails ownership)" => ["RHX1002", "src_haxe/routes/Routes.hx"],
     "manifest output is missing: app/models/todo.rb (run bundle exec rake hxruby:compile or hxruby:clean)" => ["RHX1003", "app/models/todo.rb"],
-    "manifest .railshx/manifest.json uses unsupported version 9; expected 1" => ["RHX1004", nil],
-    "invalid JSON in .railshx/manifest.json: unexpected token" => ["RHX1004", nil],
+    "Unsupported RailsHx manifest version 9 in .railshx/manifest.json; this hxruby supports version 1. Restore the file from version control, or correct it by hand." => ["RHX1004", nil],
+    "Invalid RailsHx manifest .railshx/manifest.json: duplicate output \"app/a.rb\". The compiler and the generators refuse this manifest." => ["RHX1004", nil],
+    "invalid JSON in .railshx/routes.haxe.json: unexpected token" => ["RHX1004", nil],
     "Refusing to overwrite non-RailsHx-owned file /app/src_haxe/routes/Routes.hx. Re-run with FORCE=1 only if you intend to take ownership." => ["RHX1010", "/app/src_haxe/routes/Routes.hx"],
     "Refusing to overwrite non-RailsHx-owned file /app/config/routes.rb." => ["RHX1010", "/app/config/routes.rb"],
     "Refusing to overwrite modified RailsHx output /app/a.rb. Re-run with --force (FORCE=1 for a Rake task) to replace it, or remove its manifest entry and generated header to take Rails ownership." => ["RHX1011", "/app/a.rb"],
@@ -251,6 +332,7 @@ class DiagnosticsTest < Minitest::Test
     source = %w[tasks.rb haxe_libraries.rb generators/common.rb generators/migration.rb].map { |name| File.read(File.join(ROOT, "lib/hxruby", name)) }.join
     [
       "manifest output checksum drifted: ", "(this compiled file was edited outside RailsHx", "(run its generator again with --force",
+      "Invalid RailsHx manifest ", "Unsupported RailsHx manifest version ", "The compiler and the generators refuse this manifest.",
       "manifest output is missing: ", "Refusing to overwrite non-RailsHx-owned file ", "Refusing to overwrite modified RailsHx output ",
       "Refusing to clean modified RailsHx output ", "Refusing to generate migration because ", " is not installed. Run: haxelib install ",
       "and that file is missing. Run: ", ", and that directory does not exist.", " is from the lix `haxe` command.", " is not on PATH.",
@@ -349,6 +431,29 @@ class DiagnosticsTest < Minitest::Test
     assert_kind_of(Integer, found.first["line"])
   end
 
+  # One process checks all files, so the output has no line for each of them.
+  def test_check_runs_no_code_and_prints_one_line_for_all_files
+    haxe = "#!/bin/sh\nmkdir -p out\nprintf 'raise \"it ran\"\n' > out/one.rb\nprintf 'puts 1\n' > 'out/two words.rb'\n"
+    status, out, err = rake("hxruby:check", haxe, format: "text")
+    assert_equal [0, 1], [status, out.lines.grep(/ruby -c/).length], out + err
+    assert_includes out, "ruby -c checked 2 generated Ruby files"
+    refute_includes out + err, "Syntax OK"
+  end
+
+  # Before, the doctor said OK and the next compile failed.
+  def test_doctor_names_a_missing_haxe_library
+    hxml = "-lib no.such.library\n-D ruby_output=out\n-main Main\n"
+    status, _out, err = rake("hxruby:doctor", PASSING_HAXE, format: "text", hxml: hxml)
+    assert_equal 1, status
+    assert_match(/ERROR: .*no\.such\.library/, err)
+  end
+
+  def test_a_generator_task_prints_its_files
+    status, out, err = rake("hxruby:gen:template", PASSING_HAXE, format: "text", arguments: ["PATH=posts/row"])
+    assert_equal 0, status, err
+    assert_includes out, "create  src_haxe/views/posts/RowView.hx"
+  end
+
   def test_compile_json_and_text_format
     status, out, = rake("hxruby:compile", FAILING_HAXE)
     assert_equal([1, "hxruby:compile", false], [status, *document(out).values_at("task", "ok")])
@@ -413,13 +518,13 @@ class DiagnosticsTest < Minitest::Test
   end
 
   # Runs a Rake task in the app directory with `haxe` replaced by `script`.
-  def rake(task, script, format: "json", hxml: "-D ruby_output=out\n-cp src_haxe\n-main Main\n", env: {})
+  def rake(task, script, format: "json", hxml: "-D ruby_output=out\n-cp src_haxe\n-main Main\n", env: {}, arguments: [])
     write("bin/haxe", script)
     FileUtils.chmod(0o755, File.join(@root, "bin/haxe"))
     write("Rakefile", "require \"hxruby/tasks\"\n")
     write("build.hxml", hxml) if hxml
     env = { "PATH" => "#{File.join(@root, 'bin')}#{File::PATH_SEPARATOR}#{ENV.fetch('PATH')}", "FORMAT" => format }.merge(env)
-    out, err, status = Open3.capture3(env, RbConfig.ruby, "-I", File.join(ROOT, "lib"), "-S", "rake", task, chdir: @root)
+    out, err, status = Open3.capture3(env, RbConfig.ruby, "-I", File.join(ROOT, "lib"), "-S", "rake", task, *arguments, chdir: @root)
     [status.exitstatus, out, err]
   end
 end

@@ -1,0 +1,6 @@
+compile fails
+Main.hx:8: characters 24-39 : [RHX2009] renderView locals do not match the Template<TLocals> contract. Missing: title. Not declared by the template: titel. Pass exactly the locals that the locals type of the view class declares.
+Main.hx:12: characters 14-22 : renderView locals must include at least one named local. Pass an object literal such as {todo: todo}.
+Main.hx:16: characters 48-57 : renderView unsupported option "stauts". Use layout or status.
+Main.hx:20: characters 48-54 : [RHX2008] Template.of/layout expects a class annotated with @:railsTemplate("path"). String has no @:railsTemplate metadata. Add @:railsTemplate("todos/list") and @:railsTemplateAst("render") to String, or pass a class that has them.
+Main.hx:24: characters 14-20 : [RHX2008] Template.of/layout expects a class annotated with @:railsTemplate("path"). String has no @:railsTemplate metadata. Add @:railsTemplate("todos/list") and @:railsTemplateAst("render") to String, or pass a class that has them.

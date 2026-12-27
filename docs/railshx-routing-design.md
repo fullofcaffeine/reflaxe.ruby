@@ -252,27 +252,46 @@ import rails.routing.RouteParam;
 @:native("self")
 extern class Routes {
 	@:native("root_path")
+	@:railsRoutePath("/")
 	public static function rootPath():String;
 
 	@:native("todos_path")
+	@:railsRoutePath("/todos")
 	public static function todosPath():String;
 
 	@:native("todo_path")
+	@:railsRoutePath("/todos/:slug")
 	public static function todoPath(slug:RouteParam):String;
 
 	@:native("completed_todos_path")
+	@:railsRoutePath("/todos/completed")
 	public static function completedTodosPath():String;
 
 	@:native("complete_todo_path")
+	@:railsRoutePath("/todos/:slug/complete")
 	public static function completeTodoPath(slug:RouteParam):String;
 
 	@:native("admin_users_path")
+	@:railsRoutePath("/admin/users")
 	public static function adminUsersPath():String;
 
 	@:native("health_path")
+	@:railsRoutePath("/up")
 	public static function healthPath():String;
 }
 ```
+
+`@:railsRoutePath` records the path pattern of the route. The HHX URL check
+uses it: a value after `Routes.todosPath() + "/"` is safe, and the same value
+after `Routes.rootPath() + "/"` is not. A `Routes.hx` without the metadata still
+compiles. The compiler also reads the names of the arguments from a path that
+starts with an optional segment: `Routes.notePath(id)` for
+`(/:locale)/notes/:id` is `note_path(id: id)` in Ruby. For every other path the
+arguments stay positional.
+
+`rails routes` does not list every helper, and not every helper fits in one
+extern class. The generator prints a line for each route that it skips; see
+[Routes](railshx-generator-workflows.md#routes).
 
 First-slice behavior should keep the existing safe route-param rule: required
 segments become required `RouteParam` arguments; optional segments are not
@@ -375,7 +394,8 @@ Implemented:
 - `resources(Model, Controller, {param: paramName("slug")})`
 - `resources(resourceName("legacy_posts"), Controller, {only: [...]})`
 - `resources(..., ..., ..., { collection({ ... }); member({ ... }); })`
-- `resource(Model, Controller, {only: [...]})`
+- `resource(Model, Controller, {only: [...]})`. An irregular plural gives warning
+  `RHX2052`, because the name is the table without its last `s`
 - `resource(resourceName("legacy_profile"), Controller, {only: [...]})`
 - `namespace("admin", { ... })`
 - `scope("/api", {moduleName: "api", asName: routeName("api")}, { ... })`
@@ -419,6 +439,19 @@ Implemented:
 - the route manifest records every target in the absolute form that
   `rails routes` reports: a typed target as it is, an `externalTo` literal
   with the enclosing module path in front (`admin/legacy/posts#show`)
+- redirects through `redirect("stories/:id", "/articles/%{id}")`, with the options
+  `status` (301 without it) and `asName`. A `%{name}` must be a required segment of
+  the path. It needs fixed text before it: Rails decodes a segment, so in plain Rails
+  `redirect("/%{slug}")` sends `/go/%2Fevil.com` to another site
+- shallow resources through `resources(..., {shallow: true})`: the routes with an id
+  leave out the parents (`/pages/:id`, not `/books/:book_id/pages/:id`), also for the
+  resources inside
+- route concerns through `concern("commentable", { ... })` at the top level, and
+  `concerns("commentable")` or the option `{concerns: ["commentable"]}` where a
+  resource repeats them. An unknown name does not compile. All uses of a concern must
+  be in the same Rails module, because Rails reads its controllers relative to that
+  module and would look for `Admin::CommentsController` in `namespace :admin`. A
+  resource named by a model of a namespace prints its whole route key in a concern
 - route manifest emission under `.railshx/routes.haxe.json`
 - generated artifact ownership entries for `config/routes.rb` and the route manifest
 - `hxruby:routes MODE=rails-owned|haxe-owned|auto` route extern sync
@@ -431,10 +464,9 @@ Defer:
 - action-only shorthand inside resource/member/collection blocks
 - action-only shorthand inside controller blocks
 - route helper parity checks beyond the implemented manifest comparison slice
-- `concern`/`concerns`
-- `shallow`, `shallowPath`, and `shallowPrefix`
+- `shallowPath` and `shallowPrefix`
 - `drawExternal(...)` route files
-- `redirect`, `direct`, and `resolve`
+- redirects that run Ruby code, `direct`, and `resolve`
 - Unicode route literals
 - polymorphic helper extern generation beyond `RouteParam.model(...)`
 - gem-specific macros such as `devise_for`
@@ -444,7 +476,7 @@ Known deferred DSL calls should fail with RailsHx-specific diagnostics, not
 generic Haxe name-resolution errors. The public `RoutesDsl` intentionally
 defines unsupported macro entry points for deferred Rails concepts (tracked in
 `haxe_ruby-5ef1.43`) such as
-`concern`, `shallow`, `drawExternal`, `redirect`, `direct`, `resolve`, and
+`shallowPath`, `drawExternal`, `direct`, `resolve`, and
 Devise-style route macros so users get an actionable message and a clear typed
 escape/adoption path.
 

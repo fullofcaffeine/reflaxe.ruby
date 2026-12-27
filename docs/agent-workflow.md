@@ -57,6 +57,7 @@ Standard output then has exactly one line, a JSON document. The usual text
 goes to the error stream. The status is `0` when the check passed and `1`
 when it failed.
 
+<!-- error: view-route-missing -->
 ```json
 {
   "schemaVersion": 1,
@@ -69,10 +70,10 @@ when it failed.
       "source": "haxe",
       "code": "RHX3001",
       "file": "src_haxe/views/TodoListView.hx",
-      "line": 9,
-      "column": 36,
-      "endLine": 9,
-      "endColumn": 47,
+      "line": 23,
+      "column": 21,
+      "endLine": 23,
+      "endColumn": 32,
       "message": "Class<routes.Routes> has no field missingPath",
       "hint": "`missingPath` is not a route helper. For a new route, add the route and run `bundle exec rake hxruby:gen:routes` to refresh the route externs. For a wrong name, use a helper that the route extern declares."
     }
@@ -103,6 +104,14 @@ The fields, the JSON Schema, the codes and the limits are in
 diagnostics has a code. The others have `code` `null`, with the position and
 the message still in the document.
 
+### Reject Untyped Code
+
+An agent can hide a type error behind `Dynamic`, `cast` or `untyped`, and the
+check then says `ok`. Add `-D reflaxe_ruby_strict_types` to `build.hxml` and
+`build-client.hxml` to make each of them an error in the app source. An exception
+needs `@:rubyAllowUntyped("reason")`, which a reviewer can search for. See
+[Strict Types For App Code](strict-types.md).
+
 ## How To Read A Diagnostic
 
 The rest of this section is about the text output, which a person reads and
@@ -110,8 +119,9 @@ which `FORMAT=json` sends to the error stream.
 
 A compile error has this shape:
 
+<!-- error: permit-attribute-typo -->
 ```text
-examples/todoapp_rails/src/controllers/TodosController.hx:72: characters 76-103 : ParamsMacro.requirePermit field refs must belong to the same model as the typed params root.
+examples/todoapp_rails/src/controllers/TodosController.hx:42: characters 45-50 : permit: Todo has no attribute "titel". Did you mean "title"? Declare it with @:railsColumn, or with @:railsExternalAttribute when it is not a column.
 ```
 
 The parts are: the Haxe file, the line, the character range on that line, and
@@ -119,15 +129,21 @@ the message. Open that file at that line. The file is always Haxe or HHX
 source, not generated Ruby. The examples in this guide come from the reference
 app in this repository; in a generated app the path starts with `src_haxe/`.
 
-Four patterns need a second look:
+Three patterns need a second look:
 
-- **Overload context.** A typo in a `where` or `create` argument prints about
-  eight lines. Most of them describe overloads. Find the line that names the
+- **Overload context.** A wrong name or value in a `where` or `create`
+  argument prints about eight lines. Haxe itself prints them, one block for each
+  overload, and a library cannot change them. Find the line that names the
   problem, for example:
 
+  <!-- error: where-column-typo -->
   ```text
-  { userId : Null<Int>, isCompletd : Bool } has extra field isCompletd
+  { isCompletd : Bool } has extra field isCompletd
   ```
+
+  The Rake tasks do this for you. The hint line names the cause and a close
+  column name, and `FORMAT=json` gives the whole report as one diagnostic that
+  starts with the cause.
 
 - **Plain Haxe type errors.** Some checks are ordinary Haxe typing, so the
   message has no Rails word in it. The Rake tasks add a hint line to the
@@ -136,22 +152,19 @@ Four patterns need a second look:
 
   | Message | Meaning in a RailsHx app |
   | --- | --- |
-  | `Class<routes.Routes> has no field missingPath` | No such route helper. Add the route, then refresh the externs with `bundle exec rake hxruby:gen:routes`. |
-  | `Not enough arguments, expected id:rails.routing.RouteParam` | The route helper needs its `id`. |
-  | `Object requires field todos` | A partial or Turbo Stream render does not pass a required local. |
-  | `views.TodoFormLocals has no field currentUserNam (Suggestion: currentUserName)` | A template uses a local that its locals type does not declare. |
-  | `{ … } has no field titel` | No such model column. The braces list the real field names. |
-  | `String should be Int` … `For function argument 'userId'` | Wrong argument type, here for a job's `performLater`. |
+  | `Class<routes.Routes> has no field missingPath`<!-- error: view-route-missing --> | No such route helper. Add the route, then refresh the externs with `bundle exec rake hxruby:gen:routes`. |
+  | `Not enough arguments, expected id:rails.routing.RouteParam`<!-- error: route-helper-id --> | The route helper needs its `id`. |
+  | `Object requires field todos`<!-- error: partial-local-missing --> | A partial or Turbo Stream render does not pass a required local. |
+  | `Unknown identifier : currentUserNam`<!-- error: template-local-typo --> | A view uses a local that is not a parameter of its `render` function. |
+  | `views.TodoFormLocals has no field hnt (Suggestion: hint)`<!-- error: locals-type-typo --> | A view uses a local that its locals type does not declare. |
+  | `{ … } has no field titel`<!-- error: permit-field-typo --> | No such model column. The braces list the real field names. |
+  | `String should be Int`<!-- error: job-argument-type --> … `For function argument 'userId'` | Wrong argument type, here for a job's `performLater`. |
 
-- **A trailing `Build failure` line.** An HHX markup error is followed by a
-  line that points into `RailsInlineMarkup.hx`. Ignore that line. The line
-  before it has your file and the real message.
 - **Model metadata errors.** Errors in model metadata (`@:validates`,
   `@:belongsTo` options) point at the metadata entry, its argument, or the
   field, and suggest a close name. For example, a misspelled validation option
-  prints `@:validates unknown option presense. Did you mean "presence"?` at the
-  option. Haxe may add a `Build failure` line at the model class; the line
-  before it is the real message.
+  prints `@:validates unknown option presense. Did you mean "presence"?`<!-- error: validates-option-typo --> at the
+  option.
 
 ### What the hints mean
 
@@ -159,13 +172,15 @@ The `hxruby:*` Rake tasks add a hint after a plain Haxe type error that has a
 known RailsHx meaning. The compiler error stays as Haxe wrote it. The hint is
 one more line after the compiler output:
 
+<!-- error: view-route-missing -->
 ```text
-src_haxe/views/TodoListView.hx:9: characters 36-47 : Class<routes.Routes> has no field missingPath
-[hxruby] hint: src_haxe/views/TodoListView.hx:9: `missingPath` is not a route helper. For a new route, add the route and run `bundle exec rake hxruby:gen:routes` to refresh the route externs. For a wrong name, use a helper that the route extern declares.
+src_haxe/views/TodoListView.hx:23: characters 21-32 : Class<routes.Routes> has no field missingPath
+[hxruby] hint: src_haxe/views/TodoListView.hx:23: `missingPath` is not a route helper. For a new route, add the route and run `bundle exec rake hxruby:gen:routes` to refresh the route externs. For a wrong name, use a helper that the route extern declares.
 ```
 
 Each hint starts with the file and line of the error that it explains.
 
+<!-- unchecked: the table gives shapes with the placeholder `name`; test/diagnostics_test.rb checks the hint of each code -->
 | Hint starts with | The compiler error it follows | What to change |
 | --- | --- | --- |
 | `` `name` is not a route helper `` | `Class<routes.Routes> has no field name` | Add the route and run `bundle exec rake hxruby:gen:routes`, or use a helper that `Routes.hx` declares. |
@@ -175,19 +190,19 @@ Each hint starts with the file and line of the error that it explains.
 | `The render passes` | `has extra field name` for the argument `locals` | Remove the local, or declare it in the locals type of the view class. |
 | `The template reads` | `views.SomeLocals has no field name` | Correct the name, or declare the field in the locals type. |
 | `` `name` is not a column of `` | `models.Todo has no field name`, or `{ … } has no field name` on `Todo.f` | Use a declared model field. For a new column, add a `@:railsColumn` field and a migration. |
-| `` `name` is not a model column `` | `has extra field name` in a typed `where` or `create` | Use the camelCase name of a declared model field. |
+| `` `name` is not a model column `` | `has extra field name` in a typed `where` or `create` | Use the camelCase name of a declared model field. The hint gives a close name when there is one. |
+| `The value of` | `String should be Null<Bool>` in a typed `where` or `create` | Pass a value of the type that the model field declares. |
 
 The hints have these limits:
 
 - A hint is matched from the compiler text. An error with no known shape gets
   no hint, so no hint does not mean that the error is not about Rails.
-- The Rake tasks print hints for the one-shot builds: `hxruby:compile`,
-  `hxruby:check`, `hxruby:test`, and the other tasks that compile first. A
-  direct `haxe build.hxml` run prints no hints, and neither does a rebuild
-  through the compile server of `hxruby:watch` and `hxruby:dev`.
+- The Rake tasks print hints: `hxruby:compile`, `hxruby:check`, `hxruby:test`,
+  the other tasks that compile first, and each rebuild of `hxruby:watch` and
+  `hxruby:dev`. A direct `haxe build.hxml` run prints no hints.
 - One build prints at most eight hints. Fix the first error and build again.
 - The printed hint line shows no code. With `FORMAT=json`, each hint shape
-  has a stable code (`RHX3001` to `RHX3008`) in the `code` of its diagnostic.
+  has a stable code (`RHX3001` to `RHX3013`) in the `code` of its diagnostic.
 
 Errors that RailsHx reports itself need no hint. Each one states the rule and
 then the fix in the same message, as in the form-field example under
@@ -205,12 +220,13 @@ this line to `build.hxml`, or pass it on the command line:
 
 The same error then prints like this (colour codes removed):
 
+<!-- error: permit-attribute-typo-pretty -->
 ```text
- ERROR  examples/todoapp_rails/src/controllers/TodosController.hx:72: characters 76-103
+ ERROR  examples/todoapp_rails/src/controllers/TodosController.hx:42: characters 45-50
 
- 72 |   var attrs = ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.title, User.f.name]);
-    |                                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    | ParamsMacro.requirePermit field refs must belong to the same model as the typed params root.
+ 42 |   var todo = user.todos.build(permit(Todo, [titel, priority, notes]));
+    |                                             ^^^^^
+    | permit: Todo has no attribute "titel". Did you mean "title"? Declare it with @:railsColumn, or with @:railsExternalAttribute when it is not a column.
 ```
 
 This format is easier for a person. It uses terminal colour codes, so an
@@ -231,9 +247,12 @@ fields.
 `.railshx/manifest.json` lists every file that RailsHx owns. The compiler and
 the generators refuse to overwrite a file that Rails owns.
 
-A server backtrace points to the generated Ruby or ERB line. Read that line,
-find its owner in the table, and change the owner. See
-[Debugging Generated Applications](debugging.md).
+A server backtrace has the generated Ruby or ERB line and, after it, the Haxe
+line: `app/models/todo.rb:42 (src_haxe/models/Todo.hx:17)`. Change the Haxe
+line. For a backtrace that you have as text, run
+`bundle exec rake hxruby:trace FORMAT=json < trace.txt`. When a line has no Haxe
+place, find its owner in the table. See
+[Debugging Generated Applications](debugging.md#haxe-lines-in-ruby-errors).
 
 ## Common Slips
 
@@ -255,12 +274,14 @@ These are the mistakes that an agent trained mostly on Ruby tends to make.
 - **Logic before the markup in a view.** An HHX view method must be one
   `return` of markup. The compiler rejects anything else:
 
+  <!-- error: view-statement -->
   ```text
   @:railsTemplateAst method body must be a single `return` of HHX markup. This statement would be dropped from the generated ERB, so the template could not see its result. Inline the expression into the markup, pass the value as a typed local, or move it to a static view helper.
   ```
 
 - **A form field outside a form.**
 
+  <!-- error: field-outside-form -->
   ```text
   [RHX2003] Rails form field helpers must be used inside <form_with> or H.formWith(...). A form field tag needs the form builder of its form. Move the tag inside <form_with url=${Routes.todosPath()} scope=${Todo.railsParamKey}>...</form_with>. For a field without a form builder, use a *_tag helper such as <text_field_tag>.
   ```
@@ -330,10 +351,11 @@ The two files have different rules when a file is already there:
 
 - **Only a first set of diagnostics has a stable code.** `FORMAT=json` gives
   every diagnostic a file, a line, a range and a message, but most compiler
-  errors have `code` `null`. The full catalogue is `haxe_ruby-z3lb.10`. The
+  errors have `code` `null`. [Diagnostic Examples](diagnostic-examples.md) has
+  a mistake, its message, and a fix for most codes. The
   watch tasks and `hxruby:test` print text only.
-- **Server backtraces are not mapped to Haxe.** They point to generated Ruby
-  or ERB (`haxe_ruby-5ef1.5`).
+- **Some Ruby lines have no Haxe line**, such as model declarations and
+  migrations. [Debugging](debugging.md#what-a-haxe-line-means) lists them.
 - **A compile takes seconds.** Batch related edits before each check. See
   [Performance](performance.md).
 - **Models know less Haxe than Ruby.** Expect syntax slips, and keep this

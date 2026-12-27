@@ -1,0 +1,6 @@
+compile fails
+Main.hx:8: characters 51-75 : error: models.Board should be models.Card
+Main.hx:8: characters 51-75 : ... have: rails.active_record.Predicate<models.Board>
+Main.hx:8: characters 51-75 : ... want: rails.active_record.Predicate<models.Card>
+Main.hx:12: characters 46-53 : String should be rails.active_record.QueryPart
+Main.hx:12: characters 46-53 : ... For function argument 'parts'

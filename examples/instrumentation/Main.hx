@@ -9,7 +9,7 @@ typedef TodoShipPayload = {
 }
 
 class TodoEvents {
-	public static inline var shipped:EventName<TodoShipPayload> = "todo.shipped";
+	public static inline final shipped:EventName<TodoShipPayload> = EventName.named("todo.shipped");
 }
 
 // Rails example: `ActiveSupport::Notifications` with a typed payload.
@@ -22,9 +22,8 @@ class TodoEvents {
 // subscriber that reads a missing key gets nil.
 // Type safety: `TodoEvents.shipped` carries the `TodoShipPayload` shape, so
 // instrument payloads and subscriber payload reads are checked by Haxe. The
-// payload shape is the checked part. The event name is not: `EventName`
-// converts from any String, so `"todo.shipped"` is not checked against
-// anything.
+// `EventName.named(...)` call is the one place with the name as a String. A
+// misspelled `TodoEvents.shiped` does not compile.
 // Try it: change `count: 2` to `count: "2"` -> String should be Int
 // Negative fixtures: `scripts/ci/instrumentation-smoke.js` (`invalidPayload`,
 // `invalidSubscriber`, `invalidSubscription`).

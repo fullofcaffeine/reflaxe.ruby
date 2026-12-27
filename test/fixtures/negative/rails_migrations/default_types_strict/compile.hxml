@@ -1,0 +1,2 @@
+-cp test/fixtures/negative/rails_migrations/default_types
+-D reflaxe_ruby_strict_migration_defaults

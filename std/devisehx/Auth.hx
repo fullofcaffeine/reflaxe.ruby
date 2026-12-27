@@ -4,6 +4,7 @@ package devisehx;
 import devisehx.macros.ContractTools;
 import haxe.macro.Context;
 import haxe.macro.Expr;
+import reflaxe.macros.UserCode;
 import haxe.macro.Expr.ExprOf;
 #end
 
@@ -56,27 +57,29 @@ class Auth {
 
 	public static macro function signIn(controller:Expr, scope:Expr, resource:Expr, ?options:ExprOf<SignInOptions>):Expr {
 		#if macro
-		var contract = ContractTools.routeContract(scope, "Auth.signIn");
-		ContractTools.requireModel(resource, contract, "Auth.signIn");
-		var parsedOptions = ContractTools.signInOptions(options);
-		var template = "sign_in(" + ContractTools.rubySymbol(contract.mappingScope) + ", {0}";
-		for (index in 0...parsedOptions.length) {
-			template += ", " + parsedOptions[index].name + ": {" + (index + 1) + "}";
-		}
-		template += ")";
-		return switch parsedOptions.length {
-			case 0:
-				macro @:pos(scope.pos) devisehx.macros.RubyFragments.void1($v{template}, $resource);
-			case 1:
-				var value = parsedOptions[0].value;
-				macro @:pos(scope.pos) devisehx.macros.RubyFragments.void2($v{template}, $resource, $value);
-			case 2:
-				var first = parsedOptions[0].value;
-				var second = parsedOptions[1].value;
-				macro @:pos(scope.pos) devisehx.macros.RubyFragments.void3($v{template}, $resource, $first, $second);
-			case _:
-				Context.error("Auth.signIn internal option arity exceeded the checked SignInOptions contract.", scope.pos);
-		};
+		return UserCode.expand(() -> {
+			var contract = ContractTools.routeContract(scope, "Auth.signIn");
+			ContractTools.requireModel(resource, contract, "Auth.signIn");
+			var parsedOptions = ContractTools.signInOptions(options);
+			var template = "sign_in(" + ContractTools.rubySymbol(contract.mappingScope) + ", {0}";
+			for (index in 0...parsedOptions.length) {
+				template += ", " + parsedOptions[index].name + ": {" + (index + 1) + "}";
+			}
+			template += ")";
+			return switch parsedOptions.length {
+				case 0:
+					macro @:pos(scope.pos) devisehx.macros.RubyFragments.void1($v{template}, $resource);
+				case 1:
+					var value = parsedOptions[0].value;
+					macro @:pos(scope.pos) devisehx.macros.RubyFragments.void2($v{template}, $resource, $value);
+				case 2:
+					var first = parsedOptions[0].value;
+					var second = parsedOptions[1].value;
+					macro @:pos(scope.pos) devisehx.macros.RubyFragments.void3($v{template}, $resource, $first, $second);
+				case _:
+					Context.error("Auth.signIn internal option arity exceeded the checked SignInOptions contract.", scope.pos);
+			};
+		});
 		#else
 		return macro null;
 		#end
@@ -84,11 +87,13 @@ class Auth {
 
 	public static macro function bypassSignIn(controller:Expr, scope:Expr, resource:Expr):Expr {
 		#if macro
-		var contract = ContractTools.routeContract(scope, "Auth.bypassSignIn");
-		ContractTools.requireModel(resource, contract, "Auth.bypassSignIn");
-		return macro @:pos(scope.pos) devisehx.macros.RubyFragments.void1($v{
-			"bypass_sign_in({0}, scope: " + ContractTools.rubySymbol(contract.mappingScope) + ")"
-		}, $resource);
+		return UserCode.expand(() -> {
+			var contract = ContractTools.routeContract(scope, "Auth.bypassSignIn");
+			ContractTools.requireModel(resource, contract, "Auth.bypassSignIn");
+			return macro @:pos(scope.pos) devisehx.macros.RubyFragments.void1($v{
+				"bypass_sign_in({0}, scope: " + ContractTools.rubySymbol(contract.mappingScope) + ")"
+			}, $resource);
+		});
 		#else
 		return macro null;
 		#end

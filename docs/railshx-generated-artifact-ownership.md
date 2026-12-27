@@ -66,6 +66,13 @@ output, outside `db/migrate/`. Releases v1.26.1 to v1.43.4 wrote this shape when
 a class compiled to a path that the compiler also writes itself. The next
 compile records the path once. Any other repeated path is an error.
 
+`hxruby:doctor` and `hxruby:check` use the same rules. They name each entry that
+is not valid and the next step, and `hxruby:check` stops before it compiles.
+Two shapes that hide no changed file are only a warning in these tasks: an equal
+or scaffold entry that is listed twice, and a deleted scaffold with a damaged
+checksum. A generator or `hxruby:routes` refuses an output path that the readers
+would refuse, such as one with a backslash, before it writes the file.
+
 ## Scaffolds And Generated Output
 
 Every manifest entry proves ownership for the [Write Policy](#write-policy).
@@ -75,9 +82,14 @@ entry comes from its `source`, the lane that wrote it:
 
 | Role | `source` | Examples | `hxruby:check` | `hxruby:clean` |
 | --- | --- | --- | --- | --- |
-| Scaffold | `hxruby:*`, except `hxruby:routes` | Haxe/HHX sources from `hxruby:install`, `hxruby:scaffold`, `hxruby:adopt`, and the other generators; `build.hxml`, `build-client.hxml`, `.haxerc`, `haxe_libraries/*.hxml`; `AGENTS.md`, `CLAUDE.md`, `docs/railshx/**`; starter `config/importmap.rb`, `bin/railshx-*`, `lib/tasks/hxruby.rake` | Not checked. One `INFO` line gives the number of edited and removed files. | Kept, with its manifest entry |
+| Scaffold | `hxruby:*`, except `hxruby:routes` and `hxruby:translations` | Haxe/HHX sources from `hxruby:install`, `hxruby:scaffold`, `hxruby:adopt`, and the other generators; `build.hxml`, `build-client.hxml`, `.haxerc`, `hxformat.json`, `haxe_libraries/*.hxml`; `AGENTS.md`, `CLAUDE.md`, `docs/railshx/**`; starter `config/importmap.rb`, `bin/railshx-*`, `lib/tasks/hxruby.rake` | Not checked. One `INFO` line gives the number of edited and removed files. | Kept, with its manifest entry |
 | Generated source | `hxruby:routes` (kind `route_extern`) | `src_haxe/routes/Routes.hx` after `hxruby:routes` wrote it | Drift or a missing file is an error | Kept, because the next compile reads it |
-| Generated output | `reflaxe.ruby:compile` and `@:rails...` | Compiled Ruby, ERB, migrations, generated tests, `config/routes.rb`, `.railshx/routes.haxe.json`, `app/lib/railshx/**` | Drift or a missing file is an error | Removed, and its manifest entry is dropped |
+| Generated source | `hxruby:translations` (kind `translation_extern`) | `src_haxe/i18n/Texts.hx`. A compile and the watcher write it again when a key of a locale file changes; an edited file gives a warning and stays | Drift or a missing file is an error | Kept, because the next compile reads it |
+| Generated output | `reflaxe.ruby:compile` and `@:rails...` | Compiled Ruby, ERB, migrations, generated tests, `config/routes.rb`, `.railshx/routes.haxe.json`, `.railshx/models.haxe.json`, `app/lib/railshx/**` | Drift or a missing file is an error | Removed, and its manifest entry is dropped |
+
+One file of a compile is not in the manifest: `tmp/hxruby/source_map.json`, the
+[map to the Haxe lines](debugging.md#haxe-lines-in-ruby-errors). Git ignores
+`tmp`, and you can delete the file at any time. `hxruby:check` does not read it.
 
 A scaffold is a starting point. A generator writes it once, and from then on
 the app author owns it: to edit or delete it is the normal workflow, not drift.
@@ -181,6 +193,7 @@ signals:
 If no signal is present, the file is Rails-owned. The compile reports each such
 path at the Haxe declaration that emits it and stops before it writes anything:
 
+<!-- error: todos-controller-file-owned ownership-summary -->
 ```text
 [RHX2020] RailsHx refuses to overwrite non-owned Rails artifact app/controllers/todos_controller.rb. The file exists, is not listed in .railshx/manifest.json, and has no RailsHx generated header. ...
 [RHX2021] RailsHx output ownership check failed for 1 file(s); no output was written.
@@ -233,12 +246,15 @@ points back inside the root. The checked paths are every emitted file,
 files that `_GeneratedFiles.json` lists for deletion. The output root itself
 may be a symbolic link; it is resolved once, and only links inside it matter.
 Links at paths that the compiler does not emit (for example a shared `log`
-directory) are not checked. Pure Ruby output has no ownership check but has
-the same containment check.
+directory) are not checked. Pure Ruby output has the same containment check.
 
-The check runs before the writes, and Reflaxe then writes with ordinary
-link-following calls. It does not protect against a link that another process
-creates between the check and the write, and it cannot see hard links.
+Each write goes to a new file in the same directory, which then takes the place
+of the old one. A Rails server that reloads during a compile sees the old file or
+the new one, never half of one. A link that another process puts at the path
+after the check is replaced, not followed, and a file with a second name (a hard
+link) keeps its bytes under that name. The mode of the old file stays. One gap is
+left: a parent directory that another process replaces with a link between the
+check and the write is followed.
 
 The compiler does not use the checksum rule that the generators use (rule 5 in
 [Write Policy](#write-policy)). Compiled Ruby and ERB are disposable output of
@@ -247,6 +263,63 @@ a transferred migration, which the compiler writes only with its recorded
 bytes (see above). To make an
 edited generated file Rails-owned, remove its Haxe source, its manifest entry,
 and its generated header in the same reviewed change.
+
+The next compile then keeps the file. Reflaxe deletes each file that
+`_GeneratedFiles.json` lists and that the compile no longer emits, but a
+listed `.rb` file without a generated header is not compiler output any more.
+The compiler prints the warning `RHX2040`, leaves the file, and does not list
+it again. This is also true for pure Ruby output. A stale file that still has
+the header is deleted. So is a stale ERB file, with or without a header,
+because old releases wrote ERB without one.
+
+### Two Writers For One File
+
+A build stops with `RHX2039`, before the first write, when two of its parts
+write the same file and one would be lost:
+
+- A Haxe type compiles to the path of a file that the compiler writes itself:
+  the loader `hx_loader.rb`, `run.rb`, a runtime file (`hxruby/core.rb`), or a
+  Rails initializer (`config/initializers/hxruby_autoload.rb`,
+  `railshx_haxe_std.rb`, `hxruby_active_record_maps.rb`). Rename the type,
+  move it to another package, or give it another Ruby name with `@:native`.
+- Two Rails artifacts write different text to one path, for example two
+  `@:railsTemplate` classes with the same template path. Give one of them
+  another path.
+
+### Pure Ruby Output
+
+A compile without `-D reflaxe_ruby_rails` has the same boundary. It has no
+`.railshx/manifest.json`, so other evidence shows which files are its own:
+
+- a generated header in the comments at the top of the file. Each release
+  wrote it in every class file, in `run.rb`, and in the loader;
+- the known text of a copied runtime file (`hxruby/*.rb`), which has no header.
+
+Output of an older release has this evidence, also when
+`_GeneratedFiles.json` was deleted or is not in version control. You do not
+have to do anything when you update. A generated file that you edited but that
+still has its header is replaced without a message: change the Haxe source
+instead. A file that already has the exact text of the compile is never
+reported.
+
+For a file at an emitted path that has no such evidence:
+
+| Situation | Result |
+| --- | --- |
+| Nothing in the output shows an earlier compile, for example the first compile with `ruby_output=.` beside your own `main.rb` | Error `RHX2038`; nothing is written |
+| `_GeneratedFiles.json` of the last compile does not list the file, for example your own `helper.rb` when you add the Haxe class `Helper` | Error `RHX2038`; nothing is written |
+| `_GeneratedFiles.json` lists the file: you replaced the generated file, or a tool removed its header | Warning `RHX2038`; the file is replaced |
+| `_GeneratedFiles.json` is missing or incomplete, but other files show an earlier compile | Warning `RHX2038`; the file is replaced |
+
+The first two cases are certain, so the compile stops. The last two are not
+certain, and an existing build can depend on them, so 1.x prints a deprecation
+warning. `-D reflaxe_ruby_strict_output_ownership` makes them errors too.
+
+To keep your file, move or rename it, change the Haxe source, or compile into
+another directory. To replace it, compile once with
+`-D railshx_force_output_ownership`, the same define as in Rails mode. It
+prints a warning for each file that it replaces. Do not keep it in an `.hxml`
+file or a build script.
 
 ### Compiler Manifest Entries
 
@@ -331,6 +404,12 @@ negative tests for unsafe paths or duplicate generated files.
   covered too.
 - A symlinked output root and a link at a path the compiler does not emit are
   accepted.
+- Pure Ruby output: each row of the table above, output of older releases,
+  the force and strict defines, two builds in one directory, and a compile
+  server (`scripts/ci/plain-output-ownership-smoke.js`).
+- A Haxe type at each path that the compiler writes itself, and two templates
+  with one path, stop the compile.
+- A hand-written Ruby file in place of the output of a removed class is kept.
 
 For routing, `examples/rails_routes_dsl` is the focused compiler fixture. Its
 snapshots cover both generated `config/routes.rb` and the route-specific

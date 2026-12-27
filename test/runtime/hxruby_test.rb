@@ -204,6 +204,22 @@ class TestReflectFieldList
   end
 end
 
+# A compiled class with inline variables, which have no Ruby member. `name` is
+# also a method of every Ruby class.
+class TestReflectInlineConstants
+  def self.__hx_name
+    "TestReflectInlineConstants"
+  end
+
+  def self.__hx_fields
+    {instance: [], static: ["limit", "name", "owner", "plain"], inline: {"limit" => 3, "name" => nil, "owner" => -> { TestReflectFieldList }}}
+  end
+
+  def self.plain
+    1
+  end
+end
+
 # The shape the compiler emits for members it renamed: Haxe `hash` and `send`
 # are Ruby `hash_` and `send_`, `_x` keeps its underscore next to `x`, and the
 # static `name` is `name_`. `call` is an ordinary method, not a function value.
@@ -299,6 +315,42 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_equal "ab", HXRuby.dynamic_add("a", "b")
     assert_equal 3, HXRuby.dynamic_add(1, 2)
     assert_equal 1.5, HXRuby.dynamic_add(1, 0.5)
+  end
+
+  def test_dynamic_compare_orders_as_haxe_does
+    assert_equal(-1, HXRuby.dynamic_compare(1, 1.5))
+    assert_equal 1, HXRuby.dynamic_compare("b", "a")
+    assert_equal(-1, HXRuby.dynamic_compare(false, true))
+    assert_equal 1, HXRuby.dynamic_compare(true, false)
+    # A Ruby object keeps its own order.
+    assert_equal(-1, HXRuby.dynamic_compare(Time.at(1), Time.at(2)))
+    [nil, true, [1], { "a" => 1 }, Object.new].each { |value| assert_equal 0, HXRuby.dynamic_compare(value, value) }
+    [[nil, 1], [1, nil], ["10", 5], [5, "10"], [true, 1], [nil, false], [[1], [2]], [[1], [1]], [{}, {}],
+     [Float::NAN, 1], [Object.new, 1]].each do |left, right|
+      assert_predicate HXRuby.dynamic_compare(left, right), :nan?, "#{left.inspect} and #{right.inspect} have no order"
+    end
+  end
+
+  def test_int_key_gives_a_whole_float_its_integer
+    assert_same 1, HXRuby.int_key(1.0)
+    assert_same 0, HXRuby.int_key(-0.0)
+    assert_equal 1.5, HXRuby.int_key(1.5)
+    assert_equal Float::INFINITY, HXRuby.int_key(Float::INFINITY)
+    assert_predicate HXRuby.int_key(Float::NAN), :nan?
+  end
+
+  # The maps of grouped ActiveRecord counts, in a process of their own: they
+  # define the Haxe module.
+  def test_runtime_int_map_finds_a_whole_float_key
+    code = <<~RUBY
+      map = Haxe::Ds::IntMap.new
+      map.set(1.0, "a")
+      map.set(2, "b")
+      print [map.get(1), map.get(2.0), map.exists(2.0), map.remove(1.0), map.exists(1), map.get(nil)].inspect
+    RUBY
+    runtime = File.expand_path("../../runtime/hxruby", __dir__)
+    output = IO.popen([RbConfig.ruby, "-r", "#{runtime}/core", "-r", "#{runtime}/maps", "-e", code], &:read)
+    assert_equal '["a", "b", true, true, false, nil]', output
   end
 
   def test_dynamic_equal_compares_reference_values_by_identity
@@ -903,7 +955,7 @@ class HXRubyRuntimeTest < Minitest::Test
 
     HXRuby.reflect_set_field(object, "name", "haxe")
     assert_equal "haxe", HXRuby.reflect_field(object, "name")
-    assert_equal %w[count name], HXRuby.reflect_fields(object)
+    assert_equal %w[name count], HXRuby.reflect_fields(object)
 
     copy = HXRuby.reflect_copy(object)
     HXRuby.reflect_set_field(copy, "name", "ruby")
@@ -913,6 +965,19 @@ class HXRubyRuntimeTest < Minitest::Test
     assert HXRuby.reflect_delete_field(object, "count")
     refute HXRuby.reflect_has_field(object, "count")
     refute HXRuby.reflect_delete_field(object, "missing")
+  end
+
+  def test_set_field_refuses_a_field_of_an_array_or_a_string
+    list = [1, 2]
+    assert_equal "an Array", assert_raises(NoMethodError) { HXRuby.set_field(list, "foo", 1) }.message[/an Array/]
+    assert_match(/Cannot set field foo of a String/, assert_raises(NoMethodError) { HXRuby.set_field(+"x", "foo", 1) }.message)
+    HXRuby.set_field(list, "length", 1)
+    assert_equal [1], list
+    tagged = Class.new(Array) { attr_accessor :tag }.new
+    HXRuby.set_field(tagged, "tag", "kept")
+    assert_equal "kept", tagged.tag
+    # The name of Reflect.setField can come from data, so 1.x keeps it quiet.
+    assert_equal 1, HXRuby.reflect_set_field(list, "foo", 1)
   end
 
   def test_set_field_raises_on_nil_and_reflect_set_field_does_not
@@ -926,7 +991,9 @@ class HXRubyRuntimeTest < Minitest::Test
 
     error = assert_raises(NoMethodError) { HXRuby.set_field(nil, "name", "haxe") }
     assert_match(/cannot set field name of nil/, error.message)
+    # Haxe leaves these two unspecified for null; docs/profiles.md keeps them ignored in 1.x.
     assert_equal "haxe", HXRuby.reflect_set_field(nil, "name", "haxe")
+    assert_equal "haxe", HXRuby.reflect_set_property(nil, "name", "haxe")
   end
 
   def test_reflect_object_fields_properties_and_methods
@@ -955,12 +1022,76 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_instance_of Method, HXRuby.reflect_field(object, "describe")
   end
 
+  def test_an_untyped_call_gets_a_function_for_its_argument_count
+    two = ->(a, b) { [a, b] }
+    optional = ->(a, b = 4) { [a, b] }
+
+    assert_same two, HXRuby.callable(two, 2)
+    assert_equal [1, nil], HXRuby.callable(two, 1).call(1)
+    assert_equal [nil, nil], HXRuby.callable(two, 0).call
+    assert_same optional, HXRuby.callable(optional, 1)
+    assert_equal [nil, 4], HXRuby.callable(optional, 0).call
+    assert_raises(ArgumentError) { HXRuby.callable(two, 3).call(1, 2, 3) }
+    # A block from Ruby code accepts every count, and one Array is its arguments.
+    assert_equal [1, 2], HXRuby.callable(proc { |a, b| [a, b] }, 1).call([1, 2])
+    # No function: the call itself fails, or runs the method `call`.
+    assert_nil HXRuby.callable(nil, 1)
+    assert_equal 5, HXRuby.callable(Struct.new(:value) { def call(other) = value + other }.new(2), 1).call(3)
+  end
+
+  def test_an_untyped_member_call_runs_the_function_that_the_member_holds
+    box = TestReflectBox.new("typed")
+    record = Struct.new(:handler, :name).new(->(a, b) { [a, b] }, "Ada")
+
+    assert_equal ":typed", HXRuby.called_field(box, "describe", 0).call
+    assert_equal [1, 2], HXRuby.called_field(record, "handler", 2).call(1, 2)
+    assert_equal [1, nil], HXRuby.called_field(record, "handler", 1).call(1)
+    assert_same record.handler, HXRuby.called_field(record, "handler", 0).call
+    assert_equal [1, nil], HXRuby.reflect_call_method(record, HXRuby.reflect_field(record, "handler"), [1])
+    assert_raises(ArgumentError) { HXRuby.called_field(record, "name", 1).call(1) }
+    # A method that Ruby defines, and a member of a Haxe Array, need their arguments.
+    assert_raises(ArgumentError) { HXRuby.called_field(record, "instance_variable_get", 0).call }
+    assert_raises(ArgumentError) { HXRuby.called_field([1, 2], "join", 0).call }
+
+    assert_same record.handler, HXRuby.function_field(record, "handler")
+    assert_instance_of Method, HXRuby.function_field(record, "name")
+    assert_equal "pong:typed", HXRuby.function_field(box, "ping").call
+    assert_nil HXRuby.function_field(nil, "ping")
+  end
+
+  def test_a_structure_method_runs_on_an_object_and_on_an_object_literal
+    box = TestReflectBox.new("typed")
+    literal = {"size" => -> { 9 }, "hasNext" => -> { false }, name: "Ada"}
+
+    assert_same box, HXRuby.method_receiver(box, "ping")
+    assert_nil HXRuby.method_receiver(nil, "ping")
+    assert_equal 9, HXRuby.method_receiver(literal, "size").size
+    assert_equal false, HXRuby.method_receiver(literal, "hasNext").has_next
+    # A Hash from Ruby code without such a function keeps its own methods.
+    assert_equal 3, HXRuby.method_receiver(literal, "length").length
+
+    assert_equal 3, HXRuby.iterator({"iterator" => -> { 3 }})
+    assert_equal 4, HXRuby.key_value_iterator({"keyValueIterator" => -> { 4 }})
+  end
+
+  def test_array_length_is_the_one_field_of_an_array
+    array = [1, 2, 3]
+
+    HXRuby.set_field(array, "length", 1)
+    assert_equal [1], array
+    HXRuby.reflect_set_field(array, "length", 2)
+    assert_equal [1, nil], array
+    assert_raises(ArgumentError) { HXRuby.set_field(array, "length", -1) }
+    assert HXRuby.reflect_has_field(array, "length")
+    [array, "text", 5, true].each { |value| refute HXRuby.reflect_has_field(value, "size") }
+  end
+
   def test_field_readers_agree_on_haxe_values
     box = TestReflectBox.new("typed")
     callback = -> { "called" }
     values = [{"label" => "string key"}, {label: "symbol key"}, {}, box, "text", [1, 2], nil, {"label" => callback}, {"label" => box.method(:ping)}]
 
-    %i[value_field attribute_field].each do |reader|
+    %i[value_field attribute_field function_field].each do |reader|
       values.each do |value|
         %w[label length missing].each do |field|
           expected = HXRuby.reflect_field(value, field)
@@ -1207,7 +1338,7 @@ class HXRubyRuntimeTest < Minitest::Test
       end
       assert_equal 0, symbols[:other]
       refute symbols.key?("other")
-      assert_equal %w[other title], HXRuby.reflect_fields(symbols), label
+      assert_equal %w[title other], HXRuby.reflect_fields(symbols), label
 
       strings = {"title" => 1}
       write.call(strings)
@@ -1297,6 +1428,29 @@ class HXRubyRuntimeTest < Minitest::Test
 
   def test_reflect_fields_of_a_compiled_instance_lists_only_variables
     assert_equal %w[camelValue hash unset], HXRuby.reflect_fields(TestReflectFieldList.new)
+  end
+
+  def test_reflect_reads_the_inline_constants_of_a_compiled_class
+    type = TestReflectInlineConstants
+
+    assert_equal %w[limit name owner plain], HXRuby.reflect_fields(type)
+    assert_equal 3, HXRuby.reflect_field(type, "limit")
+    assert_equal 3, HXRuby.value_field(type, "limit")
+    assert_equal 3, HXRuby.reflect_get_property(type, "limit")
+    assert_nil HXRuby.reflect_field(type, "name")
+    assert_equal TestReflectFieldList, HXRuby.reflect_field(type, "owner")
+    assert_instance_of Method, HXRuby.reflect_field(type, "plain")
+    assert HXRuby.reflect_has_field(type, "limit")
+    refute HXRuby.reflect_has_field(type, "missing")
+    assert_nil HXRuby.reflect_field(type, "missing")
+    HXRuby.reflect_set_field(type, "limit", 4)
+    assert_equal 4, HXRuby.reflect_field(type, "limit")
+  ensure
+    HXRuby.reflect_delete_field(type, "limit")
+  end
+
+  def test_json_of_a_compiled_instance_holds_only_variables
+    assert_equal %w[camelValue hash unset], HXRuby.json_prepare(TestReflectFieldList.new).keys
   end
 
   def test_reflect_uses_the_ruby_names_a_class_declares
@@ -1536,6 +1690,45 @@ class HXRubyRuntimeTest < Minitest::Test
   def test_stringify_returns_strings_unchanged
     text = "plain"
     assert_same text, HXRuby.stringify(text)
+  end
+
+  # Haxe values have no member of these names, but 1.x lets an untyped call reach
+  # the Ruby method. A Ruby object keeps its methods for reads too.
+  def test_ruby_base_methods_are_calls_and_no_fields_of_haxe_values
+    assert_nil HXRuby.reflect_field(5, "abs")
+    refute HXRuby.reflect_has_field(5, "abs")
+    assert_equal 5, HXRuby.called_field(-5, "abs", 0).call
+    object = TestJsonFieldBase.new
+    assert_nil HXRuby.reflect_field(object, "freeze")
+    refute HXRuby.reflect_has_field(object, "freeze")
+    assert_same object, HXRuby.called_field(object, "freeze", 0).call
+    path = Pathname.new("a")
+    assert_equal path.hash, HXRuby.reflect_field(path, "hash").call
+    assert HXRuby.reflect_has_field(path, "hash")
+  end
+
+  def test_attribute_field_reads_the_text_of_an_exception
+    assert_equal "no", HXRuby.attribute_field(KeyError.new("no"), "message")
+    assert_equal "no", HXRuby.attribute_field(HxException.new("no"), "message")
+    assert_kind_of Method, HXRuby.attribute_field(KeyError.new("no"), "full_message")
+  end
+
+  def test_stack_frames_reads_both_ruby_formats
+    lines = ["/app/main.rb:4:in 'Main.run'", "/app/main.rb:5:in 'block (2 levels) in Haxe::Http#request'", "main.rb:6:in `run'",
+             "main.rb:7:in `block in run'", "main.rb:8:in '<main>'", "main.rb:9", "not a frame"]
+    frames = HXRuby.stack_frames(lines).map { |frame| frame.values_at("owner", "method", "file", "line") }
+    assert_equal [["Main", "run", "/app/main.rb", 4], ["Haxe::Http", "request", "/app/main.rb", 5], [nil, "run", "main.rb", 6],
+                  [nil, "run", "main.rb", 7], [nil, nil, "main.rb", 8], [nil, nil, "main.rb", 9]], frames
+  end
+
+  # The matches are checked in test/differential/ereg_pattern_syntax. This is the
+  # Ruby text of the cases that the interpreter cannot check.
+  def test_regexp_source_keeps_ruby_syntax
+    assert_equal "\\A\\d+\\Z", HXRuby.regexp_source("^\\d+$", false)
+    assert_equal "^\\d+$", HXRuby.regexp_source("^\\d+$", true)
+    assert_equal "[a-z&&[^aeiou]]", HXRuby.regexp_source("[a-z&&[^aeiou]]", false)
+    assert_equal "\\h{2}(?<=a)[^$]", HXRuby.regexp_source("\\h{2}(?<=a)[^$]", false)
+    assert_equal "\\k<gone>(?i:a", HXRuby.regexp_source("\\k<gone>(?i:a", false)
   end
 
   private

@@ -3,7 +3,7 @@ package rails.turbo;
 #if macro
 import haxe.macro.Context;
 import haxe.macro.Expr;
-import haxe.macro.Type;
+import reflaxe.macros.StaticStrings;
 import sys.io.File;
 #end
 
@@ -38,7 +38,7 @@ abstract StreamTarget(String) to String {
 		#if macro
 		var path = literalString(templatePath, "StreamTarget.existing expects a literal Rails template path.");
 		validateTemplatePath(path, templatePath.pos);
-		var targetValue = staticString(target);
+		var targetValue = StaticStrings.of(Context.typeExpr(target));
 		if (targetValue == null || targetValue == "") {
 			Context.error("StreamTarget.existing target must be a non-empty compile-time String token.", target.pos);
 		}
@@ -69,24 +69,6 @@ abstract StreamTarget(String) to String {
 			case _:
 				Context.error(message, expr.pos);
 				"";
-		}
-	}
-
-	static function staticString(expr:Expr):Null<String> {
-		return typedStaticString(Context.typeExpr(expr));
-	}
-
-	static function typedStaticString(expr:TypedExpr):Null<String> {
-		return switch (expr.expr) {
-			case TConst(TString(value)):
-				value;
-			case TField(_, FStatic(_, fieldRef)):
-				var fieldExpr = fieldRef.get().expr();
-				fieldExpr == null ? null : typedStaticString(fieldExpr);
-			case TMeta(_, inner) | TParenthesis(inner) | TCast(inner, _):
-				typedStaticString(inner);
-			case _:
-				null;
 		}
 	}
 

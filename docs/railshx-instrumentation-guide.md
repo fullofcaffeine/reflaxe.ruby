@@ -18,12 +18,17 @@ typedef TodoShipPayload = {
 }
 
 class TodoEvents {
-	public static inline var shipped:EventName<TodoShipPayload> = "todo.shipped";
+	public static inline final shipped:EventName<TodoShipPayload> = EventName.named("todo.shipped");
 }
 ```
 
 The event still lowers to the Rails string `"todo.shipped"`, but the Haxe type
 parameter carries the payload contract through publishers and subscribers.
+
+`EventName.named(...)` is the one place that takes the name as a String. A
+String in place of an event name, as in `instrument("todo.shipped", ...)`, has no
+payload type to check. It still compiles in major 1.
+`-D reflaxe_ruby_strict_event_names` makes it an error.
 
 ## Publishing
 

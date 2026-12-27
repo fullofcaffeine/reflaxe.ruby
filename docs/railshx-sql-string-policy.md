@@ -68,7 +68,7 @@ For the typed expression/Arel lowering contract, see
 | ActiveRecord `select` / `pluck` / projections | Typed default | `select(Todo.f.title)`, `Projection.pluck(...)`, `Projection.group(...)`. | SQL aliases/functions should become typed projection/expression builders before raw SQL. |
 | ActiveRecord `group` / `having` / aggregates | Typed default | `Group.count(source, Todo.f.status)`, `Group.countHaving(source, Todo.f.status, Todo.f.id.count().gt(1))`, typed aggregate builders. | Richer grouped keys and SQL functions should become typed builders before raw SQL. |
 | ActiveRecord `joins` / `includes` / `preload` / `eager_load` | Typed default | `Todo.a.user`, `Association.nested(...)`. | Raw join strings are escape hatches only. Prefer association refs or future typed join builders. |
-| Migrations | Typed default plus checked literals | Known models, columns, indexes, FKs, reversible operations; `externalTables` for Rails-owned schema, with safe Rails table identifiers required. | Raw SQL/data migrations need explicit operation names and rollback policy. |
+| Migrations | Typed default plus checked literals | Known models, columns, indexes, FKs, reversible operations; `externalTables` for Rails-owned schema, with safe Rails table identifiers required. | Raw SQL/data migrations need explicit operation names and rollback policy. To fill a new column, use `Backfill`: it has no SQL, so it needs no concatenation operator of one database. |
 | Templates, layouts, and partials | Typed default plus checked literals | HHX, `Template.of(...)`, `Template.layout(...)`, `Template.existing(...)`, `Layout.named(...)` for explicit lower-level layout literals. | Raw ERB requires `@:railsAllowRawErb`; unchecked external paths use `Template.external(...)`. |
 | Routes | Checked literal source, typed generated output | Rails route dump/generator input, generated route helper externs with `RouteParam` for required segments. | Hand-authored route helper strings are not canonical; model/object route params should cross via `RouteParam.model(...)` rather than app-facing `Dynamic`. |
 | Turbo, ActionCable streams, DOM hooks | Typed default | `StreamTarget.named(...)`, `StreamName.named(...)`, `Stream.named(...)`, `SubscriptionParam.named(...)`, shared hook constants/abstracts. Plain strings do not satisfy server-side stream, broadcast, or channel-param APIs. | Literal CSS classes are fine for local styling; behavior hooks should be typed when repeated. |
@@ -95,6 +95,7 @@ Any bead that adds or widens a string/SQL-bearing API must:
 RailsHx currently forbids raw SQL/string query fragments in canonical examples.
 That is intentional. `haxe.ruby-bjv.10` (closed) added typed ActiveRecord
 builders such as `Expr.lower(...)`, `whereExpr(...)`, typed aggregates, and
-typed escape hatches for common missing query shapes. Further typed builders
-are tracked in `haxe_ruby-5ef1.42`. Explicit SQL escape hatches come only where typed
+typed escape hatches for common missing query shapes. `haxe_ruby-5ef1.42`
+added typed columns, orders, aggregates, and subqueries over joined models. They
+emit association names, Arel nodes, and relations, and no SQL text. Explicit SQL escape hatches come only where typed
 builders cannot reasonably model Rails behavior.

@@ -145,7 +145,7 @@ function inactiveReason(source) {
     return "Inactive: typed-array representation is not registered in this bounded lane.";
   }
   if (/Unicode|Utf8|StringIteratorUnicode/.test(source)) {
-    return "Inactive: this lane compiles with no-utf16 and has not registered the separate Unicode capability contract.";
+    return "Inactive: this lane has not registered the separate Unicode capability contract.";
   }
   if (source === "haxe/CallStack.unit.hx") return "Inactive: portable Ruby backtrace mapping is not registered in this bounded lane.";
   if (source === "haxe/ds/WeakMap.unit.hx") return "Inactive: weak-reference and garbage-collection semantics are not registered in this bounded lane.";

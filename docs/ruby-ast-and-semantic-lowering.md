@@ -106,16 +106,12 @@ At this slice:
   per method.
 - `RailsCallArgumentPlan` records the narrow status/locals source facts shared
   by structural callable calls and remaining validated Rails text boundaries.
-- `RubyRuntimePlan` closes the 50 compiler-selected hxruby helpers and gives
+- `RubyRuntimePlan` closes the compiler-selected hxruby helpers and gives
   each emitted use a semantic intent.
-- The checked inventory currently classifies 206 raw or print-reembed source
-  sites: 85 print-reembed, 87 validated-framework, 14 compatibility-boundary,
-  10 AST-infrastructure, 5 explicit raw, 3 core-lowering, 1
-  target-declaration, and the one final output boundary. It held 265 before
-  the declaration nodes of `haxe_ruby-0yfx.2` and 208 before the
-  `class_methods` block and the dynamic-method accessors of
-  `haxe_ruby-0yfx.8`. The count is planning evidence, not a product-quality
-  score.
+- The checked inventory (`docs/ruby-ast-lowering-inventory.json`) gives each raw
+  or print-reembed source site a category and an owner.
+  `npm run test:ruby-ast-inventory` prints the current count. The count is
+  planning evidence, not a product-quality score.
 
 The root compiler ceiling moved down with the extraction. The narrow Rails
 call-argument plan follows the same one-way service boundary; broader
@@ -144,6 +140,9 @@ Ordinary migrated syntax is structural:
 - expression `TIf` uses `RubyConditional`;
 - expression `TBlock` uses `RubyBegin`;
 - statement `TBlock` uses `RubyStatementSequence`;
+- `RubyLocated` holds the Haxe position of one statement for the source map
+  (`RubySourceMap`). It prints as the statement alone and exists only while a
+  compile writes a map, so a pattern match on a lowered statement must accept it;
 - enum tag/parameter access uses `RubyMember`;
 - resolved Ruby constants and type owners use the validated `RubyConstantPath`
   leaf, while ordinary instance/static reads and assignment places use
@@ -209,7 +208,9 @@ Ordinary migrated syntax is structural:
   `RubyCallableLambda` function values, plus one `RubyAssignIfNil` entry
   statement (`name = default if name.nil?`) for each non-null default.
   `RubyDefaultArguments` owns this shape, because Haxe applies a default to a
-  received `null` and Ruby applies one only to an omitted argument.
+  received `null` and Ruby applies one only to an omitted argument. A Rails
+  scope has the same shape. A native Ruby block gets the entry statement only:
+  Ruby passes nil for an argument that `yield` leaves out.
 
 These paths do not print a child AST and insert the resulting string into a raw
 node. The switch migration preserves the existing Ruby runtime behavior and
@@ -227,8 +228,10 @@ emits native `rescue MyError => error` clauses, which Ruby tries in source
 order.
 
 The first catch arm that Ruby cannot test by class starts one structural
-`rescue StandardError` clause. It dispatches the remaining arms in source
-order: a `haxe.Exception` subclass with `is_a?` on the raised object, every
+`rescue StandardError` clause. An arm whose extern extends `ruby.Exception` and
+not `ruby.StandardError` adds its class to that clause; a wildcard does not
+(docs/profiles.md, "Ruby Exceptions In A Haxe Catch"). It dispatches the
+remaining arms in source order: a `haxe.Exception` subclass with `is_a?` on the raised object, every
 other type with a typed `HXRuby.is_of_type` check on the thrown value. A
 thrown value that is not an exception travels in `HxValueException`
 (`haxe.ValueException`), and only arms that read that value unwrap it.
@@ -240,8 +243,9 @@ restores the original native exception. A nonmatching arm emits a bare
 evaluates the thrown expression once.
 
 Two limits are deliberate. `haxe.Exception.stack` is an empty `CallStack`:
-Ruby backtraces are not translated to Haxe stack items, so `details()` lists
-messages without frames. A `ValueException` that the program constructs and
+`haxe.CallStack.exceptionStack()` gives the frames of a Ruby backtrace, but the
+exception object does not keep them, so `details()` lists messages without
+frames. A `ValueException` that the program constructs and
 throws itself reaches `catch (e:Dynamic)` as its value, as on the JavaScript
 target; the Haxe interpreter binds the carrier there.
 

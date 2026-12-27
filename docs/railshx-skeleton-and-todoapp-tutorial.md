@@ -171,11 +171,7 @@ class TodosController extends rails.action_controller.Base {
       .limit(10)
       .toArray();
 
-    ViewMacro.renderTemplate(
-      this,
-      Template.of(TodoIndexView),
-      {todos: todos}
-    );
+    renderView(TodoIndexView, {todos: todos});
   }
 }
 ```
@@ -189,12 +185,11 @@ RailsHx-owned views are HHX-first:
 
 ```haxe
 @:railsTemplate("controllers/todos/index")
-@:railsTemplateAst("render")
 class TodoIndexView {
-  public static function render(locals:TodoIndexLocals):HtmlNode {
+  public static function render(todos:Array<Todo>):HtmlNode {
     return <main class="todo-shell">
       <h1>Todos</h1>
-      <for ${todo in locals.todos}>
+      <for ${todo in todos}>
         <article>${todo.title}</article>
       </for>
     </main>;
@@ -281,7 +276,8 @@ Common generated paths:
   `config/initializers/railshx_haxe_std.rb`: the compiled Haxe std types that
   your code uses at runtime (for example `haxe.ds.List`, `Lambda`, or
   `haxe.Json`) and the initializer that loads them. They appear only when the
-  generated Ruby refers to such a type. See
+  generated Ruby refers to such a type. The initializer alone also appears when
+  a view, a mailer preview, a test, or exception code uses the runtime. See
   [Haxe Std Types In Rails Output](railshx-component-dependency-audit.md#haxe-std-types-in-rails-output).
 
 The compiler and generators should refuse to overwrite unowned Rails files.
@@ -355,32 +351,45 @@ The todo and chat forms do not render `user_id` hidden fields. The controller
 owns authorship:
 
 ```haxe
-var attrs = ParamsMacro.requirePermit(
-  this.params(),
-  Todo.railsParamKey,
-  [Todo.f.title, Todo.f.notes]
-);
-attrs = ParamsMacro.mergeField(attrs, Todo.f.userId, user.id);
+var user = UserAuth.currentRequired(this);
+var todo = user.todos.build(permit(Todo, [title, priority, notes]));
 ```
 
-`user` is the signed-in user from `UserAuth.currentRequired(this)`. The
-generated Ruby is ordinary Rails:
+`user.todos.build` sets the owner. The generated Ruby is ordinary Rails:
 
 ```ruby
 user = current_user()
-attrs = params.require("todo").permit([:title, :notes])
-attrs = attrs.merge(user_id: user.id)
+todo = user.todos.build(self.params().require("todo").permit([:title, :priority, :notes]))
 ```
 
 This is the RailsHx pattern: keep Rails output idiomatic, but use Haxe refs so
 the author cannot typo `user_id` or accidentally permit spoofable params.
+
+### One Rule On Both Sides
+
+The title of a todo has one rule, `TodoRules.titleProblem`. The model calls it
+before each save. The browser calls the same function while the user types:
+
+```haxe
+// models/Todo.hx, compiled to Ruby
+@:validate
+function checkTitle():Void {
+	var problem = TodoRules.titleProblem(title);
+	if (problem != null) {
+		errors(this).add(Todo.f.title, problem);
+	}
+}
+```
+
+The check of the model is the one that protects the data. The check in the
+browser saves a request. A Rails test and a browser test compare both messages
+with the same function.
 
 ### Typed HHX Partials
 
 The todoapp uses small HHX classes instead of raw ERB partials:
 
 - `TodoIndexView.hx`: page shell
-- `TodoComposerView.hx`: typed partial composition
 - `TodoFormView.hx`: typed Rails form tags
 - `TodoListView.hx`: stable Turbo replacement target plus typed loop
 - `ChatPanelView.hx`: Turbo Stream subscription and chat form
@@ -396,7 +405,7 @@ an outer `railshx-todo-list` wrapper even when there are no rows:
 
 ```haxe
 return <div id=${TodoHooks.todoListId} class="todo-list-frame">
-  <if ${locals.todos.length > 0}>
+  <if ${todos.length > 0}>
     ...
   <else>
     <div class="empty-state">No open tasks.</div>
@@ -432,6 +441,8 @@ should be centralized.
 RailsHx uses layered tests:
 
 ```bash
+npm run test:snapshots
+npm run test:negative
 npm run test:todoapp-rails
 node scripts/rails/todoapp.js test
 rake todoapp:playwright
@@ -440,7 +451,8 @@ rake todoapp:production
 
 Use each layer for the thing it proves:
 
-- Smoke/snapshot-style checks prove generated Ruby/ERB/JS shape.
+- Snapshots prove the generated Ruby and ERB. Negative cases prove the compile errors.
+  `test:todoapp-rails` checks the browser client and the exported hooks.
 - Rails tests prove Rails can consume generated routes, controllers, templates,
   models, params, Devise sessions, and migrations.
 - Playwright proves browser-visible UX, Turbo, importmap JS, and two-session

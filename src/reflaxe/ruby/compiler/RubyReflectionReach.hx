@@ -6,6 +6,7 @@ import haxe.macro.Context;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
+import reflaxe.ruby.naming.RubyNaming;
 import sys.FileSystem;
 
 /**
@@ -55,6 +56,8 @@ import sys.FileSystem;
 	  bodies, which name the hxruby helper that the compiler also emits for a
 	  direct call: `Type.getClassName` and `Reflect.field` read the metadata,
 	  `Type.enumIndex` and `Reflect.compare` do not;
+	- a call of a `Dynamic` function value, or `Reflect.callMethod`: only a
+	  Haxe method gets null for an argument that the call leaves out;
 	- a field read of a `Dynamic` value, or of a structure type whose required
 	  fields some created class has (only an object of such a class can be the
 	  value; any other value is a Ruby Hash);
@@ -97,6 +100,7 @@ class RubyReflectionReach {
 		"enum_index",
 		"enum_parameters",
 		"enum_tag",
+		"int_key",
 		"is_of_type",
 		"iterator",
 		"json_reject_lax_syntax",
@@ -113,13 +117,14 @@ class RubyReflectionReach {
 		"native_iterator",
 		"parse_float",
 		"parse_int",
-		"reflect_call_method",
 		"reflect_compare",
 		"reflect_compare_methods",
 		"reflect_is_enum_value",
 		"reflect_is_function",
 		"reflect_is_object",
 		"reflect_make_var_args",
+		"regexp_source",
+		"stack_frames",
 		"type_all_enums",
 		"type_create_enum",
 		"type_create_enum_index",
@@ -127,10 +132,19 @@ class RubyReflectionReach {
 		"type_get_class",
 		"type_get_enum",
 		"type_get_super_class",
-		"type_resolve_class",
-		"type_resolve_enum",
 		"typeof"
 	];
+
+	/**
+		The hxruby helpers that find a type by its Haxe name. They read
+		`__hx_name` only to find a class whose Ruby constant has another
+		spelling (`_Dog.Animal`, `Queue_`), so they keep the metadata only in a
+		build with such a class (`hasRenamedClass`).
+	**/
+	static final NAME_LOOKUP_HELPERS = ["type_resolve_class", "type_resolve_enum"];
+
+	/** True when this build has a class of its own whose Ruby constant is not the Haxe path with capitals. **/
+	static var hasRenamedClass:Bool = false;
 
 	/** The Haxe core types whose values print without a class name. **/
 	static final BASIC_TYPES = ["Int", "Float", "Bool", "Void"];
@@ -178,6 +192,12 @@ class RubyReflectionReach {
 				case _:
 			}
 		}
+		hasRenamedClass = Lambda.exists(classes, type -> !type.kind.match(KAbstractImpl(_)) && !isStdDeclaration(type) && isRenamed(type));
+	}
+
+	static function isRenamed(type:ClassType):Bool {
+		return Lambda.exists(type.pack.concat([type.name]),
+			part -> part.charAt(0) == "_" || RubyNaming.toConstantName(part) != part.charAt(0).toUpperCase() + part.substr(1));
 	}
 
 	function reachesMetadata():Bool {
@@ -215,6 +235,9 @@ class RubyReflectionReach {
 		if (found || expr == null) {
 			return;
 		}
+		for (parameter in RubyDynamicValueSemantics.untypedParameters(expr)) {
+			dynamicLocals.set(parameter.id, true);
+		}
 		switch (expr.expr) {
 			case TConst(TString(code)) if (namesMetadataRuntime(code)):
 				found = true;
@@ -222,7 +245,7 @@ class RubyReflectionReach {
 				// The typer may give such a local a narrow type (`Int`, a structure)
 				// although it holds whatever the Dynamic value was.
 				dynamicLocals.set(variable.id, true);
-			case TCall({expr: TField(_, FStatic(owner, field))}, args) if (stringifiesArguments(owner.get(), field.get().name)):
+			case TCall({expr: TField(_, FStatic(owner, field))}, args) if (stringifiesArguments(owner.get(), field.toString())):
 				// The compiler lowers these calls in place, or (trace) runs a
 				// body that only converts the arguments to text.
 				for (arg in args) {
@@ -232,7 +255,7 @@ class RubyReflectionReach {
 				}
 				visitAll(args);
 				return;
-			case TCall({expr: TField(_, FStatic(owner, field))}, args) if (wrapsThrownValue(owner.get(), field.get().name)):
+			case TCall({expr: TField(_, FStatic(owner, field))}, args) if (wrapsThrownValue(owner.get(), field.toString())):
 				if (args.length > 0 && !throwsSafely(args[0])) {
 					found = true;
 				}
@@ -245,16 +268,19 @@ class RubyReflectionReach {
 				visit(target);
 				return;
 			case TCall({expr: TField(target, FAnon(field))}, args)
-				if (!isDynamic(target.t) && field.get().kind.match(FMethod(_)) && !readsCoreMember(target, field.get().name)):
+				if (!isDynamic(target.t) && field.get().kind.match(FMethod(_)) && !readsCoreMember(target, field.toString())):
 				// A method of a structure type is a direct Ruby call on the value:
 				// it runs the method of that name on whichever object is there. A
 				// structure that can hold a String or an Array reads the method
 				// through `HXRuby.reflect_field` (RubyReflectiveFieldSemantics), so
 				// such a call is a field read and takes the `TField` case below.
-				callEverywhere(null, field.get().name);
+				callEverywhere(null, field.toString());
 				visit(target);
 				visitAll(args);
 				return;
+			case TCall(callee, _) if (!callee.expr.match(TConst(TSuper) | TIdent(_)) && RubyFunctionCalls.isUntyped(callee)):
+				// `HXRuby.callable` asks whether a bound method is a Haxe method.
+				found = true;
 			case TField(target, access):
 				fieldAccess(target, access);
 				if (!target.expr.match(TTypeExpr(_))) {
@@ -262,7 +288,7 @@ class RubyReflectionReach {
 				}
 				return;
 			case TNew(classRef, _, args):
-				var classType = classRef.get();
+				var classType = RubyTypeSnapshots.classOf(classRef);
 				if (classType.isExtern && namesMetadataRuntimeIn(classType.meta)) {
 					found = true;
 				}
@@ -270,8 +296,8 @@ class RubyReflectionReach {
 				reachConstructors(classType);
 			case TTypeExpr(TClassDecl(classRef)):
 				// A class value can be instantiated where the tree does not show it.
-				create(classRef.get());
-				reachConstructors(classRef.get());
+				create(RubyTypeSnapshots.classOf(classRef));
+				reachConstructors(RubyTypeSnapshots.classOf(classRef));
 			case TBinop(OpAdd | OpAssignOp(OpAdd), left, right) if (!classFreeExpr(left) || !classFreeExpr(right)):
 				found = true;
 			case TThrow(value) if (!throwsSafely(value)):
@@ -308,12 +334,13 @@ class RubyReflectionReach {
 				if (owner == null) {
 					if (isDynamic(target.t)) {
 						found = true;
-					} else if (readsCoreMember(target, fieldRef.get().name)) {
+					} else if (readsCoreMember(target, fieldRef.toString())
+						|| RubyFunctionCalls.fitsLiteral(target.t, fieldRef.toString())) {
 						structureRead(target);
 					}
-					callEverywhere(null, fieldRef.get().name);
+					callEverywhere(null, fieldRef.toString());
 				} else {
-					instanceAccess(target, owner.c.get(), fieldRef.get());
+					instanceAccess(target, RubyTypeSnapshots.classOf(owner.c), fieldRef.get());
 				}
 			case FAnon(_):
 				structureRead(target);
@@ -462,7 +489,7 @@ class RubyReflectionReach {
 			}
 		}
 		for (implemented in classType.interfaces) {
-			for (ancestor in ancestors(implemented.t.get()).keys()) {
+			for (ancestor in ancestors(RubyTypeSnapshots.classOf(implemented.t)).keys()) {
 				keys.set(ancestor, true);
 			}
 		}
@@ -472,7 +499,7 @@ class RubyReflectionReach {
 	/** A thrown `haxe.Exception` is raised as it is; any other value goes into an HxValueException, whose message is its text. **/
 	function throwsSafely(value:TypedExpr):Bool {
 		return switch (TypeTools.follow(value.t)) {
-			case TInst(classRef, _) if (RubyExceptionLowering.isHaxeExceptionClass(classRef.get())): true;
+			case TInst(classRef, _) if (RubyExceptionLowering.isHaxeExceptionClass(RubyTypeSnapshots.classOf(classRef))): true;
 			case _: classFreeExpr(value);
 		}
 	}
@@ -522,10 +549,10 @@ class RubyReflectionReach {
 			return false;
 		}
 		return switch (TypeTools.followWithAbstracts(type)) {
-			case TInst(classRef, [element]) if (isCoreType(classRef.get(), "Array")):
+			case TInst(classRef, [element]) if (isCoreType(RubyTypeSnapshots.classOf(classRef), "Array")):
 				classFree(element);
 			case TInst(classRef, _):
-				isCoreType(classRef.get(), "String");
+				isCoreType(RubyTypeSnapshots.classOf(classRef), "String");
 			case TAbstract(abstractRef, _): abstractRef.get().pack.length == 0 && BASIC_TYPES.indexOf(abstractRef.get().name) != -1;
 			case TFun(_, _): true;
 			case TEnum(enumRef, params): enumClassFree(enumRef.get(), params, type);
@@ -639,7 +666,7 @@ class RubyReflectionReach {
 
 	static function fieldName(access:FieldAccess):String {
 		return switch (access) {
-			case FInstance(_, _, field) | FStatic(_, field) | FAnon(field) | FClosure(_, field): field.get().name;
+			case FInstance(_, _, field) | FStatic(_, field) | FAnon(field) | FClosure(_, field): field.toString();
 			case FEnum(_, field): field.name;
 			case FDynamic(name): name;
 		}
@@ -654,7 +681,7 @@ class RubyReflectionReach {
 	}
 
 	static function superClassOf(classType:ClassType):Null<ClassType> {
-		return classType.superClass == null ? null : classType.superClass.t.get();
+		return classType.superClass == null ? null : RubyTypeSnapshots.classOf(classType.superClass.t);
 	}
 
 	static function classKey(classType:ClassType):String {
@@ -692,7 +719,8 @@ class RubyReflectionReach {
 		var helper = ~/HXRuby\s*\.\s*([A-Za-z0-9_]+[?!]?)/;
 		var rest = code;
 		while (helper.match(rest)) {
-			if (METADATA_FREE_HELPERS.indexOf(helper.matched(1)) == -1) {
+			var name = helper.matched(1);
+			if (NAME_LOOKUP_HELPERS.contains(name) ? hasRenamedClass : METADATA_FREE_HELPERS.indexOf(name) == -1) {
 				return true;
 			}
 			rest = helper.matchedRight();

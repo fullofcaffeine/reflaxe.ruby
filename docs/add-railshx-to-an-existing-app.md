@@ -162,8 +162,8 @@ there is one more line:
 [rails:app] Kept the existing AGENTS.md. The RailsHx agent rules are in docs/railshx/agent_rules.md: add a line to AGENTS.md that tells agents to read that file.
 ```
 
-An existing `CLAUDE.md` is kept in the same way, with a line that tells you
-what to add to it.
+An existing `CLAUDE.md` or `hxformat.json` is kept in the same way, with a line
+that tells you what to add to it.
 
 The generator changes one of your files. It adds these lines to the end of
 `config/importmap.rb`:
@@ -183,16 +183,16 @@ It writes these new files:
 
 | File | Purpose |
 | --- | --- |
-| `build.hxml` | The server build: `-lib reflaxe.ruby`, `-D reflaxe_ruby_rails`, `-cp src_haxe`, `-main Main`. |
+| `build.hxml` | The server build: `-lib reflaxe.ruby`, `-D reflaxe_ruby_rails`, `-cp src_haxe`, and an `AppSources.include` line that compiles each class in `src_haxe`. |
 | `build-client.hxml` | The optional browser build. See [Client JavaScript And `hxruby:dev`](#client-javascript-and-hxrubydev). |
 | `haxe_libraries/*.hxml`, `.haxerc` | Where each Haxe library is: `reflaxe.ruby` in `.haxelib/`, and the client libraries `railshx.client` and `genes` in the hxruby gem. lix reads these files. With plain Haxe, the `hxruby:*` tasks read the client library files. |
-| `src_haxe/Main.hx` | The compile entrypoint. It names each Haxe class to compile. |
 | `src_haxe/controllers/HomeController.hx`, `src_haxe/views/HomeIndexView.hx` | A starter typed controller and HHX view. The view renders inside your layout. |
 | `src_haxe/routes/Routes.hx` | The typed route helpers. Step 8 fills it from `rails routes`. |
 | `src_haxe/client/Boot.hx` | A starter browser entrypoint. |
 | `config/initializers/railshx_autoload.rb` | The Zeitwerk setup for the generated support directories. You do not edit `config/application.rb`. |
 | `docs/railshx/agent_rules.md` | The rules and the commands for a coding agent, when your app already has an `AGENTS.md`. In an app with no `AGENTS.md`, the generator writes the rules to a new `AGENTS.md` and does not write this file. |
 | `CLAUDE.md` | A short file that imports the agent rules for Claude Code. Written only if your app has none. |
+| `hxformat.json` | Tells the Haxe formatter, also the one of an editor, to leave out the HHX views. It breaks their `<>...</>` markup. Written only if your app has none. |
 | `docs/railshx/gem_layers.md`, `docs/railshx/hotwire.md` | Short notes for the app. |
 | `lib/tasks/hxruby.rake` | Loads the `hxruby:*` tasks. The gem's Railtie registers them too. |
 | `bin/railshx-dev`, `bin/railshx-prod`, `Procfile.railshx.dev` | Wrappers for `bundle exec rake hxruby:dev` and `bundle exec rake hxruby:production`. |
@@ -223,8 +223,8 @@ Three cases to know:
   Move the file aside and run the generator again.
 - **`--force`.** It lets the generator replace a file that has a name from
   the table. It never replaces `application.js`, `application.css`,
-  `config/importmap.rb`, your layout, `config/routes.rb`, `AGENTS.md`, or
-  `CLAUDE.md`.
+  `config/importmap.rb`, your layout, `config/routes.rb`, `AGENTS.md`,
+  `CLAUDE.md`, or `hxformat.json`.
 
 Check the setup:
 
@@ -272,8 +272,9 @@ Haxe class emits a controller, model, or view path that your app already has,
 the compile stops and writes nothing. For example, in an app that has its own
 `app/controllers/home_controller.rb`, the command above prints:
 
+<!-- error: starter-controller-owned ownership-summary -->
 ```text
-src_haxe/controllers/HomeController.hx:20: lines 20-28 : [RHX2020] RailsHx refuses to overwrite non-owned Rails artifact app/controllers/home_controller.rb. The file exists, is not listed in .railshx/manifest.json, and has no RailsHx generated header. Keep it Rails-owned and remove or rename the Haxe source that emits this path, or move/delete the file. To replace it and take RailsHx ownership, compile once with -D railshx_force_output_ownership (see docs/railshx-generated-artifact-ownership.md).
+src_haxe/controllers/HomeController.hx:9: lines 9-13 : [RHX2020] RailsHx refuses to overwrite non-owned Rails artifact app/controllers/home_controller.rb. The file exists, is not listed in .railshx/manifest.json, and has no RailsHx generated header. Keep it Rails-owned and remove or rename the Haxe source that emits this path, or move/delete the file. To replace it and take RailsHx ownership, compile once with -D railshx_force_output_ownership (see docs/railshx-generated-artifact-ownership.md).
 [RHX2021] RailsHx output ownership check failed for 1 file(s); no output was written.
 ```
 
@@ -332,23 +333,14 @@ adds the call to your Ruby class and one more local.
 package controllers;
 
 import interop.PriceFormatter;
-import rails.action_view.Template;
-import rails.macros.ViewMacro;
+import rails.macros.ControllerDsl.*;
 import views.HomeIndexView;
-
-// The locals that the view needs. The controller must pass exactly these.
-typedef HomeIndexLocals = {
-	var appName:String;
-	var price:String;
-}
 
 @:railsController
 class HomeController extends rails.action_controller.Base {
-	static final lifecycle = [];
-
 	public function index():Void {
-		// No layout argument: Rails uses your existing application layout.
-		ViewMacro.renderTemplate(this, Template.of(HomeIndexView), {
+		// No layout option: Rails uses your existing application layout.
+		renderView(HomeIndexView, {
 			appName: "MyApp",
 			price: PriceFormatter.call(1299)
 		});
@@ -361,23 +353,22 @@ class HomeController extends rails.action_controller.Base {
 ```haxe
 package views;
 
-import controllers.HomeController.HomeIndexLocals;
 import rails.action_view.HtmlNode;
 
-// A typed HHX view. The compiler emits app/views/controllers/home/index.html.erb.
+// Each parameter of `render` is a local. The controller must pass exactly these.
+// The compiler emits app/views/controllers/home/index.html.erb.
 @:railsTemplate("controllers/home/index")
-@:railsTemplateAst("render")
 class HomeIndexView {
-	public static function render(locals:HomeIndexLocals):HtmlNode {
+	public static function render(appName:String, price:String):HtmlNode {
 		return <section>
-			<h1>${locals.appName} formats ${locals.price} through typed Haxe.</h1>
+			<h1>${appName} formats ${price} through typed Haxe.</h1>
 		</section>;
 	}
 }
 ```
 
-`src_haxe/Main.hx` needs no change. It already names the controller and the
-view.
+You do not register the new classes. `build.hxml` compiles each class in
+`src_haxe`, as Rails loads each file in `app/`.
 
 If your app already has a `HomeController` or `app/views/controllers/home`,
 rename the Haxe class and the template path. The ownership error from step 5
@@ -412,7 +403,7 @@ manifest entry, and none of them existed before step 5:
 
 - `app/controllers/home_controller.rb`
 - `app/views/controllers/home/index.html.erb`
-- `app/lib/railshx/generated/main.rb` and `app/lib/railshx/runtime/hxruby/core.rb`
+- `app/lib/railshx/runtime/hxruby/core.rb`
 - `run.rb` and `_GeneratedFiles.json` in the application root
 
 The controller is ordinary Rails:
@@ -431,7 +422,7 @@ end
 Now make a mistake on purpose. In `HomeController.hx`, change
 `PriceFormatter.call(1299)` to `PriceFormatter.call("12.99")` and run
 `bundle exec rake hxruby:check` again. The compile stops at that line with
-`String should be Int`, and no file changes. Undo the edit.
+`String should be Int`<!-- error: service-argument-type -->, and no file changes. Undo the edit.
 
 ## 8. Add The Route And Open The Page
 
@@ -623,11 +614,10 @@ bundle exec rake hxruby:clean DRY_RUN=1
 
 ```text
 [hxruby:clean] would remove app/controllers/home_controller.rb
-[hxruby:clean] would remove app/lib/railshx/generated/main.rb
 [hxruby:clean] would remove app/lib/railshx/runtime/hxruby/core.rb
 [hxruby:clean] would remove app/views/controllers/home/index.html.erb
 [hxruby:clean] would remove run.rb
-[hxruby:clean] dry run: would remove 5 generated output files under <app>; scaffolded sources and config are kept
+[hxruby:clean] dry run: would remove 4 generated output files under <app>; scaffolded sources and config are kept
 ```
 
 The next compile writes those files again.
@@ -637,9 +627,10 @@ The next compile writes those files again.
 | What you see | What to do |
 | --- | --- |
 | `RailsHx install stopped before it wrote a file` and `Refusing to overwrite non-RailsHx-owned file ...` from the install generator | A file of yours has the name of a file that the generator writes, such as `build.hxml` or `lib/tasks/hxruby.rake`. Nothing was written. See step 4. |
-| `RailsHx refuses to overwrite non-owned Rails artifact ...` from the compile | A Haxe class emits a path that your app has. See step 5. |
-| `RailsHx refuses to overwrite Rails-owned migration db/migrate/...` from the compile | A Haxe migration emits the path of a migration that Rails owns. Rename or remove the Haxe migration, or hand the Rails migration to RailsHx with `bin/rails generate hxruby:adopt --migrations --from <file> --dry-run`, then `--transfer` with the reviewed digests. See [Ownership transfer](railshx-migration-adoption-authority.md#ownership-transfer). |
+| `RailsHx refuses to overwrite non-owned Rails artifact ...`<!-- error: controller-file-owned --> from the compile | A Haxe class emits a path that your app has. See step 5. |
+| `RailsHx refuses to overwrite Rails-owned migration db/migrate/...`<!-- error: migration-file-owned --> from the compile | A Haxe migration emits the path of a migration that Rails owns. Rename or remove the Haxe migration, or hand the Rails migration to RailsHx with `bin/rails generate hxruby:adopt --migrations --from <file> --dry-run`, then `--transfer` with the reviewed digests. See [Ownership transfer](railshx-migration-adoption-authority.md#ownership-transfer). |
 | `manifest output checksum drifted` or `manifest output is missing` | A compiled file or the routes extern changed outside RailsHx. For a compiled file, change the Haxe source and compile again. For `src_haxe/routes/Routes.hx`, undo the hand edit, or run `bundle exec rake hxruby:gen:routes FORCE=1` (or `bin/rails generate hxruby:routes --force`) to write it again from `rails routes`. |
+| `Invalid RailsHx manifest .railshx/manifest.json: ...` | An entry of the file that lists the generated files is not valid, for example after a merge. The message names the entry and says what to do. |
 | `[hxruby:check] INFO: ... scaffolded file(s) edited ...` | Not a failure. You edited or deleted files that a generator wrote once. See step 7. |
 | `Library railshx.client is not installed` | You ran `haxe build-client.hxml` by hand with plain Haxe, or the gem is older than this guide. Use `bundle exec rake hxruby:compile:client`. See [Client JavaScript And `hxruby:dev`](#client-javascript-and-hxrubydev). |
 | `Library helder.set is not installed` | Run `haxelib install helder.set 0.3.1`. See step 3. |
@@ -647,10 +638,12 @@ The next compile writes those files again.
 | The compile stops with status 244 | The lix `haxe` command stopped before the compiler started. The task prints a `[hxruby]` line that names the library. If `haxe_libraries/reflaxe.ruby.hxml` is missing, run `bin/rails generate hxruby:install`. If it points at a directory that does not exist, do step 3 again in the application root, with `haxelib newrepo`. |
 | `Refusing to overwrite non-RailsHx-owned file .../haxe_libraries/reflaxe.ruby.hxml` | You wrote that file by hand for an earlier release. Move it aside and run the install generator again. |
 | A Haxe compile error with a file, a line, and a character range | Correct the first error, in the Haxe source. [Working With Coding Agents](agent-workflow.md#how-to-read-a-diagnostic) explains the format and the common slips. |
-| A Rails error or backtrace in a generated `.rb` or `.erb` file | Find the Haxe owner of that file and correct it there. See [Debugging Generated Applications](debugging.md). |
+| A Rails error or backtrace in a generated `.rb` or `.erb` file | The Haxe line comes after the Ruby line. Correct it there. See [Debugging Generated Applications](debugging.md). |
 
 `bundle exec rake hxruby:doctor` is the first command to run when the setup
-looks wrong. It changes nothing.
+looks wrong. It also names each Haxe library that the build needs and cannot
+find, with the command that installs it. After an update of the gem, it warns when
+the build still uses the compiler of another release. It changes nothing.
 
 ## Next Steps
 

@@ -37,9 +37,9 @@ class RubyCallableHierarchy {
 	public static function resolveAccess(access:FieldAccess, pos:Position, ?callArgumentTypes:Array<Type>):Null<EffectiveRubyCallableContract> {
 		return switch (access) {
 			case FInstance(classRef, _, fieldRef):
-				resolveInstance(RubyTypeSnapshots.classOf(classRef), fieldRef.get().name, pos, callArgumentTypes);
+				resolveInstance(RubyTypeSnapshots.classOf(classRef), fieldRef.toString(), pos, callArgumentTypes);
 			case FClosure(owner, fieldRef) if (owner != null):
-				resolveInstance(RubyTypeSnapshots.classOf(owner.c), fieldRef.get().name, pos, callArgumentTypes);
+				resolveInstance(RubyTypeSnapshots.classOf(owner.c), fieldRef.toString(), pos, callArgumentTypes);
 			case FStatic(classRef, fieldRef):
 				direct(RubyTypeSnapshots.classOf(classRef), fieldRef.get(), pos, callArgumentTypes);
 			case FAnon(fieldRef) | FClosure(_, fieldRef):

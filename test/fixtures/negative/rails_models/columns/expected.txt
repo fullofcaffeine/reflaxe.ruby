@@ -1,0 +1,5 @@
+compile fails
+DefaultOfOtherType.hx:3: characters 31-41 : @:railsColumn defaultValue for Bool fields must be a Bool literal.
+PrecisionZero.hx:3: characters 47-48 : @:railsColumn option precision must be a positive Int literal.
+ScaleNegative.hx:3: characters 58-60 : @:railsColumn option scale must be a non-negative Int literal.
+UnknownColumnOption.hx:5: characters 26-30 : @:railsColumn unknown option nulable. Did you mean "nullable"? Supported options: nullable, primaryKey, index, unique, defaultValue, dbType, precision, scale.

@@ -29,6 +29,8 @@ const invalidCustomModuleDir = join(root, "test", ".generated", "devisehx_core_i
 const invalidCustomModuleOut = join(root, "test", ".generated", "devisehx_core_invalid_custom_module_out");
 const invalidUnknownModuleDir = join(root, "test", ".generated", "devisehx_core_invalid_unknown_module_src");
 const invalidUnknownModuleOut = join(root, "test", ".generated", "devisehx_core_invalid_unknown_module_out");
+const railsOwnedUserDir = join(root, "test", ".generated", "devisehx_core_rails_owned_user_src");
+const railsOwnedUserOut = join(root, "test", ".generated", "devisehx_core_rails_owned_user_out");
 const reflaxeSrc = join(root, "vendor", "reflaxe", "src");
 
 for (const dir of [
@@ -56,6 +58,8 @@ for (const dir of [
   invalidCustomModuleOut,
   invalidUnknownModuleDir,
   invalidUnknownModuleOut,
+  railsOwnedUserDir,
+  railsOwnedUserOut,
 ]) {
   rmSync(dir, { force: true, recursive: true });
 }
@@ -72,6 +76,7 @@ compile(sourceDir, outputDir);
 assertGeneratedShape(outputDir);
 assertDeviseModelGeneratedShape(outputDir);
 assertNoAppFacingDynamic();
+assertRailsOwnedUser();
 
 writePositiveSources(invalidResourceDir, {
   extraMainLines: [
@@ -171,11 +176,15 @@ function writePositiveSources(dir, options = {}) {
     "// Haxe-owned model fixture: @:devise emits a normal Ruby `devise` macro,",
     "// while compile-time schema validation proves required Devise columns exist.",
     "@:railsModel(\"users\")",
-    `@:devise(UserAuth.scope, [databaseAuthenticatable, validatable, ${options.moduleExpression ?? `unsafeCustom("${options.customModuleName ?? "magic_auth"}")`}])`,
-    "class User extends rails.active_record.Base<User> implements devisehx.model.DeviseResource<User> {",
-    "\tpublic function new() {",
-    "\t\tsuper();",
-    "\t}",
+    ...(options.omitDevise ? [] : [
+      `@:devise(UserAuth.scope, [databaseAuthenticatable, validatable, ${options.moduleExpression ?? `unsafeCustom("${options.customModuleName ?? "magic_auth"}")`}])`,
+    ]),
+    `${options.railsOwnedUser ? "extern " : ""}class User extends rails.active_record.Base<User> implements devisehx.model.DeviseResource<User> {`,
+    ...(options.railsOwnedUser ? ["\tpublic function new();"] : [
+      "\tpublic function new() {",
+      "\t\tsuper();",
+      "\t}",
+    ]),
     "",
     "\t@:railsColumn",
     "\tpublic var id:Int;",
@@ -597,6 +606,34 @@ function assertDeviseModelGeneratedShape(out) {
       console.error(`DeviseHx model output missing expected shape: ${expected}`);
       process.exit(1);
     }
+  }
+}
+
+// An app that already uses Devise owns app/models/user.rb. The Haxe `User` is
+// then an `extern` contract: the auth calls must be the same Ruby, no model
+// file may appear, and a `@:devise` line, which has no file to go to, must be
+// reported (RHX2046).
+function assertRailsOwnedUser() {
+  const problems = [];
+  const haxeOwnedMain = readFileSync(join(outputDir, "app/lib/railshx/generated/main.rb"), "utf8");
+  for (const omitDevise of [true, false]) {
+    rmSync(railsOwnedUserDir, { force: true, recursive: true });
+    rmSync(railsOwnedUserOut, { force: true, recursive: true });
+    writePositiveSources(railsOwnedUserDir, { railsOwnedUser: true, omitDevise });
+    const result = run("haxe", haxeArgs(railsOwnedUserDir, railsOwnedUserOut));
+    const output = `${result.stdout}\n${result.stderr}`;
+    const warning = "models/User.hx:9: characters 1-9 : Warning : [RHX2046] @:devise adds nothing to app/models/user.rb: User is a Rails-owned model " +
+      "(`extern` with @:railsModel), so RailsHx emits no Ruby for it. Call `devise :database_authenticatable, :validatable, :magic_auth` in that file";
+    if (output.includes("RHX2046") === omitDevise || (!omitDevise && !output.includes(warning))) problems.push(`omitDevise=${omitDevise}: wrong RHX2046 report:\n${output}`);
+    if (output.includes("WExternWithExpr")) problems.push("the extern User produced extern-with-expression warnings");
+    if (existsSync(join(railsOwnedUserOut, "app/models/user.rb"))) problems.push("the extern User emitted app/models/user.rb");
+    if (readFileSync(join(railsOwnedUserOut, "app/lib/railshx/generated/main.rb"), "utf8") !== haxeOwnedMain) {
+      problems.push("the auth calls differ from those over a Haxe-owned User");
+    }
+  }
+  if (problems.length > 0) {
+    console.error(`DeviseHx over a Rails-owned User: ${problems.join("\n")}`);
+    process.exit(1);
   }
 }
 

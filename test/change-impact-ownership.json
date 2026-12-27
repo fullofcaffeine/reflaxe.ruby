@@ -88,8 +88,8 @@
     },
     {
       "id": "compile-server",
-      "localCommand": "npm run test:warm-server-parity && npm run test:compile-server",
-      "localScripts": ["test:warm-server-parity", "test:compile-server"],
+      "localCommand": "npm run test:warm-server-parity && npm run test:editor-requests && npm run test:no-output && npm run test:compile-server",
+      "localScripts": ["test:warm-server-parity", "test:editor-requests", "test:no-output", "test:compile-server"],
       "remoteOwner": "Ruby full suite",
       "ring": "R2",
       "surfaces": ["compiler-conformance"],
@@ -109,6 +109,18 @@
       "profiles": ["ruby_first", "portable"],
       "timeoutSeconds": 300,
       "artifacts": ["test/example-contracts.json", "test/.generated/examples"]
+    },
+    {
+      "id": "docs-diagnostics",
+      "localCommand": "npm run test:docs-diagnostics",
+      "localScripts": ["test:docs-diagnostics"],
+      "remoteOwner": "Ruby full suite",
+      "ring": "R3",
+      "surfaces": ["examples-downstream"],
+      "axes": ["quoted-diagnostics", "doc-snippets"],
+      "profiles": ["ruby_first"],
+      "timeoutSeconds": 300,
+      "artifacts": ["docs/diagnostic-examples.md"]
     },
     {
       "id": "rails-runtime",
@@ -133,6 +145,30 @@
       "profiles": ["ruby_first"],
       "timeoutSeconds": 900,
       "artifacts": ["test/.generated/migration_database_parity"]
+    },
+    {
+      "id": "compile-output",
+      "localCommand": "npm run test:snapshots && npm run test:negative",
+      "localScripts": ["test:snapshots", "test:negative"],
+      "remoteOwner": "Ruby full suite",
+      "ring": "R2",
+      "surfaces": ["compiler-conformance"],
+      "axes": ["generated-ruby", "negative-compiles", "diagnostics"],
+      "profiles": ["ruby_first", "portable"],
+      "timeoutSeconds": 600,
+      "artifacts": ["test/snapshots", "test/fixtures/negative"]
+    },
+    {
+      "id": "scaffold-generators",
+      "localCommand": "npm run test:generator-common && npm run test:model-generator && npm run test:controller-generator && npm run test:scaffold-cli && npm run test:template-test-generator",
+      "localScripts": ["test:generator-common", "test:model-generator", "test:controller-generator", "test:scaffold-cli", "test:template-test-generator"],
+      "remoteOwner": "Ruby full suite",
+      "ring": "R2",
+      "surfaces": ["ruby-native-gem-package"],
+      "axes": ["rails-generator", "scaffold", "generated-tests"],
+      "profiles": ["ruby_first"],
+      "timeoutSeconds": 300,
+      "artifacts": ["test/.generated/scaffold_cli"]
     },
     {
       "id": "rails-generators",
@@ -224,8 +260,8 @@
       "id": "rails-browser-owned",
       "owners": ["todoapp-browser-contract"],
       "surfaces": ["examples-downstream"],
-      "reason": "The change touches the browser-observed Todoapp contract.",
-      "prefixes": ["examples/todoapp_rails/src/client/", "examples/todoapp_rails/src/e2e/", "examples/todoapp_rails/src/e2e_haxe/", "scripts/ci/haxe-playwright", "scripts/ci/todoapp-playwright"],
+      "reason": "The change touches the browser-observed contract of the Todoapp or of the ActionCable browser example.",
+      "prefixes": ["examples/todoapp_rails/src/client/", "examples/todoapp_rails/src/e2e/", "examples/todoapp_rails/src/e2e_haxe/", "scripts/ci/haxe-playwright", "scripts/ci/todoapp-playwright", "scripts/ci/todoapp-production-browser", "scripts/ci/action-cable-browser", "scripts/ci/scaffold-browser", "scripts/ci/lib/rails-browser-server", "examples/action_cable_browser/"],
       "select": ["examples", "rails-runtime", "rails-browser"]
     },
     {
@@ -277,6 +313,23 @@
       "select": ["rails-generators"]
     },
     {
+      "id": "docs-diagnostics-owned",
+      "owners": ["quoted-compiler-messages"],
+      "surfaces": ["examples-downstream"],
+      "reason": "The change touches the mistakes that the docs quote with their compiler messages, or the check that compiles them.",
+      "exact": ["scripts/ci/docs-diagnostics-check.js", "scripts/ci/lib/docs-claims.js"],
+      "prefixes": ["test/docs_diagnostics/"],
+      "select": ["docs-diagnostics"]
+    },
+    {
+      "id": "plain-rails-claims-owned",
+      "owners": ["plain-rails-failure-claims"],
+      "surfaces": ["examples-downstream"],
+      "reason": "The change touches the proof of what the docs say that plain Rails does with a mistake.",
+      "exact": ["test/plain_rails_claims_test.rb", "scripts/ci/plain-rails-claims-smoke.js"],
+      "select": ["rails-runtime"]
+    },
+    {
       "id": "differential-owned",
       "owners": ["interp-vs-ruby-differential"],
       "surfaces": ["compiler-conformance", "ruby-runtime-stdlib"],
@@ -288,8 +341,8 @@
       "id": "compile-server-owned",
       "owners": ["compile-server-parity-and-lifecycle"],
       "surfaces": ["compiler-conformance"],
-      "reason": "The change touches the gate that compares compile-server output with fresh output, its fixtures (the lifecycle test copies one of them), or the lifecycle test.",
-      "exact": ["test/compile_server_test.rb"],
+      "reason": "The change touches the gate that compares compile-server output with fresh output, its fixtures (the lifecycle test copies one of them), the gate that sends editor requests, the gate for compiles with --no-output, the shared code of these gates, or the lifecycle test.",
+      "exact": ["test/compile_server_test.rb", "scripts/ci/editor-requests-smoke.js", "scripts/ci/no-output-smoke.js", "scripts/ci/lib/haxe-server.js", "scripts/ci/lib/starter-app.js"],
       "prefixes": ["scripts/ci/warm-server-parity", "test/warm_server_parity/"],
       "select": ["compile-server"]
     },
@@ -298,8 +351,40 @@
       "owners": ["railshx-compiler-and-framework"],
       "surfaces": ["ruby-native-gem-package", "examples-downstream"],
       "reason": "The change touches RailsHx compiler, facade, generator, or application behavior.",
-      "prefixes": ["src/reflaxe/ruby/rails/", "std/rails/", "std/devisehx/", "lib/generators/", "lib/hxruby/generators/", "scripts/rails/", "scripts/ci/todoapp-watch-targets", "examples/todoapp_rails/"],
-      "select": ["examples", "rails-generators", "rails-runtime"]
+      "prefixes": ["src/reflaxe/ruby/rails/", "std/rails/", "std/devisehx/", "lib/generators/", "lib/hxruby/generators/", "scripts/rails/", "scripts/ci/rails-owned-model", "scripts/ci/rails-association-", "scripts/ci/rails-migration-keys", "scripts/ci/rails-migration-models", "scripts/ci/rails-typed-queries", "scripts/ci/rails-form-choices", "scripts/ci/rails-macro-positions", "scripts/ci/lib/position-cases", "scripts/ci/lib/active-record-sqlite", "test/fixtures/rails_owned_model/", "test/fixtures/rails_association_", "test/fixtures/rails_migration_keys/", "test/fixtures/rails_migration_models/", "test/fixtures/rails_typed_queries/", "test/fixtures/rails_form_choices/", "test/fixtures/rails_macro_positions/", "scripts/ci/todoapp-watch-targets", "examples/todoapp_rails/"],
+      "select": ["examples", "compile-output", "scaffold-generators", "rails-generators", "rails-runtime", "docs-diagnostics"]
+    },
+    {
+      "id": "negative-compiles-owned",
+      "owners": ["negative-compile-cases"],
+      "surfaces": ["compiler-conformance"],
+      "reason": "The change touches a program that must not compile, or the runner that compares its diagnostics.",
+      "exact": ["scripts/ci/negative-compile.js", "scripts/ci/lib/negative-fixtures.js"],
+      "prefixes": ["test/fixtures/negative/"],
+      "select": ["compile-output"]
+    },
+    {
+      "id": "rails-fixtures-owned",
+      "owners": ["railshx-compile-and-runtime-fixtures"],
+      "surfaces": ["ruby-native-gem-package"],
+      "reason": "The change touches a RailsHx fixture. Its snapshot is in the snapshot gate, and a script of the Rails runtime lane runs it.",
+      "prefixes": ["test/fixtures/rails_", "scripts/ci/rails-test-helpers", "scripts/ci/rails-model-columns", "scripts/ci/rails-translations", "scripts/ci/rails-cache", "scripts/ci/rails-json", "scripts/ci/rails-owned-models", "scripts/ci/rails-route-forms", "scripts/ci/lib/small-rails-app", "scripts/ci/source-map", "test/fixtures/source_map/", "test/source_map_test.rb", "test/translations_test.rb"],
+      "select": ["compile-output", "rails-runtime"]
+    },
+    {
+      "id": "scaffold-generator-tests-owned",
+      "owners": ["rails-scaffold-generators"],
+      "surfaces": ["ruby-native-gem-package"],
+      "reason": "The change touches a test of the names, fields, and files that the Rails generators write.",
+      "exact": [
+        "test/generators/common_test.rb",
+        "test/generators/field_test.rb",
+        "test/generators/model_names_test.rb",
+        "test/generators/scaffold_test.rb",
+        "test/importmap_imports_test.rb"
+      ],
+      "prefixes": ["scripts/ci/scaffold-", "scripts/ci/model-generator", "scripts/ci/controller-generator", "scripts/ci/template-test-generator"],
+      "select": ["scaffold-generators"]
     },
     {
       "id": "examples-owned",
@@ -307,7 +392,7 @@
       "surfaces": ["examples-downstream"],
       "reason": "The change touches an executable example or its declared evidence.",
       "prefixes": ["examples/", "test/example-contracts.json"],
-      "select": ["examples"]
+      "select": ["examples", "docs-diagnostics"]
     },
     {
       "id": "package-release-risk",
@@ -339,9 +424,9 @@
       "id": "documentation-release-prose",
       "owners": ["documentation-and-release-prose"],
       "surfaces": [],
-      "reason": "Ordinary documentation changes borrow no behavior claim, but the release-contracts check reads current docs: its safety prose pins, the em-dash style rule, stated Rails and Prism versions, and named workflow paths.",
+      "reason": "Ordinary documentation changes borrow no behavior claim, but the release-contracts check reads current docs: its safety prose pins, the em-dash style rule, stated Rails and Prism versions, and named workflow paths. The docs-diagnostics check compiles the mistakes and snippets that the docs show.",
       "prefixes": ["docs/", "README"],
-      "select": ["release-contracts"]
+      "select": ["release-contracts", "docs-diagnostics"]
     },
     {
       "id": "documentation-only",

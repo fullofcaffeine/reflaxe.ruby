@@ -34,7 +34,8 @@ npm test                      # Full local matrix (long; CI runs it on every PR)
 Compile one pure-Ruby fixture directory without npm (from the repo root):
 `haxe -D ruby_output=OUT -D reflaxe_runtime -cp src -cp FIXTURE -cp vendor/reflaxe/src --macro "reflaxe.ruby.CompilerBootstrap.Start()" --macro "reflaxe.ruby.CompilerInit.Start()" -main Main`, then `ruby OUT/run.rb`.
 Compare against the Haxe oracle with `haxe -main Main --interp` run inside the
-fixture directory. See `docs/development.md` for the repository map and
+fixture directory. An example that imports `ruby.*` also needs the std directory:
+`haxe -cp ../../std -main Main --interp` from `examples/<name>`. See `docs/development.md` for the repository map and
 `docs/testing-strategy.md` for feedback rings.
 
 ## Repository Map

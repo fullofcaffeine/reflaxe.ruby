@@ -25,6 +25,12 @@
 // member (haxe_ruby-jlqg.103): an operator, a comparison, a condition, a known
 // type, or text. The `kept` part locks the places that keep the member itself,
 // and the last word of each line names the Ruby methods that ran: none.
+//
+// The `callbacks` part locks a call of a member that holds a function
+// (haxe_ruby-jlqg.97, haxe_ruby-jlqg.105): the arguments go to the function and
+// not to its Ruby accessor. It also locks the number of arguments: a Haxe
+// function and a lambda get null for a missing one, and a method that Ruby code
+// defines raises, as in Ruby.
 
 /** One Ruby object behind a structure type, as a parameter of ordinary code. **/
 typedef User = {
@@ -127,7 +133,28 @@ extern class NativeObjects {
 	@:native("tree_state") public static function treeState(tree:Dynamic):String;
 	@:native("entry") public static function entry():Dynamic;
 	@:native("entry_log") public static function entryLog(entry:Dynamic):String;
+	@:native("callbacks") public static function callbacks():Dynamic;
+	@:native("data_callbacks") public static function dataCallbacks():Dynamic;
+	@:native("callback_log") public static function callbackLog(callbacks:Dynamic):String;
 	@:native("members") public static function members(account:Dynamic):String;
+}
+
+/** Functions that Ruby code keeps in a Struct. **/
+typedef Callbacks = {
+	var onChange:(value:Int, extra:Null<Int>) -> String;
+	var onDone:Void->String;
+	var title:Void->String;
+	var greet:(word:String) -> String;
+	var reset:Void->Void;
+}
+
+/** The accessor itself: its result is the function. **/
+typedef CallbackReader = {
+	var onChange:Void->Dynamic;
+}
+
+typedef Changed = {
+	var onChange:Int->Int;
 }
 
 /** Known argument types that are reached through constructors. **/
@@ -535,6 +562,54 @@ class Main {
 		read("kept lambda call", (entry:Dynamic) -> entry.handler()(4));
 	}
 
+	/** Runs one operation on new callbacks, then shows what ran. **/
+	static function callback(label:String, operation:(callbacks:Dynamic) -> Dynamic):Void {
+		var callbacks = NativeObjects.callbacks();
+		var result = try show(operation(callbacks)) catch (_:haxe.Exception) "raised";
+		Sys.println("callbacks " + label + ": " + result + " ran=" + NativeObjects.callbackLog(callbacks));
+	}
+
+	static function runTyped(change:(Int, Null<Int>) -> String, done:Void->String):String {
+		return change(1, 2) + " " + done();
+	}
+
+	static function callbackCases():Void {
+		callback("untyped", (it:Dynamic) -> it.onChange(4, 5));
+		callback("untyped few", (it:Dynamic) -> it.onChange(4));
+		callback("untyped many", (it:Dynamic) -> it.onChange(4, 5, 6));
+		callback("untyped reader", (it:Dynamic) -> it.onChange()(4, 5));
+		callback("untyped no arguments", (it:Dynamic) -> it.onDone());
+		callback("untyped value", (it:Dynamic) -> {
+			var change:Dynamic = it.onChange;
+			return change(6, 7);
+		});
+		callback("reflect", (it:Dynamic) -> Reflect.callMethod(it, Reflect.field(it, "onChange"), [8]));
+		callback("text member", (it:Dynamic) -> it.title(1));
+		callback("optional argument", (it:Dynamic) -> it.label() + ", " + it.label("a"));
+		callback("ruby method", (it:Dynamic) -> it.greet("Hi"));
+		callback("ruby method few", (it:Dynamic) -> it.greet());
+		callback("ruby method many", (it:Dynamic) -> it.reset(1));
+
+		callback("structure", (it:Callbacks) -> it.onChange(1, 2));
+		callback("structure no arguments", (it:Callbacks) -> it.onDone());
+		callback("structure reader", (it:CallbackReader) -> it.onChange()(3));
+		callback("structure text", (it:Callbacks) -> it.title());
+		callback("structure method", (it:Callbacks) -> it.greet("Hello"));
+		callback("structure value", (it:Callbacks) -> {
+			var change = it.onChange;
+			return change(1, 2) + " " + (change == it.onChange);
+		});
+		callback("structure not run", (it:Callbacks) -> it.reset);
+		callback("typed argument", (it:Dynamic) -> runTyped(it.onChange, it.onDone));
+		callback("typed action", (it:Dynamic) -> {
+			var reset:Void->Void = it.reset;
+			return reset;
+		});
+
+		var data:Changed = NativeObjects.dataCallbacks();
+		Sys.println("callbacks data: " + data.onChange(1) + " " + (data : Dynamic).onChange(2));
+	}
+
 	static function memberNames():Void {
 		var accounts = [
 			"struct" => NativeObjects.structAccount,
@@ -640,5 +715,6 @@ class Main {
 		valueTypes();
 		valueLibrary();
 		keptMembers();
+		callbackCases();
 	}
 }

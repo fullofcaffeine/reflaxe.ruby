@@ -4,6 +4,7 @@ const { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writ
 const os = require("node:os");
 const { dirname, join, relative, resolve } = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { vendoredReflaxeSrc } = require("../ci/lib/haxe-compile");
 const { rubyCompileWorkloads, rubyCompilerArgs } = require("./compile-workloads");
 
 const root = resolve(__dirname, "..", "..");
@@ -247,15 +248,8 @@ function directoryStats(directory) {
 }
 
 function findReflaxe() {
-  const candidates = [
-    join(root, "vendor", "reflaxe", "src"),
-    resolve(root, "..", "haxe.elixir.codex", "vendor", "reflaxe", "src"),
-    resolve(root, "..", "wt-c07bfa5c", "vendor", "reflaxe", "src"),
-    resolve(root, "..", "haxe.rust", "vendor", "reflaxe", "src"),
-  ];
-  const found = candidates.find((path) => existsSync(join(path, "reflaxe", "ReflectCompiler.hx")));
-  if (!found) fail("unable to find vendored Reflaxe source");
-  return found;
+  if (!existsSync(join(vendoredReflaxeSrc, "reflaxe", "ReflectCompiler.hx"))) fail("unable to find vendored Reflaxe source");
+  return vendoredReflaxeSrc;
 }
 
 function parseOptions(args) {

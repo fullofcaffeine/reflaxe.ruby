@@ -13,6 +13,7 @@ const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, reportHaxeFailure, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 const { requireRailsRanTests, writeRailsCommandFiles } = require("./lib/rails-test-evidence");
 const { expectArtifactConstructorRules } = require("./lib/rails-artifact-constructors");
+const { expectUserCodeErrors, userCodeModels, wrongColumn } = require("./lib/user-code-errors");
 const { compilePrivateStateFixture, copyPrivateStateArtifacts, expectPublicWriterRule } = require("./lib/rails-private-state");
 
 const root = resolve(__dirname, "..", "..");
@@ -23,11 +24,13 @@ const invalidOutputDir = join(root, "test", ".generated", "action_controller_par
 // test/fixtures/rails_private_actions: a controller whose private Haxe methods
 // are reached from receivers other than `self` (haxe_ruby-fj0j.41). The
 // snapshots pin its Ruby; the runtime app below runs it in Rails.
-const privateActionsSourceDir = join(root, "test", "fixtures", "rails_private_actions", "src_haxe");
 const privateActionsOutputDir = join(root, "test", ".generated", "action_controller_params_private_actions");
 // test/fixtures/rails_private_state: a controller whose private Haxe variable
 // has private Ruby accessors (haxe_ruby-fj0j.43).
 const privateStateOutputDir = join(root, "test", ".generated", "action_controller_params_private_state");
+// test/fixtures/rails_low_level_controller: the calls that take String names,
+// which the example does not show.
+const lowLevelOutputDir = join(root, "test", ".generated", "action_controller_params_low_level");
 const requireRails = process.env.REQUIRE_RAILS === "1" || process.env.CI_REQUIRE_RAILS === "1";
 
 function run(command, args, options = {}) {
@@ -125,7 +128,7 @@ for (const expected of [
   /self\.cookies\(\)\[:todo_filter\] = "open"/,
   /self\.cookies\(\)\.delete\(:stale_filter\)/,
   /self\.respond_to do \|format(?:__hx\d+)?\|/,
-  /format(?:__hx\d+)?\.html \{ self\.redirect_to\(action: "index"\) \}/,
+  /format(?:__hx\d+)?\.html \{ self\.redirect_to\(self\.todos_path\(\)\) \}/,
   /format(?:__hx\d+)?\.json \{ self\.render\(json: attrs(?:__hx\d+)?, status: :created\) \}/,
   /self\.send_file\("\/tmp\/todos\.csv", filename: "todos\.csv", type: "text\/csv", disposition: "attachment", status: :ok\)/,
   /self\.send_data\("title,is_completed\\nShip,true\\n", filename: "todos\.csv", type: "text\/csv", disposition: "inline", status: :ok\)/,
@@ -140,14 +143,9 @@ for (const expected of [
   // The same rule for redirect_to and head: a Status from a method parameter
   // or from Status.named(runtimeName) is a String, and must reach Rails as a Symbol.
   /self\.redirect_with_status\("see_other"\)/,
-  /def redirect_with_status\(status\)\n\s+self\.redirect_to\("\/runtime", status: status\.to_sym\(\)\)/,
-  /self\.redirect_to\(action: "index", status: status_name(?:__hx\d+)?\.to_sym\(\)\)/,
+  /def redirect_with_status\(status\)\n\s+self\.redirect_to\(self\.runtime_path\(\), status: status\.to_sym\(\)\)/,
   /def head_with_status\(status\)\n\s+self\.head\(status\.to_sym\(\)\)/,
   /self\.head\(status_name(?:__hx\d+)?\.to_sym\(\)\)/,
-  /def dynamic_permit\(\)/,
-  /dynamic_name(?:__hx\d+)? = "metadata"/,
-  /dynamic_attrs(?:__hx\d+)? = self\.params\(\)\.require\("todo"\)\.permit\(\[\{dynamic_name(?:__hx\d+)?\.to_sym\(\) => \[:source\]\}\]\)/,
-  /self\.render\(json: dynamic_attrs(?:__hx\d+)?, status: :ok\)/,
 ]) {
   if (!expected.test(controllerRuby)) {
     console.error(`ActionController output missing expected line: ${expected}`);
@@ -161,9 +159,9 @@ for (const expected of [
 const statusAssertionRuby = readFileSync(join(outputDir, "test", "generated", "controllers", "status_assertion_haxe_test.rb"), "utf8");
 for (const expected of [
   /class StatusAssertionHaxeTest < ActionDispatch::IntegrationTest/,
-  /status_name(?:__hx\d+)? = "accepted"\n\s+get\("\/runtime-head-named-status"\)\n\s+assert_response\(status_name(?:__hx\d+)?\.to_sym\(\)\)/,
+  /status_name(?:__hx\d+)? = "accepted"\n\s+get\(self\.runtime_head_named_status_path\(\)\)\n\s+assert_response\(status_name(?:__hx\d+)?\.to_sym\(\)\)/,
   /expect_status(?:__hx\d+)? = ->\(status\) \{ assert_response\(status\.to_sym\(\)\) \}/,
-  /get\("\/runtime"\)\n\s+assert_response\(:ok\)/,
+  /get\(self\.runtime_path\(\)\)\n\s+assert_response\(:ok\)/,
 ]) {
   if (!expected.test(statusAssertionRuby)) {
     console.error(`Haxe-authored status assertion test missing expected line: ${expected}`);
@@ -299,6 +297,64 @@ if (invalidRequestFormats == null || invalidRequestFormats.status === 0) {
   process.exit(1);
 }
 
+// Code of the user that the macros of a controller type: callback bodies, the
+// locals of a render, params fields, and the model of a request test.
+const userCodeFile = "controllers/EntriesController.hx";
+expectUserCodeErrors({
+  label: "action_controller_params",
+  dir: join(root, "test", ".generated", "action_controller_params_user_code"),
+  sources: {
+    ...userCodeModels,
+    "UserCodeMain.hx": ["class UserCodeMain {", "\tstatic function main():Void { var used:Class<controllers.EntriesController> = null; }", "}"],
+    [userCodeFile]: [
+      "package controllers;",
+      "import models.Entry;",
+      "import rails.action_view.Template;",
+      "import rails.macros.ControllerDsl.*;",
+      "import rails.macros.ParamsMacro;",
+      "import rails.macros.ViewMacro;",
+      "import rails.test.RequestParams;",
+      "import views.EntryView;",
+      "@:railsController",
+      "class EntriesController extends rails.action_controller.Base {",
+      "\tstatic final lifecycle = {",
+      "\t\tbeforeAction(load);",
+      '\t\trescueFromNamed("StandardError", report);',
+      "\t};",
+      '\tfunction load():Void { Entry.where({inFilter: "x"}); }',
+      '\tfunction report(error:ruby.StandardError):Void { Entry.where({inRescue: "x"}); }',
+      "\tpublic function index():Void {",
+      '\t\tViewMacro.renderTemplate(this, Template.of(EntryView), {name: Entry.where({inLocals: "x"}).first().title});',
+      "\t}",
+      "\tpublic function show():Void {",
+      "\t\tViewMacro.renderTemplate(this, Template.of(EntryView), {name: label()});",
+      "\t}",
+      '\tfunction label():String { return Entry.where({inHelper: "x"}).first().title; }',
+      "\tpublic function create():Void {",
+      "\t\tParamsMacro.requirePermit(params(), Entrie.railsParamKey, [Entry.f.title]);",
+      "\t}",
+      "\tpublic function update():Void {",
+      "\t\tParamsMacro.requirePermit(params(), Entry.railsParamKey, [Entry.f.titel]);",
+      "\t}",
+      "\tpublic function request():Void {",
+      '\t\tRequestParams.model(Entri.railsParamKey, {title: "x"});',
+      "\t}",
+      "}",
+    ],
+  },
+  expected: [
+    wrongColumn(userCodeFile, "inFilter"),
+    wrongColumn(userCodeFile, "inRescue"),
+    wrongColumn(userCodeFile, "inLocals"),
+    wrongColumn(userCodeFile, "inHelper"),
+    { file: userCodeFile, at: "Entrie.railsParamKey", message: "Type not found : Entrie" },
+    { file: userCodeFile, at: "titel]", message: "has no field titel" },
+    { file: userCodeFile, at: "Entri.railsParamKey", message: "Type not found : Entri" },
+  ],
+  forbidden: ["must belong to the same model"],
+  compile: (classPath) => compileWithFirstAvailableReflaxe({ outputDir: invalidOutputDir, classPath, main: "UserCodeMain", allowFailure: true }),
+});
+
 const invalidRequestAccepts = compileWithFirstAvailableReflaxe({
   outputDir: invalidOutputDir,
   classPath: invalidSourceDir,
@@ -332,20 +388,15 @@ if (invalidRequestSetVariant == null || invalidRequestSetVariant.status === 0) {
   process.exit(1);
 }
 
-const invalidLifecycleMissing = compileWithFirstAvailableReflaxe({
+const withoutLifecycle = compileWithFirstAvailableReflaxe({
   outputDir: invalidOutputDir,
   classPath: invalidSourceDir,
-  main: "InvalidLifecycleMissingMain",
+  main: "WithoutLifecycleMain",
   allowFailure: true,
 });
-if (invalidLifecycleMissing == null || invalidLifecycleMissing.status === 0) {
-  console.error("Expected missing ActionController lifecycle compile to fail.");
-  process.exit(1);
-}
-if (!/must declare `static final lifecycle/.test(invalidLifecycleMissing.stderr + invalidLifecycleMissing.stdout)) {
-  process.stdout.write(invalidLifecycleMissing.stdout);
-  process.stderr.write(invalidLifecycleMissing.stderr);
-  console.error("Missing ActionController lifecycle failed for an unexpected reason.");
+if (withoutLifecycle == null || withoutLifecycle.status !== 0) {
+  reportHaxeFailure(withoutLifecycle);
+  console.error("A controller without filters needs no `static final lifecycle`.");
   process.exit(1);
 }
 
@@ -486,7 +537,8 @@ checkTypedSessionKeys();
 // haxe_ruby-5ef1.48); a constructor that only calls super keeps its output.
 expectArtifactConstructorRules("controller", { workRoot: invalidOutputDir, label: "action-controller-params" });
 
-compilePrivateActionsFixture();
+compileFixture("rails_private_actions", privateActionsOutputDir);
+compileFixture("rails_low_level_controller", lowLevelOutputDir);
 compilePrivateStateFixture(privateStateOutputDir, "action-controller-params");
 // A public controller variable keeps its public accessor and warns (RHX2033).
 expectPublicWriterRule("controller", { workRoot: invalidOutputDir, label: "action-controller-params" });
@@ -821,18 +873,18 @@ function compileWithFirstAvailableReflaxe(options = {}) {
   return null;
 }
 
-// The same compile as the `rails_private_actions` snapshot case, whose `Main`
-// would clash with the example's `Main` on the class path of the helper above.
-function compilePrivateActionsFixture() {
-  rmSync(privateActionsOutputDir, { force: true, recursive: true });
+// The same compile as the snapshot case of the fixture, whose `Main` would
+// clash with the example's `Main` on the class path of the helper above.
+function compileFixture(name, fixtureOutputDir) {
+  rmSync(fixtureOutputDir, { force: true, recursive: true });
   const reflaxeSrc = reflaxeCandidates.find((path) => existsSync(join(path, "reflaxe", "ReflectCompiler.hx")));
   const result = run("haxe", [
-    "-D", `ruby_output=${privateActionsOutputDir}`,
+    "-D", `ruby_output=${fixtureOutputDir}`,
     "-D", "reflaxe_runtime",
     "-D", "reflaxe_ruby_strict_examples",
     "-D", "reflaxe_ruby_rails",
     "-cp", join(root, "src"),
-    "-cp", privateActionsSourceDir,
+    "-cp", join(root, "test", "fixtures", name, "src_haxe"),
     "-cp", reflaxeSrc,
     "--macro", "reflaxe.ruby.CompilerBootstrap.Start()",
     "--macro", "reflaxe.ruby.CompilerInit.Start()",
@@ -840,7 +892,7 @@ function compilePrivateActionsFixture() {
   ], { allowFailure: true });
   if (result.status !== 0) {
     reportHaxeFailure(result);
-    fail("The rails_private_actions fixture did not compile.");
+    fail(`The ${name} fixture did not compile.`);
   }
 }
 
@@ -947,11 +999,11 @@ function writeInvalidFixtures() {
     "}",
     "",
   ].join("\n"));
-  writeFileSync(join(invalidSourceDir, "InvalidLifecycleMissingMain.hx"), [
-    "import invalid_controllers.MissingLifecycleController;",
-    "class InvalidLifecycleMissingMain {",
+  writeFileSync(join(invalidSourceDir, "WithoutLifecycleMain.hx"), [
+    "import invalid_controllers.WithoutLifecycleController;",
+    "class WithoutLifecycleMain {",
     "\tstatic function main():Void {",
-    "\t\tvar controller:MissingLifecycleController = null;",
+    "\t\tvar controller:WithoutLifecycleController = null;",
     "\t\tSys.println(controller == null);",
     "\t}",
     "}",
@@ -1018,11 +1070,11 @@ function writeInvalidFixtures() {
     "",
   ].join("\n"));
   mkdirSync(join(invalidSourceDir, "invalid_controllers"), { recursive: true });
-  writeFileSync(join(invalidSourceDir, "invalid_controllers", "MissingLifecycleController.hx"), [
+  writeFileSync(join(invalidSourceDir, "invalid_controllers", "WithoutLifecycleController.hx"), [
     "package invalid_controllers;",
     "",
     "@:railsController",
-    "class MissingLifecycleController extends rails.action_controller.Base {",
+    "class WithoutLifecycleController extends rails.action_controller.Base {",
     "\tpublic function index() {}",
     "}",
     "",
@@ -1133,6 +1185,7 @@ function materializeRuntimeRailsApp() {
   mkdirSync(join(runtimeAppDir, "test", "support"), { recursive: true });
   copyFileSync(join(privateActionsOutputDir, "app", "lib", "railshx", "generated", "support", "report_labels.rb"), join(runtimeAppDir, "test", "support", "report_labels.rb"));
   copyPrivateStateArtifacts("controller", privateStateOutputDir, runtimeAppDir);
+  copyFileSync(join(lowLevelOutputDir, "app", "controllers", "low_level_controller.rb"), join(runtimeAppDir, "app", "controllers", "low_level_controller.rb"));
 
   // `bundle exec rails ...` finds the app through bin/rails. Without it the
   // command prints the `rails new` usage text, exits with 0, and does nothing.
@@ -1167,11 +1220,14 @@ Rails.application.initialize!
   get "/runtime", to: "todos#runtime_ok"
   get "/runtime-named-status", to: "todos#runtime_named_status"
   get "/runtime-redirect-status", to: "todos#runtime_redirect_status"
-  get "/runtime-redirect-options-status", to: "todos#runtime_redirect_options_status"
   get "/runtime-head-status", to: "todos#runtime_head_status"
   get "/runtime-head-named-status", to: "todos#runtime_head_named_status"
   get "/todos", to: "todos#index"
-  post "/dynamic-permit", to: "todos#dynamic_permit"
+  # test/fixtures/rails_low_level_controller
+  get "/low-level", to: "low_level#index"
+  post "/dynamic-permit", to: "low_level#dynamic_permit"
+  get "/redirect-by-action", to: "low_level#redirect_by_action"
+  get "/redirect-by-action-status", to: "low_level#redirect_by_action_status"
   get "/session-visit", to: "todos#session_visit"
   get "/session-forget", to: "todos#session_forget"
   # Routes that name private Haxe methods, as a Rails-owned routes.rb could.
@@ -1226,10 +1282,14 @@ class ActionControllerParamsRuntimeTest < ActionDispatch::IntegrationTest
   end
 
   test "redirect_to options accept a runtime named Status" do
-    get "/runtime-redirect-options-status"
+    get "/redirect-by-action-status"
 
     assert_equal 301, response.status
-    assert_redirected_to "/todos"
+    assert_redirected_to "/low-level"
+
+    get "/redirect-by-action"
+    assert_equal 302, response.status
+    assert_redirected_to "/low-level"
   end
 
   test "head accepts a Status passed through a method parameter" do
@@ -1374,6 +1434,7 @@ function syntaxCheckRuntimeRailsApp() {
     "test/controllers/action_controller_params_runtime_test.rb",
     "test/controllers/private_actions_runtime_test.rb",
     "app/controllers/reports_controller.rb",
+    "app/controllers/low_level_controller.rb",
     "test/controllers/private_state_runtime_test.rb",
     "app/controllers/tally_controller.rb",
     "test/support/report_labels.rb",

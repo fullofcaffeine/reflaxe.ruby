@@ -1,0 +1,3 @@
+-cp test/fixtures/rails_test_helpers/src_haxe
+-cp test/fixtures/negative/rails_tests/includes_unchecked_value
+-D reflaxe_ruby_strict_test_values

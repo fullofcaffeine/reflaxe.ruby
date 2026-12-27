@@ -77,13 +77,10 @@ try {
 
   expectFile("src_haxe/views/controllers/todos/CardView.hx", [
     "package views.controllers.todos;",
-    "typedef CardLocals = {",
-    "var title:String;",
-    "var count:Int;",
     '@:railsTemplate("controllers/todos/_card")',
-    '@:railsTemplateAst("render")',
-    "callers use `Template.of(CardView)`, which carries",
-    "`CardLocals`, so missing/renamed view classes",
+    "Callers use `Template.of(CardView)`, which carries those arguments,",
+    "public static function render(title:String, count:Int):HtmlNode {",
+    "<h1>${title}</h1>",
     "return <article class=\"railshx-generated-partial\">",
   ]);
 
@@ -302,9 +299,9 @@ function compileGeneratedSources() {
 // The functions of a @:railsTest class that its tests reach become private
 // methods of the Rails test class (RailsTestHelpers, haxe_ruby-5ef1.40).
 // `npm run test:snapshots` owns the emitted text and the Rails lanes run it.
-// This checks the rules around it: a reached use of a variable of the class,
-// or of another test class's helper, is an error at that use (the old output
-// raised NameError or NoMethodError there), and a function that no test
+// This checks the rules around it: a reached use of a variable with an
+// initial value, or of another test class's helper, is an error at that use
+// (the old output raised NameError or NoMethodError there), and a function that no test
 // reaches is still not emitted, so a class whose unused helper touches a
 // variable compiles as before.
 function expectTestHelperRules() {
@@ -329,7 +326,7 @@ function expectTestHelperRules() {
     ...header,
     '@:railsTest("models/instance_variable_haxe_test")',
     "class InstanceVariableInRailsTest extends ModelTestCase {",
-    "\tvar seen:Int;",
+    "\tvar seen:Int = 1;",
     '\t@:test("stores a value")',
     "\tpublic function storesValue():Void {",
     "\t\tseen = 1;",
@@ -406,7 +403,7 @@ function expectInheritedHelperRules() {
   compileNegative("BaseVariableRailsTest", [
     ...header,
     "class RememberingBase extends ModelTestCase {",
-    "\tvar seen:Int;",
+    "\tvar seen:Int = 0;",
     "\tfunction remember(value:Int):Int {",
     "\t\tseen = value;",
     "\t\treturn value;",

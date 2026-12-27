@@ -37,8 +37,10 @@
  * give the reason. A fact that a machine source owns belongs in sections 1-9.
  */
 
+const { spawnSync } = require("node:child_process");
 const { existsSync, readFileSync, readdirSync } = require("node:fs");
 const yaml = require("js-yaml");
+const { brokenLinks, trackedMarkdown } = require("./lib/docs-links");
 
 function fail(message) {
   console.error(`[release-contracts] ERROR: ${message}`);
@@ -324,7 +326,7 @@ const railsRangeFixtures = [
   "scripts/rails/todoapp.js",
   "scripts/ci/rails-interop-smoke.js",
   "scripts/ci/action-controller-params-smoke.js",
-  "scripts/ci/scaffold-cli-smoke.js",
+  "scripts/ci/lib/rails-host-app.js",
 ];
 const railsExactFixtures = [
   "scripts/ci/active-storage-smoke.js",
@@ -347,7 +349,7 @@ for (const [gem, patchedFloor, fixtures] of [
     "scripts/rails/todoapp.js",
     "scripts/ci/rails-interop-smoke.js",
     "scripts/ci/active-storage-smoke.js",
-    "scripts/ci/scaffold-cli-smoke.js",
+    "scripts/ci/lib/rails-host-app.js",
   ]],
   ["json", "2.21.2", ["examples/todoapp_rails/build/rails/Gemfile", "scripts/rails/todoapp.js"]],
 ]) {
@@ -486,7 +488,7 @@ const CI_JOBS = [
   // Each leg runs one shard of the npm test lanes; test-shards-check.js owns the shard coverage.
   {
     id: "test",
-    commands: ['lix download haxe "${{ env.HAXE_VERSION }}"', 'node scripts/ci/run-test-shard.js --shard "${{ matrix.shard }}"'],
+    commands: ['node scripts/ci/install-haxe.js "${{ env.HAXE_VERSION }}"', 'node scripts/ci/run-test-shard.js --shard "${{ matrix.shard }}"'],
     rubyFromMatrix: true,
     minimumTimeout: 30,
   },
@@ -499,7 +501,7 @@ const CI_JOBS = [
   {
     id: "rails-browser",
     name: "RailsHx browser sentinel",
-    commands: ["./node_modules/.bin/playwright install --with-deps chromium", "npm run test:todoapp-playwright"],
+    commands: ["./node_modules/.bin/playwright install-deps chromium", "./node_modules/.bin/playwright install chromium", "npm run test:todoapp-playwright"],
   },
   {
     id: "rails-runtime",
@@ -622,6 +624,7 @@ function npmRunTargets(command) {
     "test:diagnostic-hints",
     "test:diagnostics",
     "test:diagnostic-codes",
+    "test:docs-diagnostics",
     "test:check-json-diagnostics",
   ]) {
     if (!fullSuite.has(gate)) fail(`package.json scripts.test must run npm run ${gate}`);
@@ -634,6 +637,15 @@ function npmRunTargets(command) {
     if (!releaseContracts.has(gate)) fail(`package.json scripts.ci:release-contracts must run npm run ${gate}`);
   }
 }
+// The todoapp commits its generated Rails output, with its copy of the runtime.
+{
+  const copy = "examples/todoapp_rails/build/rails/app/lib/railshx/runtime/hxruby/core.rb";
+  if (read(copy) !== read("runtime/hxruby/core.rb")) {
+    fail(`${copy} is not the current runtime/hxruby/core.rb: run \`npm run todoapp:compile\` and commit the result`);
+  }
+}
+// A moved document or a renamed heading must not leave a dead link behind.
+for (const problem of brokenLinks(".", trackedMarkdown("."))) fail(problem);
 // `test:rails-runtime` is the CI Rails runtime lane. Each part must require a
 // real Rails boot rather than skip when Rails is missing. The install generator
 // proves zeitwerk:check in an existing Rails app only with a real Rails boot.
@@ -642,8 +654,10 @@ function npmRunTargets(command) {
     [...(packageJson.scripts?.["test:rails-runtime"] ?? "").matchAll(/REQUIRE_RAILS=1 npm run ([\w:.-]+)/g)].map((match) => match[1])
   );
   for (const lane of [
+    "test:plain-rails-claims",
     "test:rails-component-runtime",
     "test:active-record-result-runtime",
+    "test:rails-model-contracts",
     "test:action-controller-params",
     "test:action-mailer",
     "test:active-job",
@@ -657,6 +671,13 @@ function npmRunTargets(command) {
     "test:scaffold-cli",
   ]) {
     if (!requiredRailsLanes.has(lane)) fail(`package.json scripts.test:rails-runtime must run REQUIRE_RAILS=1 npm run ${lane}`);
+  }
+  // The job runs the same list with several lanes at a time. The script refuses a list that it cannot read.
+  const order = spawnSync(process.execPath, ["scripts/ci/run-rails-runtime.js", "--dry-run"], { encoding: "utf8" });
+  if (order.status !== 0) fail(order.stderr.trim());
+  const ordered = order.stdout.split(/\n|, then /).filter((lane) => lane !== "");
+  if (ordered.length !== requiredRailsLanes.size || !ordered.every((lane) => requiredRailsLanes.has(lane))) {
+    fail("scripts/ci/run-rails-runtime.js must run each lane of package.json scripts.test:rails-runtime once");
   }
 }
 // Each named script must keep invoking the file that implements it.
@@ -1064,6 +1085,12 @@ for (const path of currentDocs) {
       fail(`${path} states Prism ${stated}, but the migration parser requires ${supportMatrix.migrationParser.version}`);
     }
   }
+}
+
+// Every current guide has a link in the index, or a reader cannot find it.
+const docsIndex = read("docs/README.md");
+for (const path of currentDocs.filter((doc) => /^docs\/(?!README|AGENTS)[^/]+\.md$/.test(doc))) {
+  expectIncludes(docsIndex, `](${path.slice("docs/".length)})`, "docs/README.md index");
 }
 
 // A workflow file that a current doc names must exist, so security and release

@@ -22,8 +22,8 @@ import rails.active_record.TransactionIsolation;
 // Try it: change `.where({completed: false})` to `.where({completed: "no"})`
 // -> String should be Null<Bool>
 // (Both errors are printed inside a "Could not find a suitable overload" list.)
-// Negative fixtures: the `expectInvalid*Failure` functions in
-// `scripts/ci/active-record-model-smoke.js`.
+// Negative fixtures: `test/fixtures/negative/rails_queries` and
+// `test/fixtures/negative/rails_models` (`npm run test:negative`).
 //
 // Demonstrates: Rails-native query chains (`where`, `includes`, `joins`,
 // `all`, `distinct`, `none`, `reverseOrder`, `readOnly`, `lock`, `transaction`, `select`, `where`, `whereNot`, `whereIn`, `whereNotIn`, `whereBetween`, `whereNotBetween`, `whereGt`, `whereLte`, `whereNull`, `whereNotNull`, `rewhere`, `or`, `merge`, `includes`, `preload`, `joins`, `eagerLoad`, `order`, `reorder`, `limit`,

@@ -75,8 +75,8 @@ class RailsControllerLifecycleDecl {
 	/**
 		Calls `visit` for each declaration, in source order.
 
-		A missing field or a field without an initializer has no declarations
-		here. `RailsControllerLifecycle.lines` reports those cases.
+		A missing field has no declarations. Neither has a field without an
+		initializer, which `RailsControllerLifecycle.lines` reports.
 	**/
 	public function each(visit:RailsControllerLifecycleEntry->Void):Void {
 		var pending = sources;
@@ -138,7 +138,8 @@ class RailsControllerLifecycleDecl {
 		return out;
 	}
 
-	static function railsLifecycleCoversAction(only:Array<String>, except:Array<String>, action:String):Bool {
+	/** True when a declaration with these `only` and `except` lists applies to `action` (Haxe names). **/
+	public static function railsLifecycleCoversAction(only:Array<String>, except:Array<String>, action:String):Bool {
 		if (only.length > 0 && only.indexOf(action) == -1) {
 			return false;
 		}
@@ -318,16 +319,12 @@ class RailsControllerLifecycle {
 	/**
 		The class-macro lines of `static final lifecycle = { ... }`.
 
-		A controller without the field, or with a field that is not static or has
-		no initializer, is a compile error and returns no lines.
+		A controller without filters needs no field. A field that is not static or
+		has no initializer is a compile error and returns no lines.
 	**/
 	public function lines(classType:ClassType, lifecycle:RailsControllerLifecycleDecl):Array<String> {
 		var field = lifecycle.field;
 		if (field == null) {
-			Context.error("@:railsController class "
-				+ classType.name
-				+ " must declare `static final lifecycle = { ... }`. Use `[]` when the controller has no filters or rescues.",
-				classType.pos);
 			return [];
 		}
 		if (!field.isStatic) {

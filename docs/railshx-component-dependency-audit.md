@@ -114,8 +114,12 @@ with `uninitialized constant` (review finding ARCH-3).
   in order. The files are not autoloadable: a nested type reopens its own
   parent class, load order matters, and file names follow Haxe modules.
 - The same initializer is written, with the runtime files only, when a
-  generated view calls an `HXRuby` helper and no std file is needed. A
-  generated class requires `core.rb` itself, but an ERB file cannot.
+  file needs the runtime and does not require it, and no std file is needed. A
+  generated class requires `core.rb` itself. These files do not: a view, a
+  mailer preview, a Haxe-authored test, and a class that throws or catches a
+  Haxe value (it uses `hx_exception.rb`). Rails runs the initializers before it
+  loads any of them. `scripts/ci/lib/runtime-reach.js` checks every snapshot
+  case for a file that uses the runtime when nothing loads it first.
 - No-reopen rule: a std file in Rails output never reopens a constant that
   Ruby, its standard library, or Rails already defines. Checked against a
   booted Rails 8.1 application, only Haxe `Math` and `Date` share a Ruby
@@ -130,6 +134,13 @@ with `uninitialized constant` (review finding ARCH-3).
   ordinary Ruby program requires as a library leaves `Math` native too.
   `Type.resolveClass("Math")`, `Type.getClassName(Math)` and
   `Std.string(Math)` keep the Haxe name in both modes.
+- A use of `Type.typeof` counts as a reference to the enum `ValueType`: the
+  runtime helper `HXRuby.typeof` gives a value of that enum, and no generated
+  text has to name it. An application that uses only other `Type` functions
+  gets no `value_type.rb`. Raw Ruby that calls `HXRuby.typeof` itself is not
+  found. No other runtime helper needs a std type that the output does not
+  name: `HXRuby.is_of_type` and the type names test first that a constant
+  exists.
 - The reference scan reads printed Ruby and ERB code tags and does not
   interpret string literals. A string literal that spells a std constant, for
   example `"Type"`, can add one unneeded std file. It cannot remove a needed

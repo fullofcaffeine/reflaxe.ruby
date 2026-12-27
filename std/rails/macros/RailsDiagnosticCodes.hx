@@ -48,6 +48,45 @@ class RailsDiagnosticCodes {
 	public static inline final OBJECT_LITERAL_LOCAL_FIELD:String = "RHX2034";
 	public static inline final VIEW_HELPER_RECURSION:String = "RHX2035";
 	public static inline final MIGRATION_DATE_DEFAULT_INVALID:String = "RHX2036";
+	public static inline final VIEW_STATE_CHANGE:String = "RHX2037";
+	public static inline final PLAIN_OUTPUT_OWNERSHIP:String = "RHX2038";
+	public static inline final OUTPUT_PATH_COLLISION:String = "RHX2039";
+	public static inline final REPLACED_STALE_OUTPUT_KEPT:String = "RHX2040";
+	public static inline final URL_HOST_OPEN:String = "RHX2041";
+	public static inline final MIGRATION_DEFAULT_MISMATCH:String = "RHX2042";
+	public static inline final FORM_MODEL_SCOPE:String = "RHX2043";
+	public static inline final ATTRIBUTE_NAME_NOT_CONSTANT:String = "RHX2044";
+	public static inline final MODEL_ASSOCIATION_MISMATCH:String = "RHX2045";
+	public static inline final RAILS_OWNED_MODEL_CLASS_MACRO:String = "RHX2046";
+	public static inline final MIGRATION_KEY_MISMATCH:String = "RHX2047";
+	public static inline final STRICT_TYPES_ESCAPE:String = "RHX2048";
+	public static inline final QUERY_JOIN_MISSING:String = "RHX2049";
+	public static inline final MODEL_TABLE_NAME_DEFAULT:String = "RHX2050";
+	public static inline final MODEL_DATE_COLUMN:String = "RHX2051";
+	public static inline final ROUTE_RESOURCE_NAME:String = "RHX2052";
+	public static inline final TEST_MEMBER_TYPE:String = "RHX2053";
+	public static inline final MODEL_COLUMN_DATABASE_TYPE:String = "RHX2054";
+	public static inline final MODEL_COLUMN_MIGRATION:String = "RHX2055";
+	public static inline final MODEL_NESTED_ATTRIBUTES:String = "RHX2056";
+	public static inline final FORM_FIELD_MODEL:String = "RHX2057";
+	public static inline final PARAMS_JSON_ROWS:String = "RHX2058";
+	public static inline final TEXT_MISUSED:String = "RHX2059";
+	public static inline final MIGRATION_UNIQUE_WITHOUT_INDEX:String = "RHX2060";
+	public static inline final MIGRATION_MODEL_COLUMN_MISSING:String = "RHX2061";
+	public static inline final MIGRATION_SQLITE_EXISTENCE_IGNORED:String = "RHX2062";
+	public static inline final ROUTE_PARAM_UNKNOWN:String = "RHX2063";
+	public static inline final FORM_CHOICE_TYPE:String = "RHX2064";
+	public static inline final FORM_CHOICES_INCOMPLETE:String = "RHX2065";
+	public static inline final TEXT_HTML_IN_ATTRIBUTE:String = "RHX2066";
+	public static inline final CACHE_KEY_UNCHANGED:String = "RHX2067";
+	public static inline final CACHE_KEY_LOCALE:String = "RHX2068";
+	public static inline final CACHE_VALUE_TYPE:String = "RHX2069";
+	public static inline final JSON_RECORD:String = "RHX2070";
+	public static inline final JSON_VALUE:String = "RHX2071";
+	public static inline final JSON_FIELD:String = "RHX2072";
+	public static inline final JSON_BODY:String = "RHX2073";
+	public static inline final MARKUP_IGNORED:String = "RHX2074";
+	public static inline final JSON_API:String = "RHX2075";
 
 	/** The text that starts a coded message. **/
 	public static function tag(code:String):String {

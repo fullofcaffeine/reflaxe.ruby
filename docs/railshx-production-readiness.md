@@ -263,11 +263,12 @@ labels such as `compiler`, `materialization`, `migration`, `request tests`, and
 browser stages.
 
 The ActiveRecord projection/grouped-count fixture follows that same split:
-`npm run test:active-record-model` always compiles and checks generated shape and
-diagnostics, but may skip the populated SQLite execution when ActiveRecord is not
-installed. `REQUIRE_RAILS=1 npm run test:active-record-result-runtime` installs
-the verified ActiveRecord/SQLite pair when necessary and is mandatory in every
-Rails runtime matrix lane.
+`npm run test:snapshots` and `npm run test:negative` always check the generated
+shape and the diagnostics. `npm run test:active-record-model` may skip the
+populated SQLite execution when ActiveRecord is not installed. `REQUIRE_RAILS=1
+npm run test:active-record-result-runtime` installs the verified
+ActiveRecord/SQLite pair when necessary and is mandatory in every Rails runtime
+matrix lane.
 
 Migration adoption has the same split. `npm run test:migration-adoption-dry-run`
 is the static round trip and needs no Rails. `npm run

@@ -59,14 +59,14 @@ Todo.reorder(Order.many([Todo.f.id.desc(), Todo.f.title.lower().asc()]));
 Generated Ruby stays Rails/Arel-shaped:
 
 ```ruby
-Models::Todo.where(Models::Todo.arel_table[:id].gt(1))
-Models::Todo.where.not(Models::Todo.arel_table[:title].lower.eq("ship"))
-Models::Todo.group(:status).having(Models::Todo.arel_table[:id].count.gt(1)).count().each_with_object(Haxe::Ds::StringMap.new()) { |entry, map| map.set(entry[0].to_s(), entry[1].to_i()) }
-Models::Todo.group(:status).pluck(:status, Models::Todo.arel_table[:id].count).map do |projection_row|
+Todo.where(Todo.arel_table[:id].gt(1))
+Todo.where.not(Todo.arel_table[:title].lower.eq("ship"))
+Todo.group(:status).having(Todo.arel_table[:id].count.gt(1)).count().each_with_object(Haxe::Ds::StringMap.new()) { |entry, map| map.set(entry[0].to_s(), entry[1].to_i()) }
+Todo.group(:status).pluck(:status, Todo.arel_table[:id].count).map do |projection_row|
   projection_values = (projection_row.is_a?(Array) ? projection_row : [projection_row])
   {"status" => projection_values[0], "todoCount" => projection_values[1]}
 end
-Models::Todo.order(Models::Todo.arel_table[:title].lower.asc)
+Todo.order(Todo.arel_table[:title].lower.asc)
 ```
 
 ## Type Safety
@@ -142,8 +142,8 @@ facades, not arbitrary expression strings:
 - Future selected aggregate work should extend the typed projection builders
   rather than introducing raw `select("COUNT(*) AS todo_count")` strings.
 
-Follow-up work should focus on richer grouped keys, joins, and aggregate
-expression breadth, tracked in `haxe_ruby-5ef1.42`.
+Columns and aggregates of joined models are in
+[Queries Over More Than One Model](railshx-query-guide.md#queries-over-more-than-one-model).
 
 ## Implementation Rules
 

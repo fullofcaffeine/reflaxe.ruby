@@ -1,0 +1,2 @@
+compile fails
+Main.hx:8: characters 30-41 : H.aria(...) expects the suffix only. Use H.aria("live", ...) instead of "aria-live".

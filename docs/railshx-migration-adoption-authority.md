@@ -112,13 +112,10 @@ can occur in either order. It preserves their source order. It rejects unknown
 options, duplicate options, splats, arrays, computed values, and overloaded
 call shapes.
 
-One admitted form cannot be adopted yet. The parser accepts an explicit
-`null: true` on `add_column`, but the compiler omits that option because it is
-the Rails default. The generated Ruby then does not parse back to the same
-normalized operation, and the dry-run stops with "generated Ruby operations
-differ from the admitted source". Rails treats the two forms alike, so this is
-a refusal and not a behavior difference. The parity gate keeps one fixture for
-it under `migrations/refused_round_trip`.
+An explicit `null: true` on `add_column` is the same operation as no `null:`
+option, because it is what Rails does without the option. The compiler does not
+write it, so the generated Ruby is shorter than the source. The normalized
+operations are equal, and the review diff shows the missing option.
 
 This catalog exists to prove one tracer migration. Later work can add one
 operation shape at a time with focused static and runtime evidence.
@@ -272,10 +269,10 @@ in the same migration.
 
 The gate does these steps:
 
-1. Reject each migration in `refused`. Three stop in the parser with the
+1. Reject each migration in `refused`. Each one stops in the parser with the
    expected diagnostic code, and a compiler stand-in proves that compilation
-   did not start. One stops at the round trip. The application tree does not
-   change and no database file exists afterwards.
+   did not start. The application tree does not change and no database file
+   exists afterwards.
 2. Run the dry-run for each migration in `original` and check that the
    application did not change.
 3. Compile the Haxe output into `adopted`. The emitted bytes must equal the
@@ -318,8 +315,7 @@ The gate does not prove these things:
 - behavior on large tables, under concurrent writes, or with locks;
 - failure parity, such as a required column without a default on a table that
   has rows;
-- any operation, option, or column type outside the catalog;
-- adoption of a migration that has an explicit `null: true`; or
+- any operation, option, or column type outside the catalog; or
 - ownership transfer. The transfer writes the exact generated-Ruby bytes
   that the dry-run reports, and it has its own crash and recovery tests.
 
@@ -557,6 +553,7 @@ The first two cases are reported at the Haxe migration class. The message
 gives the recorded digest, the new digest, and the first line that would
 change:
 
+<!-- error: transferred-migration-changed -->
 ```text
 [RHX2025] RailsHx refuses to change transferred migration db/migrate/20260824000000_add_status_to_widgets.rb. .railshx/manifest.json records its Ruby with sha256 f144…3482, and databases may already have run that migration. This compile generates Ruby with sha256 eef1…c0dd. First difference, line 4: the file has `add_column :widgets, :status, :string, default: "pending", null: false`, this compile writes `add_column :widgets, :status, :string, default: "queued", null: false`. ...
 ```
@@ -664,8 +661,8 @@ old migrations into `db/schema.rb`, remove its two manifest entries in a
 reviewed change. Without them the migration is ordinary compiler output
 again. Delete the Haxe class and the migration file in the same change. To
 keep the file as a Rails-owned migration instead, also remove its generated
-header and its line in `_GeneratedFiles.json`, because Reflaxe deletes a
-listed file that a compile no longer emits.
+header. A listed file that a compile no longer emits is deleted while it has
+that header; without it, the compiler keeps the file (`RHX2040`).
 
 ### Cleanup and checks
 

@@ -16,6 +16,8 @@ const { spawn, spawnSync } = require("node:child_process");
 const { captureTrackedSchema, requireTrackedSchemaUnchanged } = require("../ci/lib/tracked-schema-guard");
 const { sourceMapProblems } = require("../ci/lib/source-map-evidence");
 const { dependencyDumpArgs, diffSnapshots, inside, readBaseline, readDependencyDump, rebuildReason, saveBaseline } = require("./lib/watch-targets");
+const { todoappSourcesArgs } = require("./lib/todoapp-sources");
+const { reflaxeCandidates } = require("../ci/lib/haxe-compile");
 
 const root = resolve(__dirname, "..", "..");
 const supportMatrix = JSON.parse(readFileSync(join(root, "lib", "hxruby", "support_matrix.json"), "utf8"));
@@ -41,12 +43,6 @@ const appDir = join(buildDir, "rails");
 const releaseArchive = join(buildDir, "release", "todoapp_rails_release.tgz");
 const port = process.env.PORT ?? "3000";
 const bind = process.env.BIND ?? "127.0.0.1";
-const reflaxeCandidates = [
-  join(root, "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.elixir.codex", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "wt-c07bfa5c", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.rust", "vendor", "reflaxe", "src"),
-];
 
 // The files that each target can read, for the watcher's target rule (see
 // scripts/rails/lib/watch-targets.js). They follow the classpaths of the two
@@ -68,6 +64,8 @@ const watchTargets = [
 ].map((target) => ({ ...target, known: null, unknown: true }));
 // The materializer copies these files into the Rails app; no compile reads them.
 const materializerInputs = [join(sourceDir, "rails"), join(sourceDir, "assets")];
+
+const localesDir = join(sourceDir, "rails", "config", "locales");
 
 const command = process.argv[2] ?? "help";
 
@@ -118,6 +116,7 @@ switch (command) {
 }
 
 function compileAndMaterialize() {
+  updateTexts();
   // In a dev session the watcher starts after this build (and after bundle,
   // migrate and seed), so it needs the sources as they were before it.
   if (usesCompileServer()) {
@@ -127,6 +126,21 @@ function compileAndMaterialize() {
   compileClientHaxe();
   materializeRailsApp();
   console.log(`[todoapp] Rails app materialized at ${relative(root, appDir)}`);
+}
+
+// Writes `src/i18n/Texts.hx` again when a key of the locale files changed. An
+// app with the `hxruby` gem gets this from `hxruby:compile` and the watcher.
+function updateTexts() {
+  const script = `require "hxruby/generators/translations"
+    options = { output: "src/i18n/Texts.hx", package: "i18n", class_name: "Texts", root: ".", paths: ["src/rails/config/locales"], gems: [], locale: nil, force: false }
+    texts = HXRuby::Generators::Translations.new(options)
+    File.write(options[:output], texts.render) unless texts.current?`;
+  const result = run("ruby", ["-I", join(root, "lib"), "-e", script], { cwd: exampleDir, allowFailure: true });
+  if (result.status !== 0) {
+    // A half-typed locale file must not stop the watcher.
+    process.stderr.write(result.stderr);
+    if (command !== "watch") process.exit(result.status ?? 1);
+  }
 }
 
 function serverHaxeArgs(reflaxeSrc) {
@@ -141,6 +155,10 @@ function serverHaxeArgs(reflaxeSrc) {
     // matching `beforeAction` guard covers is a compile error instead of a nil user at run time.
     "-D",
     "railshx_strict_required_filters",
+    // The app source has no Dynamic, unchecked cast, untyped or Reflect access (docs/strict-types.md).
+    // build-client.hxml and build-e2e.hxml set the same define.
+    "-D",
+    "reflaxe_ruby_strict_types",
     "-cp",
     join(root, "src"),
     "-cp",
@@ -151,8 +169,7 @@ function serverHaxeArgs(reflaxeSrc) {
     "reflaxe.ruby.CompilerBootstrap.Start()",
     "--macro",
     "reflaxe.ruby.CompilerInit.Start()",
-    "-main",
-    "Main",
+    ...todoappSourcesArgs(sourceDir),
     // The define changes no output; the watcher reads which files the compile used.
     ...(usesCompileServer() ? dependencyDumpArgs(dependencyDumpDir("server")) : []),
   ];
@@ -308,8 +325,8 @@ function compileClientHaxe() {
 }
 
 // A successful compile can still print warnings (deprecations, RailsHx
-// diagnostics such as a duplicate foreign key). The direct `haxe` runs capture
-// stderr, so print it on success too; the compile-server path inherits stdio.
+// diagnostics such as a duplicate foreign key). The direct `haxe` runs and the
+// client compile of the watcher capture their output, so print it on success too.
 function writeCompilerWarnings(stderr) {
   if (stderr && stderr.trim() !== "") {
     process.stderr.write(stderr.endsWith("\n") ? stderr : `${stderr}\n`);
@@ -346,15 +363,19 @@ function materializeRailsApp() {
     join(appDir, "app", "haxe_gen"),
     join(appDir, "app", "lib", "railshx"),
     join(appDir, "app", "controllers"),
+    join(appDir, "app", "jobs"),
+    join(appDir, "app", "mailers"),
     join(appDir, "app", "models"),
     join(appDir, "app", "assets", "stylesheets"),
     join(appDir, "app", "javascript"),
     join(appDir, "app", "views", "todos"),
+    join(appDir, "app", "views", "user_mailer"),
     join(appDir, "app", "views", "users"),
     join(appDir, "app", "views", "controllers"),
     join(appDir, "app", "views", "controllers", "todos"),
     join(appDir, "app", "views", "controllers", "users"),
     join(appDir, "config", "initializers", "hxruby_autoload.rb"),
+    join(appDir, "config", "initializers", "railshx_haxe_std.rb"),
     join(appDir, "public", "assets"),
     join(appDir, "test", "generated"),
   ]) {
@@ -363,9 +384,12 @@ function materializeRailsApp() {
 
   copyTree(join(compiledDir, "app"), join(appDir, "app"));
   copyTree(join(compiledDir, "config"), join(appDir, "config"));
+  copyTree(localesDir, join(appDir, "config", "locales"));
   spliceRailsOwnedRouteSnippet();
 
   copyTree(join(compiledDir, "db", "migrate"), join(appDir, "db", "migrate"));
+  // The Haxe lines of errors. The hxruby gem reads the map in development and in tests.
+  copyTree(join(compiledDir, "tmp", "hxruby"), join(appDir, "tmp", "hxruby"));
 
   writeFile("Gemfile", `source "https://rubygems.org"
 
@@ -414,6 +438,8 @@ require "active_record/railtie"
 require "action_dispatch/railtie"
 require "action_controller/railtie"
 require "action_view/railtie"
+require "active_job/railtie"
+require "action_mailer/railtie"
 require "action_cable/engine"
 require "propshaft"
 require "importmap-rails"
@@ -421,21 +447,31 @@ require "turbo-rails"
 require "devise"
 require "devise/orm/active_record"
 
+# An installed app has \`gem "hxruby"\` in its Gemfile. This app uses the checkout
+# around it. The gem adds the Haxe line to errors in development and in tests.
+hxruby_checkout = File.expand_path("../../../../../lib", __dir__)
+if File.file?(File.join(hxruby_checkout, "hxruby.rb"))
+  $LOAD_PATH.unshift(hxruby_checkout)
+  require "hxruby"
+end
+
 module HXRubyTodoapp
   class Application < Rails::Application
     config.load_defaults 7.0
     config.eager_load = false
     config.root = File.expand_path("..", __dir__)
-    config.autoload_paths << Rails.root.join("app/lib")
-    config.eager_load_paths << Rails.root.join("app/lib")
     config.assets.paths << Rails.root.join("app/javascript")
     config.action_controller.allow_forgery_protection = false
-
-    initializer "railshx.ignore_runtime", before: :set_autoload_paths do
-      Rails.autoloaders.main.ignore(Rails.root.join("app/lib/railshx/runtime"))
-    end
   end
 end
+`);
+
+  // The same wiring as in an installed app: `render_autoload_initializer` in lib/hxruby/generators/app.rb.
+  writeFile("config/initializers/hxruby_autoload.rb", `# Zeitwerk wiring for the RailsHx support directories.
+# Haxe classes that are no Rails class, such as \`Shared::TodoRules\`, are in
+# \`generated\`. The files in \`runtime\` are loaded with \`require\`.
+Rails.autoloaders.main.ignore(Rails.root.join("app/lib/railshx/runtime"))
+Rails.autoloaders.main.push_dir(Rails.root.join("app/lib/railshx/generated"))
 `);
 
   writeFile("config/initializers/devise.rb", `Devise.setup do |config|
@@ -486,6 +522,18 @@ test:
 
 production:
   adapter: async
+`);
+
+  // `:file` writes each mail to tmp/mails, so the sample needs no mail server.
+  writeFile("config/environments/development.rb", `Rails.application.configure do
+  config.action_mailer.delivery_method = :file
+end
+`);
+
+  writeFile("config/environments/test.rb", `Rails.application.configure do
+  config.active_job.queue_adapter = :test
+  config.action_mailer.delivery_method = :test
+end
 `);
 
   writeFile("config/environments/production.rb", `Rails.application.configure do
@@ -543,6 +591,7 @@ end
 
 Todo.find_or_create_by!(title: "Ship typed Rails templates", user: owner) do |todo|
   todo.notes = "HHX stays typed in Haxe; ERB is generated for Rails."
+  todo.priority = "high"
   todo.is_completed = false
 end
 
@@ -734,6 +783,8 @@ async function watch() {
       pending = mergeChanges(pending, changes);
       deadline = Date.now() + debounceMs;
       console.log("[todoapp] Change detected; waiting for the edit burst to settle.");
+      // The next poll finds the new Haxe file, if a key changed.
+      if (Object.values(changes).flat().some((path) => inside(path, localesDir))) updateTexts();
     }
     if (!pending || compiling || Date.now() < deadline) {
       return;
@@ -840,16 +891,14 @@ async function rebuild(plan) {
   const clientResult = client ? await client : null;
   if (clientResult) {
     recordCompile("client", clientResult.status === 0);
-  }
-  if (serverFailure) {
-    throw serverFailure;
-  }
-  if (clientResult && clientResult.status !== 0) {
-    process.stderr.write(clientResult.output);
-    throw new Error(`haxe build-client.hxml failed with status ${clientResult.status}`);
-  }
-  if (clientResult) {
     writeCompilerWarnings(clientResult.output);
+  }
+  const clientFailure = clientResult && clientResult.status !== 0 ? new Error(`haxe build-client.hxml failed with status ${clientResult.status}`) : null;
+  if (serverFailure && clientFailure) {
+    console.error(clientFailure.message);
+  }
+  if (serverFailure || clientFailure) {
+    throw serverFailure ?? clientFailure;
   }
   if (buildClient) {
     labels.push(clientResult.label);
@@ -906,7 +955,7 @@ function collectSnapshot(path, entries) {
     }
     return;
   }
-  if (!/\.(css|hx|hxml|rb|json)$/.test(path)) {
+  if (!/\.(css|hx|hxml|rb|json|yml)$/.test(path)) {
     return;
   }
   entries.set(path, `${stat.mtimeMs}:${stat.size}`);
@@ -937,10 +986,14 @@ function buildReleaseArchive() {
 function assertReleaseArchive() {
   const list = run("tar", ["-tzf", releaseArchive]).stdout.split("\n").filter(Boolean);
   for (const expected of [
+    "./app/jobs/send_welcome_email_job.rb",
+    "./app/mailers/user_mailer.rb",
     "./app/models/todo.rb",
     "./app/controllers/application_controller.rb",
     "./app/controllers/todos_controller.rb",
     "./app/views/todos/index.html.erb",
+    "./app/views/user_mailer/welcome.html.erb",
+    "./app/views/user_mailer/welcome.text.erb",
     "./app/views/layouts/application.html.erb",
     "./app/javascript/railshx/todo_client.js",
     "./app/javascript/railshx/client/TodoClient.js",
@@ -1045,7 +1098,7 @@ function copyClientModuleGraph() {
   rmSync(writeTargetPath("app/javascript/railshx/_todo_client_tmp.js"), { force: true });
   rmSync(writeTargetPath("app/javascript/railshx/_todo_client_tmp.js.map"), { force: true });
 
-  rewriteImportmapModuleImports(dirname(targetRoot), "railshx");
+  rewriteImportmapModuleImports();
   requireClientSourceMaps(dirname(targetRoot));
 }
 
@@ -1064,18 +1117,15 @@ function requireClientSourceMaps(moduleRoot) {
   }
 }
 
-function rewriteImportmapModuleImports(moduleRoot, importRoot) {
-  for (const file of collectJsFiles(moduleRoot)) {
-    const original = readFileSync(file, "utf8");
-    const rewritten = original.replace(/(from\s+["']|import\s+["']|import\s*\(\s*["'])(\.[^"']+\.js)(["'])/g, (_match, prefix, specifier, suffix) => {
-      const target = resolve(dirname(file), specifier);
-      const modulePath = relative(moduleRoot, target).replace(/\\/g, "/").replace(/\.js$/, "");
-      return `${prefix}${importRoot}/${modulePath}${suffix}`;
-    });
-    if (rewritten !== original) {
-      writeFileSync(file, rewritten);
-    }
-  }
+// The todoapp uses the code that `hxruby:compile:client` runs in a shipped app,
+// so its browser and production tests cover that code.
+function rewriteImportmapModuleImports() {
+  run("ruby", [
+    "-I",
+    join(root, "lib"),
+    "-e",
+    "require 'hxruby/importmap_imports'; HXRuby::ImportmapImports.rewrite_tree('app/javascript/railshx', 'railshx')",
+  ], { cwd: appDir });
 }
 
 function collectJsFiles(path) {

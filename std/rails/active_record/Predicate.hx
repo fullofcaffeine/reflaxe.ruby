@@ -20,4 +20,19 @@ abstract Predicate<TModel>(String) to String {
 	inline function get_expression():String {
 		return this;
 	}
+
+	/**
+		Both conditions: `Todo.f.stars.gte(3).and(Todo.f.stars.lte(5))`.
+
+		Write each condition in the call. A chain reads from the left:
+		`a.or(b).and(c)` is `(a OR b) AND c`.
+	**/
+	public function and(other:Predicate<TModel>):Predicate<TModel> {
+		return new Predicate(this + ":and:" + other.expression);
+	}
+
+	/** One condition or both: `Todo.where(Todo.f.title.eq(term).or(Todo.f.notes.eq(term)))`. **/
+	public function or(other:Predicate<TModel>):Predicate<TModel> {
+		return new Predicate(this + ":or:" + other.expression);
+	}
 }
