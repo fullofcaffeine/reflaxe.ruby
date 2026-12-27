@@ -256,7 +256,11 @@ that option, skip comments, and read `\x` as `x`. For them
 `HXRuby.json_reject_lax_syntax` first raises `JSON::ParserError` when the text
 has a `/` outside a string or an unknown escape. It scans only on those json
 versions and only when the text has a `/` or an unknown escape; on json 2.20
-and later it costs one cached version check. NaN and Infinity literals,
+and later it costs one cached version check. Half of a surrogate pair, such as
+`"\ud83d"` from a browser that cut a text inside an emoji, is U+FFFD, as in
+Haxe: json 3 refuses it, and json 2 gives a String that is not valid
+(`HXRuby.json_replace_lone_surrogates`). Haxe's parser also drops a `\u` escape
+that follows such a half; here it stays. NaN and Infinity literals,
 trailing commas, single-quoted strings, and unquoted keys are rejected by both
 parsers, and a top-level scalar is accepted by both; the parity lane covers
 each of them. In the other direction the interpreter's parser accepts some text

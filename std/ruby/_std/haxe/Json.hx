@@ -15,6 +15,9 @@ class Json {
 		// and later reject both under `allow_comments: false`; older json versions
 		// ignore that option, so the runtime check raises the parser error for them.
 		untyped __ruby__("HXRuby.json_reject_lax_syntax({0})", text);
+		// Haxe reads half of a surrogate pair as U+FFFD, which json refuses or keeps
+		// as a String that is not valid.
+		text = untyped __ruby__("HXRuby.json_replace_lone_surrogates({0})", text);
 		// Haxe keeps the last value of a duplicated object key. The json gem raises
 		// for it from json 3.0 (and warns from 2.13), unless the caller opts in;
 		// older json versions ignore the option and already keep the last value.
