@@ -2510,7 +2510,7 @@ The message:
 @:broadcastsRefreshes belongs on the model, on a @:belongsTo or @:hasOne field, or on a method that returns a StreamName.
 ```
 
-Correct, in `models/Todo.hx`:
+Correct:
 
 ```haxe
 public var title:String;
