@@ -5,6 +5,7 @@ import mailers.BoardMailer;
 import models.Board;
 import models.Card;
 import models.Cover;
+import models.Step;
 import rails.action_controller.Status;
 import rails.active_record.TooManyRecords;
 import rails.active_support.RailsTime;
@@ -110,6 +111,42 @@ class HelperChecks extends RequestTestCase {
 		equal("Four", Card.order(Card.f.id.asc()).last().assignedTo);
 		equal("Plan B", Board.find(board.id).title);
 		assertRaises(failure, () -> equal("blue", Board.find(board.id).cover.color));
+	}
+
+	// The records of an association can have nested attributes too.
+	static function deeperWrites<Failure>(failure:Class<Failure>):Void {
+		var titles = (board:Board) -> Step.whereAssociationIn(Step.a.card, Card.where({boardId: board.id})).order(Step.f.id.asc()).pluck(Step.f.title);
+		var board = Board.create({
+			title: "Plan",
+			cardsAttributes: [
+				{title: "One", stepsAttributes: [{title: "Draw", doneBy: "Ada"}, {title: "Build"}]}
+			]
+		});
+		equal(["Draw", "Build"], titles(board));
+		equal("Ada", Step.findBy({title: "Draw"}).doneBy);
+
+		// Rows from values: Ruby gives the keys of both levels their Rails names.
+		var steps = [for (name in ["Test", "Ship"]) {title: name, doneBy: name}];
+		var rows = [
+			for (name in ["Two", "Three"])
+				{title: name, assignedTo: name, stepsAttributes: steps}
+		];
+		truthy(board.update({cardsAttributes: rows}));
+		equal(["Draw", "Build", "Test", "Ship", "Test", "Ship"], titles(board));
+		equal("Ship", Step.order(Step.f.id.asc()).last().doneBy);
+		equal(["title", "doneBy"], Reflect.fields(steps[0]));
+
+		var card = Card.where({boardId: board.id}).order(Card.f.id.asc()).first();
+		var draw = Step.findBy({title: "Draw"});
+		truthy(board.update({cardsAttributes: [{id: card.id, stepsAttributes: [{id: draw.id, _destroy: true}]}]}));
+		equal("Build", titles(board)[0]);
+
+		// The form and the permit list have the same names.
+		get("/boards/" + board.id + "/edit");
+		assertSelect("input[name='board[cards_attributes][0][steps_attributes][0][title]'][value='Build']");
+		post("/boards", {params: params(Board, {title: "Sent", cardsAttributes: [{title: "Four", stepsAttributes: [{title: "Pack"}]}]})});
+		equal(["Pack"], titles(Board.order(Board.f.id.asc()).last()));
+		assertRaises(failure, () -> equal([], titles(board)));
 	}
 
 	// `limit` is 3. Rails refuses the whole request, and no record is written.

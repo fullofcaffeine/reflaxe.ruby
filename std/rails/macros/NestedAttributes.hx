@@ -155,12 +155,12 @@ class NestedAttributes {
 		The keywords that `create`, `createBang`, `build` and `update` take for the
 		nested attributes of a model: `cardsAttributes:Array<{?title:String}>`.
 
-		A row has the columns of the associated model, which `columnsOf` reads, the
-		`id` of a record that exists, and `_destroy` when the association allows it.
-		`@:rubyKeywordRecords` gives the keys of a row their Rails names. A row has
-		no nested attributes of its own.
+		A row has what `rowOf` reads from the associated model, which are its columns
+		and its own nested attributes. It also has the `id` of a record that exists,
+		and `_destroy` when the association allows it. `@:rubyKeywordRecords` gives
+		the keys of a row their Rails names.
 	**/
-	public static function writeFields(members:Array<Field>, columnsOf:Field->Array<Field>):Array<Field> {
+	public static function writeFields(members:Array<Field>, rowOf:Field->Array<Field>):Array<Field> {
 		var written:Array<Field> = [];
 		for (member in members) {
 			var accepts = Lambda.find(member.meta ?? [], entry -> entry.name == META);
@@ -169,7 +169,7 @@ class NestedAttributes {
 			if (accepts == null || Lambda.exists(members, other -> other.name == name)) {
 				continue;
 			}
-			var row = columnsOf(member);
+			var row = rowOf(member);
 			if (!Lambda.exists(row, column -> column.name == "id")) {
 				row.push(rowField("id", macro :Int, member.pos));
 			}
@@ -184,6 +184,37 @@ class NestedAttributes {
 			written.push(field);
 		}
 		return written;
+	}
+
+	/** The associations with the metadata. An app can already have a virtual attribute with the name of the keyword: `names` has the members of the model. **/
+	public static function accepting(associations:Array<Field>, names:Array<String>):Array<Field> {
+		return associations.filter(field -> Lambda.exists(field.meta ?? [], entry -> entry.name == META)
+			&& !names.contains(field.name + "Attributes"));
+	}
+
+	/**
+		Gives `fields`, which are read from the source of a model, the metadata
+		that `writeFields` reads. `source` is the text of the class.
+	**/
+	public static function acceptingFromSource(fields:Array<Field>, source:String):Array<Field> {
+		for (field in fields) {
+			var declaration = new EReg("\\bvar\\s+" + field.name + "\\b", "");
+			var before = declaration.match(source) ? declaration.matchedLeft() : "";
+			// The metadata of the field stands after the end of the field before it.
+			var metadata = before.substr(before.lastIndexOf(";") + 1);
+			var options = metadata.substr(metadata.indexOf("@" + META));
+			var params = [
+				for (option in ["allowDestroy", EXTERNAL])
+					if (new EReg("\\b" + option + "\\s*:\\s*true\\b", "").match(options)) {field: option, expr: macro true}
+			];
+			field.meta = [
+				{name: META, params: [{expr: EObjectDecl(params), pos: field.pos}], pos: field.pos}
+			];
+			if (metadata.indexOf("@:hasMany") >= 0) {
+				field.meta.push({name: ":hasMany", pos: field.pos});
+			}
+		}
+		return fields;
 	}
 
 	static function rowField(name:String, type:ComplexType, pos:Position):Field {

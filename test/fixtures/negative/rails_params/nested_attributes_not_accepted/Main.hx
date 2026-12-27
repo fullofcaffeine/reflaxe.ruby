@@ -84,6 +84,42 @@ class BoardsTest extends RequestTestCase {
 	}
 }
 
+@:railsModel("pages")
+class Page extends Base<Page> {
+	@:railsColumn
+	public var bookId:Null<Int>;
+
+	@:railsColumn
+	public var text:String;
+}
+
+@:railsModel("books")
+class Book extends Base<Book> {
+	@:railsColumn
+	public var shelfId:Null<Int>;
+
+	@:hasMany
+	public var pages:HasMany<Page>;
+}
+
+@:railsModel("rooms")
+class Room extends Base<Room> {
+	@:railsColumn
+	public var name:Null<String>;
+
+	@:hasMany
+	@:acceptsNestedAttributes
+	public var books:HasMany<Book>;
+}
+
+@:railsController
+class RoomsController extends rails.action_controller.Base {
+	/** The room accepts books, but a book does not accept pages. **/
+	public function create():Void {
+		Room.create(ParamsMacro.requirePermit(params(), Room.railsParamKey, [], {booksAttributes: [Book.f.shelfId, {pagesAttributes: [Page.f.text]}]}));
+	}
+}
+
 class Main {
 	static function main() {
 		var kept:Null<Class<BoardsTest>> = null;

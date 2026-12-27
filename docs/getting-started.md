@@ -285,9 +285,10 @@ source-checkout classpaths and macro wiring. See
   without a precise type a compile error (`RHX2016`). Such a column accepts
   any value in the typed criteria and field refs: a `@:railsColumn` declared
   without a type whose initializer is not a literal, or a column of an
-  associated model that RailsHx reads from its source file (because that model
-  is still being built) and whose type the file neither imports nor writes
-  with its full path, for example a type named only by an `import.hx`.
+  associated model that RailsHx reads from its source file and whose type the
+  file neither imports nor writes with its full path, for example a type named
+  only by an `import.hx`. RailsHx reads the file only when an interface of that
+  model has a build macro, as `DeviseResource` has.
   Without the define the compiler prints a warning.
 - `reflaxe_ruby_strict_model_table_names`: in Rails mode, makes a bare
   `@:railsModel` a compile error (`RHX2050`) when Rails has another plural for

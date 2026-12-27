@@ -3,6 +3,7 @@ package views;
 import models.Board;
 import models.Card;
 import models.Cover;
+import models.Step;
 import rails.action_view.HtmlNode;
 
 typedef EditBoardLocals = {
@@ -21,6 +22,9 @@ class EditBoardView {
 				<text_field name=${Card.f.title} />
 				<field_label name="_destroy">Remove</field_label>
 				<check_box name="_destroy" />
+				<fields_for name=${Card.a.steps}>
+					<text_field name=${Step.f.title} />
+				</fields_for>
 			</fields_for>
 			<fields_for name=${Board.a.cards} record=${locals.newCard}>
 				<text_field name=${Card.f.title} placeholder="New card" />

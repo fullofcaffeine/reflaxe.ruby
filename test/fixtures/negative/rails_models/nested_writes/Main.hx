@@ -34,4 +34,12 @@ class Main {
 	static function noField(values:NestedValues<Cover>) {
 		return values.isBlank("color");
 	}
+
+	static function insideAnotherRow() {
+		Board.create({cardsAttributes: [{stepsAttributes: [{titel: "Draw"}]}]});
+	}
+
+	static function onlyAtTheTop(board:Board) {
+		board.update({cardsAttributes: [{coverAttributes: {color: "red"}}]});
+	}
 }

@@ -18,5 +18,11 @@ class CreateBoards < ActiveRecord::Migration[7.1]
       t.references :board, foreign_key: true
       t.string :color
     end
+
+    create_table :steps do |t|
+      t.references :card, foreign_key: true
+      t.string :title
+      t.string :done_by
+    end
   end
 end
