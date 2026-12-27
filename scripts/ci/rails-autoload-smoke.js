@@ -145,7 +145,14 @@ if (privateActual !== privateOracle) {
   console.error(`actual:   ${JSON.stringify(privateActual)}`);
   process.exit(1);
 }
+// A namespace alone lets FirstStep.run work, but the class loses its
+// inherited interface if Rails mode drops the empty Plan declaration.
+run("ruby", [
+  "-r", join(privateOutputDir, "app", "lib", "railshx", "generated", "plan", "first_step"),
+  "-e", 'abort "FirstStep lost its inherited Step interface" unless Plan::FirstStep.new.is_a?(Plan::Step)',
+]);
 verifyWithZeitwerk(privateOutputDir, [
+  "Plan::FirstStep",
   "Main",
   "Cat",
   "Taken",

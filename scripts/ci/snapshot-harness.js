@@ -431,7 +431,15 @@ const cases = [
     name: "private_type_loading_rails",
     sourceRoot: "test/differential/private_type_loading",
     defines: ["reflaxe_ruby_rails"],
-    files: ["app/lib/railshx/generated/station.rb", "app/lib/railshx/generated/zoo/dog.rb", "app/lib/railshx/generated/zoo/kennel.rb", "run.rb"],
+    files: [
+      "app/lib/railshx/generated/plan.rb",
+      "app/lib/railshx/generated/plan/first_step.rb",
+      "app/lib/railshx/generated/plan/step.rb",
+      "app/lib/railshx/generated/station.rb",
+      "app/lib/railshx/generated/zoo/dog.rb",
+      "app/lib/railshx/generated/zoo/kennel.rb",
+      "run.rb",
+    ],
   },
   {
     // `static function __init__`: after the static variables, with only the
