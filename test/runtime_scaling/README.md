@@ -49,6 +49,9 @@ old walk. The check limits only its object count, and prints its time ratio
 for information. `charCodeAt ascii indexed` keeps the time limit: the helper
 reads ASCII text by byte.
 
+`codes wide indexed` is the form that `docs/string-index-units.md` recommends for a
+parser of long text: it reads the codes into an Array once. It keeps the time limit.
+
 Text with characters outside the Basic Multilingual Plane (for example emoji)
 takes the same paths: every position is a code point
 (`docs/string-index-units.md`), so there is no UTF-16 walk and no per-String

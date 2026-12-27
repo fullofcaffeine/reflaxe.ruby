@@ -1329,21 +1329,24 @@ class ModelMacro {
 	static function validateAttachmentType(field:Field, metaName:String):Void {
 		var expected = metaName == ":hasManyAttached" ? "Many" : "One";
 		switch (fieldValueType(field)) {
-			case TPath(path)
-				if (attachmentTypePathName(path) == "rails.active_storage." + expected
-					|| attachmentTypePathName(path) == "rails.ActiveStorage." + expected):
+			// The name can be imported or a typedef, so the type decides and not its spelling.
+			case TPath(path) if (attachmentTypeName(path) == "rails.active_storage." + expected):
 			case _:
 				UserCode.fail("@" + metaName + " field " + field.name + " must be typed as rails.ActiveStorage." + expected + "<ThisModel>.", field.pos);
 		}
 	}
 
-	static function attachmentTypePathName(path:TypePath):String {
-		var parts = path.pack.copy();
-		parts.push(path.name);
+	static function attachmentTypeName(path:TypePath):Null<String> {
+		var parts = path.pack.concat([path.name]);
 		if (path.sub != null) {
 			parts.push(path.sub);
 		}
-		return parts.join(".");
+		var type = TypeNames.find(parts.join("."));
+		return type == null ? null : switch (Context.follow(type)) {
+			case TInst(_.get() => found, _): found.pack.concat([found.name]).join(".");
+			case TAbstract(_.get() => found, _): found.pack.concat([found.name]).join(".");
+			case _: null;
+		};
 	}
 
 	static function hasFieldNamed(fields:Array<Field>, name:String):Bool {

@@ -113,6 +113,7 @@ import reflaxe.ruby.rails.RailsQueryExpressions.RailsQueryExpressionHost;
 import reflaxe.ruby.rails.RailsQueryJoinCheck;
 import reflaxe.ruby.rails.RailsQueryOrder;
 import rails.macros.QueryRefs;
+import reflaxe.ruby.rails.RailsModelContracts;
 import reflaxe.ruby.rails.RailsRouteParams;
 import reflaxe.ruby.rails.RailsRoutesCompiler;
 import reflaxe.ruby.rails.RailsSharedParents;
@@ -287,6 +288,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		RubyStaticInitOrder.reset(moduleTypes, method -> compileMethod(method));
 		RubyModuleNesting.reset(moduleTypes, rubyClassConstantPath);
 		RailsRuntimeConstants.reset(moduleTypes);
+		RailsModelContracts.useTypes(moduleTypes);
 		RubyPrivateFields.useTypes(moduleTypes);
 		RubyStructureFieldAccess.useTypes(moduleTypes);
 		RubyFunctionCalls.useTypes(moduleTypes);
@@ -419,6 +421,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		railsMigrations.finish();
 		railsRoutes.params.finish();
+		var contracts = RailsModelContracts.render(rubyClassConstantPath);
+		if (contracts != null) {
+			setRailsExtraFile(RailsModelContracts.PATH, contracts, Context.currentPos(), RailsModelContracts.KIND);
+		}
 		// Rails mode prints the class files before `finalizeRailsStdSupport`
 		// runs, so the typed requires of the application classes are written here.
 		RubyStaticInitOrder.finishPreludes(emittedRubyPaths, requirePreludeStatements, rubyRequireRelativePathFrom, {
