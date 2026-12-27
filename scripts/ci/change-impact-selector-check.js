@@ -89,8 +89,8 @@ assert(ids(documentation).size === 4, "documentation selected unrelated behavior
 
 // scripts/ci/release-contracts-check.js reads current prose: the safety prose
 // pins (README.md, SECURITY.md, SUPPORT.md, files under docs/, and
-// vendor/reflaxe/PATCHES.md), the em-dash style rule (README.md, prd.md, and
-// docs/**/*.md), the Rails and Prism versions that README.md, prd.md,
+// vendor/reflaxe/PATCHES.md), the em-dash style rule (README.md and
+// docs/**/*.md), the Rails and Prism versions that README.md,
 // SECURITY.md, SUPPORT.md, and docs/ state, and the workflow paths that
 // AGENTS.md and the current docs name. A change to any of these files alone
 // must select that shard. docs/ and README.md select it through the
@@ -101,7 +101,6 @@ for (const path of [
   "docs/getting-started.md",
   "docs/railshx-turbo-guide.md",
   "docs/reviews/2026-11-29-full-review.md",
-  "prd.md",
   "SECURITY.md",
   "SUPPORT.md",
   "AGENTS.md",

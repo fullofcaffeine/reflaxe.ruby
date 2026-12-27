@@ -163,8 +163,11 @@ design records.
 - [RubyHx/RailsHx Stable 1.0 Readiness Review](reviews/rubyhx-railshx-1.0-readiness-review.md):
   exact-commit evidence, stable-major approval, bounded findings, support
   contract, and the path from independent review to `1.0`.
-- [GPT 5.6 Pro 1.0 Review Packet](rubyhx-railshx-gpt56-1.0-review.md):
+- [GPT 5.6 Pro 1.0 Review Packet](reviews/rubyhx-railshx-gpt56-1.0-review.md):
   independent repository, architecture, product, and stable-release audit brief.
+- [Original Product Brief](reviews/original-product-brief.md): the planning
+  conversation that started the project. It is history, not a description of
+  what works today.
 
 ### Compiler And Testing
 
@@ -181,7 +184,7 @@ design records.
   a changed path selects its test commands.
 - [Testing Scorecards](testing-scorecards.md): independent compiler, runtime,
   Ruby-native/package, upstream-provenance, and example/downstream claims.
-- [Testing Strategy Convergence Review](testing-strategy-review-2026-08-01.md):
+- [Testing Strategy Convergence Review](reviews/testing-strategy-review-2026-08-01.md):
   behavior-first delta, red/oracle/tracer evidence, timings, and residual Beads.
 - [Gem-Layer Testing](railshx-gem-layer-testing.md): testing pyramid for reusable RailsHx companion packages over Ruby gems.
 - [Std Ownership](stdlib-ownership.md): how Ruby/Haxe std coverage is tracked.
@@ -210,7 +213,7 @@ plan. Use [Current Plan](plan.md) for what happens next.
 - [View-Local Helpers](railshx-view-local-helpers-design.md): small pure helpers beside the HHX markup that uses them.
 - [DSL Ergonomics Audit](railshx-dsl-ergonomics-audit.md): the authoring shape of each RailsHx DSL.
 - [DeviseHx Design](railshx-devisehx-design.md): folded GPT 5.5 Pro review, API shape, extraction strategy, escape hatches, tests, and rollout plan.
-- [DeviseHx GPT 5.5 Pro Prompt](railshx-devisehx-gpt55-prompt.md): historical,
+- [DeviseHx GPT 5.5 Pro Prompt](reviews/railshx-devisehx-gpt55-prompt.md): historical,
   advisory design review packet for the Devise companion layer. It is a
   record of that review, not a required step.
 - [Ruby Stdlib R&D Plan](ruby-stdlib-rd.md): staged typed stdlib coverage, runtime-helper policy, and follow-up beads.

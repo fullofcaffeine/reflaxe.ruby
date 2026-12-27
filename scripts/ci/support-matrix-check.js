@@ -17,7 +17,6 @@ const readme = readFileSync("README.md", "utf8");
 const compatibilityDocs = readFileSync("docs/compatibility-matrix.md", "utf8");
 const gettingStarted = readFileSync("docs/getting-started.md", "utf8");
 const productionReadiness = readFileSync("docs/railshx-production-readiness.md", "utf8");
-const productRequirements = readFileSync("prd.md", "utf8");
 const todoPlaywright = readFileSync("scripts/ci/todoapp-playwright.js", "utf8");
 const todoProduction = readFileSync("scripts/rails/todoapp.js", "utf8");
 const todoLock = readFileSync("examples/todoapp_rails/build/rails/Gemfile.lock", "utf8");
@@ -218,7 +217,7 @@ for (const version of nodeCiVersions) {
 assert(compatibilityDocs.includes(`\`${matrix.railsHx.verifiedRuntime.railsVersion}\``));
 assert(compatibilityDocs.includes(`\`${matrix.railsHx.verifiedRuntime.railsLine}\``));
 assert(compatibilityDocs.includes("lib/hxruby/support_matrix.json"));
-for (const [name, document] of Object.entries({ readme, gettingStarted, productionReadiness, productRequirements })) {
+for (const [name, document] of Object.entries({ readme, gettingStarted, productionReadiness })) {
   assert(document.includes(`Haxe \`${matrix.haxe.ciVersion}\``), `${name} missing exact Haxe support`);
   assert(document.includes(`MRI Ruby \`${matrix.ruby.minimumVersion}\``), `${name} missing supported MRI branches`);
   assert(
@@ -226,15 +225,7 @@ for (const [name, document] of Object.entries({ readme, gettingStarted, producti
     `${name} missing supported Rails line`,
   );
 }
-for (const [name, document] of Object.entries({ productionReadiness, productRequirements })) {
-  assert(
-    document.includes(matrix.railsHx.verifiedRuntime.railsVersion),
-    `${name} missing verified Rails runtime`,
-  );
-}
-assert(!productRequirements.includes("Rails: Rails 8.0+"), "PRD must not advertise unverified Rails 8 support");
-assert(!productRequirements.includes("Rails 8.1 support is planned"), "PRD must not describe verified Rails 8.1 as planned");
-assert(!productRequirements.includes("Ruby runtime: Ruby >= 3.2"), "PRD must not advertise EOL Ruby 3.2");
+assert(productionReadiness.includes(matrix.railsHx.verifiedRuntime.railsVersion), "productionReadiness missing verified Rails runtime");
 for (const [name, entrypoint] of Object.entries({ todoPlaywright, todoProduction })) {
   assert(entrypoint.includes("support_matrix.json"), `${name} must enforce the machine support matrix`);
   assert(entrypoint.includes("supportMatrix.ruby.minimumVersion"), `${name} must enforce the Ruby minimum`);
