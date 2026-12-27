@@ -21,12 +21,7 @@ class ModelMacro {
 	public static function build():Array<Field> {
 		return RubyStageTimes.measure(RubyStageSection.RailsModelBuild, () -> {
 			var path = typePath(Context.getLocalClass().get());
-			var fields = try {
-				EditorRequest.declare(buildFields);
-			} catch (error:haxe.Exception) {
-				unfinished.remove(path);
-				throw error;
-			}
+			var fields = EditorRequest.declare(buildFields);
 			unfinished.remove(path);
 			return fields;
 		});
@@ -41,7 +36,9 @@ class ModelMacro {
 		the macro of the first one, and Haxe gives the first class no fields until
 		its macro returns. The second model reads them here.
 
-		`build` removes each entry, so a warm server keeps none.
+		`build` removes the entry of a finished model. After an error it stays, and
+		Haxe starts each compile with an empty map, also in the compile server. No
+		`catch` here: Haxe ends a macro with an exception to answer an editor.
 	**/
 	static final unfinished:Map<String, UnfinishedModel> = [];
 
