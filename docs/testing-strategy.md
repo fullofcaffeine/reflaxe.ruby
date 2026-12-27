@@ -253,14 +253,29 @@ Run one shard locally exactly as CI does:
 ```bash
 node scripts/ci/run-test-shard.js --list                       # shards and lanes
 node scripts/ci/run-test-shard.js --shard compile-contracts
+node scripts/ci/run-test-shard.js --shard ruby-rails --jobs 3    # three lanes at a time
 node scripts/ci/run-test-shard.js --shard ruby-rails --dry-run   # lanes only
 ```
 
 The runner runs the lanes of the shard in `npm test` order, stops at the first
 failing lane with that lane's exit code, and writes
-`test/.generated/test-shards/<shard>.json` with each lane's duration. A lane that
-reads what an earlier lane wrote declares it with `requires`, and both must be
-in the same shard: `test:public-install-official:reuse` installs the ZIP that
+`test/.generated/test-shards/<shard>.json` with each lane's duration.
+
+In CI, a shard with `jobs` in the manifest runs that many lanes at a time.
+`--jobs 3` does the same on your computer. Every lane then runs, also after a
+failure, and the runner prints the output of a lane in one piece when it ends.
+Two fields of a lane keep this reliable:
+
+- `alone`: the lane measures time, starts several compilers itself, or builds a
+  package. These lanes run first, one after another.
+- `uses`: the lane writes a directory that other lanes write too. Lanes with the
+  same value never run together.
+
+A new lane needs neither when it writes only to its own directory below
+`test/.generated` or to a temporary directory.
+
+A lane that reads what an earlier lane wrote declares it with `requires`, and
+both must be in the same shard: `test:public-install-official:reuse` installs the ZIP that
 `test:haxelib-package` built. A shard on a fresh runner sees only the files of
 its own lanes, so a new dependency between lanes needs the same declaration.
 

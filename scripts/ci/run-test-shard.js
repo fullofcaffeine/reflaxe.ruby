@@ -14,11 +14,18 @@
  * The runner validates the manifest against `package.json` before it runs a
  * lane. A lane added to `npm test` but not to the manifest, or a manifest lane
  * that `npm test` no longer runs, stops every shard, so the two lists cannot
- * drift and no lane can silently drop out of CI. Lanes run in `npm test` order
- * and the first failing lane stops the shard with that lane's exit code.
+ * drift and no lane can silently drop out of CI.
+ *
+ * By default the lanes run one after another in `npm test` order, and the first
+ * failing lane stops the shard with that lane's exit code. In CI a shard with
+ * `jobs` in the manifest runs that many lanes at a time. It then runs every lane
+ * also after a failure, and prints the output of a lane in one piece. Lanes with
+ * `alone` run first, one after another. Lanes with the same `uses`, and a lane
+ * and its `requires`, never run together and keep their order.
  *
  * Usage:
  *   node scripts/ci/run-test-shard.js --shard <id>      run one shard
+ *   node scripts/ci/run-test-shard.js --shard <id> --jobs 3   as in CI
  *   node scripts/ci/run-test-shard.js --shard <id> --dry-run
  *   node scripts/ci/run-test-shard.js --list            print every shard and lane
  *
@@ -26,7 +33,7 @@
  * self-check, `npm run test:test-shards`).
  */
 
-const { spawnSync } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const { mkdirSync, readFileSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 
@@ -74,6 +81,7 @@ function validateManifest(manifest, packageJson) {
     if (shardById.has(shard.id)) errors.push(`duplicate shard id ${shard.id}`);
     if (!rubyCoverages.has(shard.rubyCoverage)) errors.push(`shard ${shard.id} has unknown rubyCoverage ${JSON.stringify(shard.rubyCoverage)}`);
     if (typeof shard.description !== "string" || shard.description.trim() === "") errors.push(`shard ${shard.id} lacks a description`);
+    if (shard.jobs !== undefined && !(Number.isInteger(shard.jobs) && shard.jobs > 0)) errors.push(`shard ${shard.id} jobs must be a positive number`);
     shardById.set(shard.id, shard);
   }
 
@@ -93,6 +101,8 @@ function validateManifest(manifest, packageJson) {
     if (!scripts[name]) errors.push(`lane ${name} is not an npm script in package.json`);
     if (!sensitivities.has(lane.sensitivity)) errors.push(`lane ${name} has unknown sensitivity ${JSON.stringify(lane.sensitivity)}`);
     if (typeof lane.reason !== "string" || lane.reason.trim() === "") errors.push(`lane ${name} lacks a classification reason`);
+    if (lane.alone !== undefined && lane.alone !== true) errors.push(`lane ${name} alone must be true or absent`);
+    if (lane.uses !== undefined && (typeof lane.uses !== "string" || lane.uses === "")) errors.push(`lane ${name} uses must name a shared resource`);
     const shard = shardById.get(lane.shard);
     if (!shard) {
       errors.push(`lane ${name} names unknown shard ${JSON.stringify(lane.shard)}`);
@@ -160,6 +170,10 @@ function parseArgs(argv) {
     };
     if (value === "--shard") options.shard = next();
     else if (value === "--root") options.root = resolve(next());
+    else if (value === "--jobs") {
+      options.jobs = Number(next());
+      if (!Number.isInteger(options.jobs) || options.jobs < 1) throw new Error("--jobs needs a number, such as 3");
+    }
     else if (value === "--dry-run") options.dryRun = true;
     else if (value === "--list") options.list = true;
     else throw new Error(`unknown argument ${value}`);
@@ -168,11 +182,72 @@ function parseArgs(argv) {
   return options;
 }
 
+/**
+ * The order for several lanes at a time: `alone` runs first, one lane after
+ * another; then each entry of `chains` is a list of lanes that keep their order.
+ */
+function planLanes(lanes) {
+  const alone = lanes.filter((lane) => lane.alone);
+  const chains = [];
+  for (const lane of lanes) {
+    if (lane.alone) continue;
+    const linked = chains.filter((chain) => chain.some((other) => (
+      (lane.uses !== undefined && other.uses === lane.uses) || (lane.requires ?? []).includes(other.script)
+    )));
+    for (const chain of linked) chains.splice(chains.indexOf(chain), 1);
+    chains.push([...linked.flat(), lane]);
+  }
+  return { alone, chains };
+}
+
+/** Runs the lanes `jobs` at a time and returns their results in the order in which they ended. */
+async function runTogether(lanes, jobs, root, github) {
+  const results = [];
+  const { alone, chains } = planLanes(lanes);
+  const runLane = (lane) => new Promise((done) => {
+    const started = Date.now();
+    const output = [];
+    let problem = null;
+    const child = spawn(npmCommand, ["run", lane.script], { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+    child.stdout.on("data", (data) => output.push(data));
+    child.stderr.on("data", (data) => output.push(data));
+    child.on("error", (error) => { problem = error; });
+    child.on("close", (status, signal) => {
+      const durationMs = Date.now() - started;
+      const exitCode = problem ? 1 : status ?? 1;
+      results.push({ script: lane.script, exitCode, signal: signal ?? null, durationMs });
+      const title = `${results.length}/${lanes.length} npm run ${lane.script}`;
+      const folded = github && exitCode === 0;
+      console.log(folded ? `::group::${title}` : `[test-shard] ${title}`);
+      process.stdout.write(Buffer.concat(output));
+      if (problem) console.error(`[test-shard] ${problem.message}`);
+      if (folded) console.log("::endgroup::");
+      if (exitCode === 0) console.log(`[test-shard] ok ${lane.script} ${seconds(durationMs)}`);
+      else reportFailure(lane.script, signal ? `signal ${signal}` : `exit ${exitCode}`, durationMs, "", github);
+      done();
+    });
+  });
+  for (const lane of alone) await runLane(lane);
+  const waiting = [...chains];
+  await Promise.all(Array.from({ length: jobs }, async () => {
+    while (waiting.length > 0) {
+      for (const lane of waiting.shift()) await runLane(lane);
+    }
+  }));
+  return results;
+}
+
+function reportFailure(script, reason, durationMs, rest, github) {
+  const message = `lane ${script} failed (${reason}) after ${seconds(durationMs)}${rest}`;
+  if (github) console.log(`::error title=Test shard::${message}`);
+  console.error(`[test-shard] FAILED ${message}`);
+}
+
 function seconds(milliseconds) {
   return `${(milliseconds / 1000).toFixed(1)}s`;
 }
 
-function main() {
+async function main() {
   const options = parseArgs(process.argv.slice(2));
   const { manifest, packageJson } = loadProject(options.root);
   const errors = validateManifest(manifest, packageJson);
@@ -198,16 +273,19 @@ function main() {
   }
   const lanes = shardLanes(manifest, shard.id);
   console.log(`[test-shard] ${shard.id}: ${lanes.length} lanes (${shard.rubyCoverage})`);
+  const github = process.env.GITHUB_ACTIONS === "true";
+  const jobs = options.jobs ?? (github ? shard.jobs ?? 1 : 1);
   if (options.dryRun) {
-    for (const lane of lanes) console.log(`[test-shard] would run npm run ${lane.script}`);
+    const { alone, chains } = jobs > 1 ? planLanes(lanes) : { alone: lanes, chains: [] };
+    for (const lane of alone) console.log(`[test-shard] would run npm run ${lane.script}`);
+    for (const chain of chains) console.log(`[test-shard] would run ${chain.map((lane) => `npm run ${lane.script}`).join(", then ")} (${jobs} at a time)`);
     return;
   }
 
-  const github = process.env.GITHUB_ACTIONS === "true";
   const started = Date.now();
-  const results = [];
-  let failure = null;
-  for (const [index, lane] of lanes.entries()) {
+  const results = jobs > 1 ? await runTogether(lanes, jobs, options.root, github) : [];
+  let failure = results.find((result) => result.exitCode !== 0) ?? null;
+  for (const [index, lane] of (jobs > 1 ? [] : lanes).entries()) {
     const label = `${index + 1}/${lanes.length} npm run ${lane.script}`;
     if (github) console.log(`::group::${label}`);
     else console.log(`[test-shard] ${label}`);
@@ -220,9 +298,7 @@ function main() {
     if (result.error || exitCode !== 0) {
       failure = { script: lane.script, exitCode, durationMs };
       const reason = result.error ? result.error.message : result.signal ? `signal ${result.signal}` : `exit ${exitCode}`;
-      const message = `lane ${lane.script} failed (${reason}) after ${seconds(durationMs)}; later lanes of shard ${shard.id} did not run`;
-      if (github) console.log(`::error title=Test shard ${shard.id}::${message}`);
-      console.error(`[test-shard] FAILED ${message}`);
+      reportFailure(lane.script, reason, durationMs, `; later lanes of shard ${shard.id} did not run`, github);
       break;
     }
     console.log(`[test-shard] ok ${lane.script} ${seconds(durationMs)}`);
@@ -242,16 +318,16 @@ function main() {
   mkdirSync(reportDirectory, { recursive: true });
   writeFileSync(join(reportDirectory, `${shard.id}.json`), `${JSON.stringify(report, null, 2)}\n`);
   console.log(`[test-shard] ${shard.id} ${report.outcome}: ${results.length}/${lanes.length} lanes in ${seconds(report.durationMs)}`);
+  const failed = results.filter((result) => result.exitCode !== 0).map((result) => result.script);
+  if (failed.length > 1) console.error(`[test-shard] FAILED lanes: ${failed.join(", ")}`);
   process.exit(failure ? failure.exitCode || 1 : 0);
 }
 
 if (require.main === module) {
-  try {
-    main();
-  } catch (error) {
+  main().catch((error) => {
     console.error(`[test-shard] ${error.message}`);
     process.exit(2);
-  }
+  });
 }
 
-module.exports = { manifestRelativePath, npmTestLanes, rubyCoverages, sensitivities, shardLanes, validateManifest };
+module.exports = { manifestRelativePath, npmTestLanes, planLanes, rubyCoverages, sensitivities, shardLanes, validateManifest };

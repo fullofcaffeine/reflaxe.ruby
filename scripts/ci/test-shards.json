@@ -11,12 +11,14 @@
     {
       "id": "ruby-compiler",
       "rubyCoverage": "every-ci-branch",
-      "description": "Ruby-sensitive compiler, runtime, std facade, Rails lowering, generator, migration, and package lanes."
+      "description": "Ruby-sensitive compiler, runtime, std facade, Rails lowering, generator, migration, and package lanes.",
+      "jobs": 3
     },
     {
       "id": "ruby-rails",
       "rubyCoverage": "every-ci-branch",
-      "description": "Ruby-sensitive ActiveRecord, ActionController, ActionMailer, ActiveJob, ActiveStorage, todoapp, Rails integration and interop, and routes lanes."
+      "description": "Ruby-sensitive ActiveRecord, ActionController, ActionMailer, ActiveJob, ActiveStorage, todoapp, Rails integration and interop, and routes lanes.",
+      "jobs": 3
     }
   ],
   "lanes": [
@@ -48,7 +50,8 @@
       "script": "test:development-watcher",
       "sensitivity": "sensitive",
       "shard": "ruby-compiler",
-      "reason": "Runs test/development_watcher_test.rb, the packaged Ruby watcher, under Ruby."
+      "reason": "Runs test/development_watcher_test.rb, the packaged Ruby watcher, under Ruby.",
+      "alone": true
     },
     {
       "script": "test:haxe-build-context",
@@ -72,7 +75,8 @@
       "script": "test:full-stack-shared-behavior",
       "sensitivity": "sensitive",
       "shard": "ruby-compiler",
-      "reason": "Executes the generated Ruby (run.rb) under both profiles."
+      "reason": "Executes the generated Ruby (run.rb) under both profiles.",
+      "uses": "todoapp build directory"
     },
     {
       "script": "test:profile-resolver",
@@ -192,13 +196,15 @@
       "script": "test:warm-server-parity",
       "sensitivity": "sensitive",
       "shard": "ruby-compiler",
-      "reason": "Compares compile-server and fresh output trees and runs the generated Ruby (run.rb) at each step."
+      "reason": "Compares compile-server and fresh output trees and runs the generated Ruby (run.rb) at each step.",
+      "alone": true
     },
     {
       "script": "test:editor-requests",
       "sensitivity": "insensitive",
       "shard": "ruby-compiler",
-      "reason": "Sends editor requests to Haxe compile servers. Ruby only runs the generator of the starter app."
+      "reason": "Sends editor requests to Haxe compile servers. Ruby only runs the generator of the starter app.",
+      "alone": true
     },
     {
       "script": "test:no-output",
@@ -210,7 +216,8 @@
       "script": "test:compile-server",
       "sensitivity": "sensitive",
       "shard": "ruby-compiler",
-      "reason": "Runs test/compile_server_test.rb, which drives the Ruby rake watcher."
+      "reason": "Runs test/compile_server_test.rb, which drives the Ruby rake watcher.",
+      "alone": true
     },
     {
       "script": "test:haxe-libraries",
@@ -342,7 +349,8 @@
       "script": "test:runtime-scaling",
       "sensitivity": "sensitive",
       "shard": "ruby-compiler",
-      "reason": "Runs scaling_check.rb on the generated loops under Ruby."
+      "reason": "Runs scaling_check.rb on the generated loops under Ruby.",
+      "alone": true
     },
     {
       "script": "test:stdlib-mvp",
@@ -612,7 +620,8 @@
       "script": "test:todoapp-rails",
       "sensitivity": "sensitive",
       "shard": "ruby-rails",
-      "reason": "Runs the Ruby rake compile task, which adds a hint to a real compiler error."
+      "reason": "Runs the Ruby rake compile task, which adds a hint to a real compiler error.",
+      "uses": "todoapp build directory"
     },
     {
       "script": "test:haxe-playwright",
@@ -624,7 +633,8 @@
       "script": "test:rails-integration",
       "sensitivity": "sensitive",
       "shard": "ruby-rails",
-      "reason": "Syntax-checks the materialized todoapp; boots it when the bundle is present."
+      "reason": "Syntax-checks the materialized todoapp; boots it when the bundle is present.",
+      "uses": "todoapp build directory"
     },
     {
       "script": "test:rails-interop",
@@ -810,7 +820,8 @@
       "script": "test:haxelib-package",
       "sensitivity": "sensitive",
       "shard": "ruby-compiler",
-      "reason": "Builds the Haxelib ZIP and runs its consumer fixtures under the active Ruby."
+      "reason": "Builds the Haxelib ZIP and runs its consumer fixtures under the active Ruby.",
+      "alone": true
     },
     {
       "script": "test:public-install-official:reuse",
@@ -819,13 +830,15 @@
       "reason": "Installs the ZIP that test:haxelib-package built and executes the official representatives under Ruby.",
       "requires": [
         "test:haxelib-package"
-      ]
+      ],
+      "alone": true
     },
     {
       "script": "test:gem-package",
       "sensitivity": "sensitive",
       "shard": "ruby-compiler",
-      "reason": "Builds and unpacks the gem and runs its executables under the active Ruby."
+      "reason": "Builds and unpacks the gem and runs its executables under the active Ruby.",
+      "alone": true
     }
   ]
 }

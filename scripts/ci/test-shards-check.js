@@ -24,7 +24,7 @@ const { tmpdir } = require("node:os");
 const { join, resolve } = require("node:path");
 const { spawnSync } = require("node:child_process");
 const yaml = require("js-yaml");
-const { manifestRelativePath, validateManifest } = require("./run-test-shard.js");
+const { manifestRelativePath, planLanes, validateManifest } = require("./run-test-shard.js");
 
 const root = resolve(__dirname, "..", "..");
 const runnerPath = join(root, "scripts", "ci", "run-test-shard.js");
@@ -113,6 +113,22 @@ const firstSensitive = manifest.lanes.find((lane) => lane.sensitivity === "sensi
 const oneBranchShard = manifest.shards.find((shard) => shard.rubyCoverage === "one-primary-branch");
 const withRequires = manifest.lanes.find((lane) => (lane.requires ?? []).length > 0);
 assert(firstSensitive && oneBranchShard && withRequires, "fixture assumptions about the manifest no longer hold");
+
+// The plan for several lanes at a time.
+const planned = planLanes([
+  { script: "a", uses: "app" },
+  { script: "b" },
+  { script: "c", alone: true },
+  { script: "d", uses: "app" },
+  { script: "e", requires: ["b"] },
+]);
+assert.deepEqual(planned.alone.map((lane) => lane.script), ["c"], "a lane with alone runs by itself");
+assert.deepEqual(planned.chains.map((chain) => chain.map((lane) => lane.script)), [["a", "d"], ["b", "e"]], "lanes that share something keep their order");
+for (const shard of manifest.shards) {
+  const lanes = manifest.lanes.filter((lane) => lane.shard === shard.id);
+  const plan = planLanes(lanes);
+  assert.deepEqual([...plan.alone, ...plan.chains.flat()].map((lane) => lane.script).sort(), lanes.map((lane) => lane.script).sort(), `the plan of ${shard.id} must hold each lane once`);
+}
 {
   const dropped = clone(manifest);
   dropped.lanes.splice(5, 1);
@@ -240,7 +256,7 @@ try {
     mkdirSync(join(temporaryRoot, "scripts", "ci"), { recursive: true });
     writeFileSync(join(temporaryRoot, manifestRelativePath), `${JSON.stringify(shardManifest, null, 2)}\n`);
   };
-  const runShard = (shard) => spawnSync(process.execPath, [runnerPath, "--root", temporaryRoot, "--shard", shard], {
+  const runShard = (shard, ...more) => spawnSync(process.execPath, [runnerPath, "--root", temporaryRoot, "--shard", shard, ...more], {
     cwd: temporaryRoot,
     encoding: "utf8",
     env: { ...process.env, GITHUB_ACTIONS: "" },
@@ -254,6 +270,15 @@ try {
   assert(!existsSync(marker("other")), "the runner must run only the lanes of the selected shard");
   const report = JSON.parse(readFileSync(join(temporaryRoot, "test", ".generated", "test-shards", "main.json"), "utf8"));
   assert(report.outcome === "fail" && report.failedLane === "test:failing" && report.results.length === 2, "the shard report must record the failing lane");
+
+  // Several lanes at a time: a failure hides no other lane.
+  rmSync(marker("first"), { force: true });
+  const together = runShard("main", "--jobs", "3");
+  assert.equal(together.status, 7, `the parallel runner must exit with the failing lane's code; got ${together.status}\n${together.stderr}`);
+  assert(together.stderr.includes("FAILED lane test:failing"), "the parallel runner must name the failing lane");
+  assert(existsSync(marker("first")) && existsSync(marker("later")), "the parallel runner must run every lane after a failure");
+  const togetherReport = JSON.parse(readFileSync(join(temporaryRoot, "test", ".generated", "test-shards", "main.json"), "utf8"));
+  assert(togetherReport.failedLane === "test:failing" && togetherReport.results.length === 3, "the parallel report must hold every lane");
 
   const passing = runShard("side");
   assert.equal(passing.status, 0, `a passing shard must exit 0\n${passing.stderr}`);
