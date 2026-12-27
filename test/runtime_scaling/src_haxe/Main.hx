@@ -64,6 +64,20 @@ class Main {
 		return hits;
 	}
 
+	/** A parser with its own position on long text: it reads the codes once, and then an Array by position. **/
+	static function codesIndexed(text:String):Int {
+		var codes = [for (i in 0...text.length) StringTools.fastCodeAt(text, i)];
+		var hits = 0;
+		var position = 0;
+		while (position < codes.length) {
+			if (codes[position] > 0) {
+				hits++;
+			}
+			position += 1;
+		}
+		return hits;
+	}
+
 	static function stringBufAdd(n:Int):Int {
 		var buffer = new StringBuf();
 		for (i in 0...n) {
@@ -118,6 +132,7 @@ class Main {
 			case "substr wide": substrLoop(wide);
 			case "charCodeAt ascii indexed": charCodeAtIndexed(ascii);
 			case "charCodeAt wide indexed": charCodeAtIndexed(wide);
+			case "codes wide indexed": codesIndexed(wide);
 			case "StringBuf.add": stringBufAdd(n);
 			case "StringBuf.addChar": stringBufAddChar(n);
 			case "StringBuf.addSub": stringBufAddSub(n);
