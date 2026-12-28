@@ -21,14 +21,20 @@ import shared.TodoRules;
 // A form can finish as a Turbo Stream, or as a new page. For a new page, a
 // flag in the session storage tells the next page what to announce.
 class TodoClient {
+	static inline final PERMANENT = "data-turbo-permanent";
+
 	public static function main():Void {
 		boot();
 		Turbo.onLoad(_ -> boot());
-		Turbo.onSubmitStart(event -> captureTodoSubmit(submittedForm(event)));
+		Turbo.onSubmitStart(event -> {
+			captureTodoSubmit(submittedForm(event));
+			endDraft(submittedForm(event));
+		});
 		Turbo.onSubmitEnd(event -> announceSubmit(submittedForm(event), event.detail.success));
 		Turbo.onBeforeFetchRequest(event -> Turbo.addFetchRequestHeader(event, "X-RailsHx-Client", "todoapp"));
 		// On the document, because a Turbo Stream replaces the form.
 		Browser.document.addEventListener("input", checkTitle);
+		Browser.document.addEventListener("input", keepDraft);
 	}
 
 	static function boot():Void {
@@ -55,6 +61,23 @@ class TodoClient {
 		if (input != null && input.id == TodoHooks.todoTitleId) {
 			var problem = TodoRules.titleProblem(input.value);
 			input.setCustomValidity(problem == null ? "" : "Title " + problem);
+		}
+	}
+
+	// A change on another open board refreshes this page. Turbo then leaves a form
+	// with this attribute as it is, so half-written text stays.
+	static function keepDraft(event:Event):Void {
+		var field = Std.downcast(event.target, Element);
+		var form = field == null ? null : field.closest("form");
+		if (form != null) {
+			form.setAttribute(PERMANENT, "");
+		}
+	}
+
+	// The answer to a sent form can be the same form with its errors.
+	static function endDraft(form:Null<Element>):Void {
+		if (form != null) {
+			form.removeAttribute(PERMANENT);
 		}
 	}
 
