@@ -1,0 +1,2 @@
+compile fails
+Main.hx:10: characters 4-25 : Token cannot be the type of a catch clause. @:rubyNoEmit makes it compile-time-only, so it has no Ruby constant. Catch a type that has a Ruby constant.

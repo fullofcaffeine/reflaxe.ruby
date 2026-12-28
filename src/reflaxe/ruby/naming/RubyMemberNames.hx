@@ -492,6 +492,20 @@ class RubyMemberNames {
 	}
 
 	/**
+		Ruby names each mixin while loading the class. Use the same contracts
+		to decide which constants Rails keeps and which files load first.
+	**/
+	public static function eachMixin(owner:ClassType, visit:ClassType->Void):Void {
+		for (name in [":rubyInclude", ":rubyPrepend", ":rubyExtend"]) {
+			for (entry in owner.meta.extract(name)) {
+				var mixin = mixinContract(entry, owner);
+				if (mixin != null)
+					visit(mixin);
+			}
+		}
+	}
+
+	/**
 		The class or module that a `@:rubyInclude`, `@:rubyPrepend`, or
 		`@:rubyExtend` entry of `owner` names: the path as written, or a type of
 		that name in the module of `owner`, as `RubyCompiler` resolves it.

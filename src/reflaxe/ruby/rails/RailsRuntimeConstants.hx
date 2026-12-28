@@ -5,6 +5,7 @@ import haxe.macro.Context;
 import haxe.macro.Expr.Position;
 import haxe.macro.Type;
 import reflaxe.ruby.naming.RubyNativePath;
+import reflaxe.ruby.naming.RubyMemberNames;
 import haxe.macro.TypedExprTools;
 import rails.macros.RailsDiagnosticCodes;
 import reflaxe.ruby.compiler.RubyErasedTypeUses;
@@ -218,8 +219,8 @@ class RailsRuntimeConstants {
 	}
 
 	/**
-		True when typed code outside `type` names it: as a class value, or as
-		the owner of a static member that inlining did not remove.
+		True when a declaration or a typed expression outside `type` needs
+		its Ruby constant after inlining.
 	**/
 	public static function isNamedByCode(type:ClassType):Bool {
 		if (named == null) {
@@ -242,23 +243,25 @@ class RailsRuntimeConstants {
 					var ownerKey = typeKey(owner);
 					// Cast targets, typed catches and the hierarchy are not TTypeExpr
 					// children, but Ruby needs the same constants for them.
-					function remember(target:Ref<ClassType>):Void {
-						var key = typeKey(RubyTypeSnapshots.classOf(target));
+					function remember(target:ClassType):Void {
+						var key = typeKey(target);
 						if (key != ownerKey)
 							found.set(key, true);
 					}
 					if (owner.superClass != null)
-						remember(owner.superClass.t);
+						remember(RubyTypeSnapshots.classOf(owner.superClass.t));
 					for (implemented in owner.interfaces)
-						remember(implemented.t);
+						remember(RubyTypeSnapshots.classOf(implemented.t));
+					// Even an empty module must exist when Ruby evaluates include.
+					RubyMemberNames.eachMixin(owner, remember);
 					function visit(expr:TypedExpr):Void {
 						switch (expr.expr) {
 							case TTypeExpr(TClassDecl(target)) | TCast(_, TClassDecl(target)):
-								remember(target);
+								remember(RubyTypeSnapshots.classOf(target));
 							case TTry(_, catches):
 								for (arm in catches) {
 									switch (haxe.macro.TypeTools.follow(arm.v.t)) {
-										case TInst(target, _): remember(target);
+										case TInst(target, _): remember(RubyTypeSnapshots.classOf(target));
 										case _:
 									}
 								}

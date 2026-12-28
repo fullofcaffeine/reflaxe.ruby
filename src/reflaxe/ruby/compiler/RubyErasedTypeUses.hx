@@ -7,6 +7,7 @@ import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import reflaxe.ruby.naming.RubyMemberNames;
 import reflaxe.ruby.rails.RailsRuntimeConstants;
+import reflaxe.ruby.rails.RailsStdSupport;
 
 /** Distinguish how lowered code would refer to a missing Ruby constant. **/
 enum RubyTypeUse {
@@ -84,6 +85,15 @@ class RubyErasedTypeUses {
 				var type = RubyTypeSnapshots.enumOf(ref);
 				if (isCompileTimeOnly(type))
 					Context.error(message(type, use, false), pos);
+			case TAbstract(ref):
+				// An abstract value can arrive as its implementation class.
+				// Only a reference to the abstract itself needs the shell module.
+				var type = ref.get();
+				if (isCompileTimeOnly(type))
+					Context.error(message(type, use, false), pos);
+				if (railsMode && RubyMemberNames.nativeNameOf(type.meta) == null && !RailsStdSupport.isStdRubyType(type.pack, type.name)) {
+					Context.error('Rails mode does not emit a Ruby constant for abstract ${type.name}. Use a type with a Ruby constant.', pos);
+				}
 			case _:
 		}
 	}
@@ -123,6 +133,8 @@ class RubyErasedTypeUses {
 				require(TClassDecl(classRef), CatchType, pos);
 			case TEnum(enumRef, _):
 				require(TEnumDecl(enumRef), CatchType, pos);
+			case TAbstract(abstractRef, _):
+				require(TAbstract(abstractRef), CatchType, pos);
 			case _:
 		}
 	}

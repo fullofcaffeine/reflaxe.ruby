@@ -1,0 +1,2 @@
+compile fails
+Main.hx:9: characters 4-25 : Rails mode does not emit a Ruby constant for abstract Token. Use a type with a Ruby constant.

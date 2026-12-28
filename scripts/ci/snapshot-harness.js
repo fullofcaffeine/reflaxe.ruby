@@ -588,6 +588,7 @@ const cases = [
 	    files: [
 	      "app/lib/railshx/generated/admin/todo_defaults.rb",
 	      "app/lib/railshx/generated/admin/todo_item.rb",
+	      "app/lib/railshx/generated/admin/trackable.rb",
 	      "app/lib/railshx/generated/main.rb",
 	      "app/lib/railshx/generated/rules/title_rules.rb",
 	      "app/lib/railshx/generated/rules/words.rb",

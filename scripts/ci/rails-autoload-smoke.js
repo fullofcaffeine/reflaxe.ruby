@@ -130,7 +130,12 @@ if (actual !== expected) {
   process.exit(1);
 }
 
-verifyWithZeitwerk(outputDir, ["Admin::TodoDefaults", "Admin::TodoItem", "Rules::TitleRules", "Rules::Words", "Main"]);
+// Requiring the class first exercises its mixin dependency without a loader.
+run("ruby", [
+  "-r", join(generatedRoot, "admin", "todo_item"),
+  "-e", 'abort "TodoItem lost its marker module" unless Admin::TodoItem < Admin::Trackable',
+]);
+verifyWithZeitwerk(outputDir, ["Admin::TodoDefaults", "Admin::TodoItem", "Admin::Trackable", "Rules::TitleRules", "Rules::Words", "Main"]);
 
 const privateFixture = join(root, "test", "differential", "private_type_loading");
 if (!compileWithFirstAvailableReflaxe(privateOutputDir, privateFixture)) {

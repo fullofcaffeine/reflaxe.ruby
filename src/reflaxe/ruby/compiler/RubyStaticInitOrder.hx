@@ -6,7 +6,6 @@ import haxe.macro.Context;
 import haxe.macro.Type;
 import haxe.macro.TypedExprTools;
 import reflaxe.data.ClassFuncData;
-import reflaxe.macros.TypeNames;
 import reflaxe.ruby.RequireRegistry;
 import reflaxe.ruby.ast.RubyAST.RubyRequireKind;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
@@ -1199,19 +1198,10 @@ class RubyStaticInitOrder {
 		contract has no node with a file and adds nothing.
 	**/
 	static function addMixins(node:InitNode, known:Map<String, InitNode>):Void {
-		for (metaName in [":rubyInclude", ":rubyPrepend", ":rubyExtend"]) {
-			for (entry in node.type.meta.extract(metaName)) {
-				if (entry.params == null || entry.params.length == 0) {
-					continue;
-				}
-				var path = TypeNames.pathOf(entry.params[0]);
-				var mixin = path == null ? null : TypeNames.metadataClass(path, node.type);
-				if (mixin != null) {
-					addKnown(node.hierarchy, mixin, node, known);
-					addKnown(node.mixins, mixin, node, known);
-				}
-			}
-		}
+		RubyMemberNames.eachMixin(node.type, mixin -> {
+			addKnown(node.hierarchy, mixin, node, known);
+			addKnown(node.mixins, mixin, node, known);
+		});
 	}
 
 	static function addKnown(target:Array<String>, type:ClassType, from:InitNode, known:Map<String, InitNode>):Void {

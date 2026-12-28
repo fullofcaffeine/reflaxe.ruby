@@ -35,11 +35,11 @@ class RubyCastLowering {
 		if (alwaysSucceeds(inner.t, target)) {
 			return value;
 		}
-		RubyErasedTypeUses.require(target, CheckedCast, pos);
 		// Preserve the existing erasure of abstract casts. Native classes still need the runtime check.
 		if (isErasedAbstract(target)) {
 			return value;
 		}
+		RubyErasedTypeUses.require(target, CheckedCast, pos);
 		return raisingRuntime(RubyRuntimeHelper.CheckedCast, [value, typeReference()]);
 	}
 
