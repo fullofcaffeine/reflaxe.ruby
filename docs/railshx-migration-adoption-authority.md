@@ -73,6 +73,49 @@ forms include extra classes, modules, methods, receivers, variables, other
 constant references, interpolation, branches, loops, blocks, rescue, callbacks,
 SQL, and helper calls.
 
+Each rejection has one of these codes. The parser stops at the earliest one in
+the file, writes nothing, and never runs the source.
+
+| Code | The file has |
+| --- | --- |
+| `parser_unavailable` | the `prism` gem is missing |
+| `parser_version` | another Prism version is active |
+| `syntax_error` | the file is not valid Ruby `3.3` |
+| `parser_warning` | Prism gives a warning, for example for an option that is written twice |
+| `source_too_deep` | the nesting is too deep to parse safely |
+| `byte_order_mark` | a UTF-8 byte-order mark |
+| `shebang` | a `#!` line |
+| `magic_comment` | a Ruby magic comment, such as `# frozen_string_literal: true` |
+| `semicolon` | a semicolon |
+| `heredoc` | a heredoc |
+| `embedded_document` | a `=begin` comment |
+| `data_section` | an `__END__` section |
+| `program_structure` | no class, or code before it |
+| `top_level_structure` | a second class, a module, or other top-level code |
+| `class_structure` | a class inside a namespace |
+| `class_name_mismatch` | a class name that differs from the file name |
+| `migration_superclass` | a superclass other than `ActiveRecord::Migration[7.1]` |
+| `class_body` | anything but one method in the class: `up` and `down`, helpers, constants, `disable_ddl_transaction!` |
+| `change_method` | a method other than `change`, or a `change` with parameters |
+| `empty_change` | a `change` without an operation |
+| `unsupported_statement` | a statement that is no call: a branch, a loop, an assignment, `rescue` |
+| `receiver_call` | a call with a receiver or a block, such as `create_table ... do` |
+| `unknown_call` | each other operation or helper, including `execute` |
+| `missing_arguments` | a call without arguments |
+| `add_column_arguments` | an `add_column` with too few or too many arguments |
+| `add_index_arguments` | an `add_index` with too few or too many arguments |
+| `column_type` | a column type other than `:string` |
+| `missing_index_name` | an `add_index` without `name` |
+| `database_name` | a table, column, or index name that is not segmented snake case |
+| `symbol_literal` | a table, column, or type that is no plain symbol, such as a variable or an array |
+| `keyword_options` | options in braces or in another form than keywords |
+| `keyword_option` | a `**` splat, or a keyword that is not plain |
+| `unknown_option` | an option outside the catalog, such as `limit` or `unique` |
+| `duplicate_option` | an option that is written twice |
+| `string_literal` | a string with interpolation, a computed string, or no string |
+| `string_nul` | a string with a NUL character |
+| `boolean_literal` | a `null` that is not `true` or `false` |
+
 The parser uses exact Prism `1.9.0` with the Ruby `3.3` syntax profile. Its
 identity is `railshx-migration-prism-v1`. The catalog identity is
 `railshx-migration-catalog-v1`. There is no fallback parser.

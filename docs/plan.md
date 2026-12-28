@@ -128,8 +128,8 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
    schedule both no later than February 2027. Qualify the next Rails line
    (`9rea.3`).
 7. **Migration adoption `haxe_ruby-w7fn` (P1).** Migrations are
-   verified on PostgreSQL 17 and MySQL 8.4 (`zsf.9`). Left: the security and
-   support claims of adoption (`zsf.10`).
+   verified on PostgreSQL 17 and MySQL 8.4 (`zsf.9`), and checks hold the
+   security and support claims of adoption to that evidence (`zsf.10`).
 8. **Compiler decomposition `haxe_ruby-0yfx` (P2).** The expression-coupled
    Rails slices (`0yfx.7`), a lowering context instead of static compiler
    state (`0yfx.5`), and a precedence-aware printer (`0yfx.9`).
