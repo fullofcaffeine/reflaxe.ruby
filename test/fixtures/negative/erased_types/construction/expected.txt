@@ -1,0 +1,2 @@
+compile fails
+Main.hx:3: characters 16-28 : Marker cannot be constructed at runtime. @:rubyNoEmit makes it compile-time-only, so it has no Ruby constant. Use a type that the compiler emits or remove its erasure metadata.

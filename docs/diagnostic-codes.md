@@ -231,6 +231,7 @@ the correct code for each code that one compile can show.
 | `RHX2073` | `json-body` | Compiler or macro | The type in jsonBody(Type) has a field that the JSON body of a request cannot give: a Date, a Map, a class, Dynamic, a list with null, or a structure that contains itself. |
 | `RHX2074` | `markup-ignored` | Compiler or macro | A tag in a view has an attribute or content that Rails cannot print for it, such as a class on <partial>. -D reflaxe_ruby_strict_markup makes the warning an error. |
 | `RHX2075` | `json-api` | Compiler or macro | A function of a JsonApi has no route in the app, or its action renders or reads another type than the function says. |
+| `RHX2076` | `artifact-class-runtime-use` | Compiler or macro | Ruby code names a Rails artifact class that has no runtime constant. Use a compile-time reference such as Template.of or a typed null local. For a type check, checked cast or catch clause, choose a class that RailsHx emits. The warning becomes an error with -D reflaxe_ruby_strict_erased_values. |
 | `RHX3001` | `route-helper-missing` | Hint for a Haxe type error | Routes has no such helper. Add the route and run hxruby:gen:routes, or correct the name. |
 | `RHX3002` | `route-param-missing` | Hint for a Haxe type error | A route helper call does not pass a path param. |
 | `RHX3003` | `route-helper-extra-argument` | Hint for a Haxe type error | A route helper call passes more arguments than the path has params. |

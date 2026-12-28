@@ -1,0 +1,2 @@
+compile passes
+Main.hx:7: characters 12-37 : Warning : [RHX2076] RuntimeTest cannot be the type of a checked cast: RailsHx compiles a @:railsTest class to a Rails test file that only the test runner loads and emits no Ruby constant for it. No runtime value has this class, and the generated Ruby would raise NameError at the check. Check for a class that RailsHx emits. This becomes a compile error in the next major release; define reflaxe_ruby_strict_erased_values to make it an error now.

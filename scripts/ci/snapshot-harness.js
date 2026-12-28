@@ -265,6 +265,18 @@ const cases = [
     files: ["main.rb"],
   },
   {
+    // Compile-time-only types (`@:rubyNoEmit`) in the positions that need no
+    // Ruby constant (haxe_ruby-jlqg.70): type annotations, typed null class
+    // and enum references, unchecked casts, a checked cast that the static
+    // type proves, inline members, and a macro. The Ruby names none of them.
+    // test/fixtures/negative/erased_types owns the runtime
+    // uses, which are compile errors. The source is the differential fixture,
+    // so the interpreter checks the same program.
+    name: "compile_time_only_type_uses",
+    sourceRoot: "test/differential/compile_time_only_type_uses",
+    files: ["main.rb"],
+  },
+  {
     // Method values of core members (haxe_ruby-jlqg.90): a member whose call
     // is one Ruby method on the receiver is that method bound to the receiver
     // (`s.method(:upcase)`, `a.method(:include?)`, and `a.method(:join)` in
@@ -419,7 +431,15 @@ const cases = [
     name: "private_type_loading_rails",
     sourceRoot: "test/differential/private_type_loading",
     defines: ["reflaxe_ruby_rails"],
-    files: ["app/lib/railshx/generated/station.rb", "app/lib/railshx/generated/zoo/dog.rb", "app/lib/railshx/generated/zoo/kennel.rb", "run.rb"],
+    files: [
+      "app/lib/railshx/generated/plan.rb",
+      "app/lib/railshx/generated/plan/first_step.rb",
+      "app/lib/railshx/generated/plan/step.rb",
+      "app/lib/railshx/generated/station.rb",
+      "app/lib/railshx/generated/zoo/dog.rb",
+      "app/lib/railshx/generated/zoo/kennel.rb",
+      "run.rb",
+    ],
   },
   {
     // `static function __init__`: after the static variables, with only the
@@ -568,6 +588,7 @@ const cases = [
 	    files: [
 	      "app/lib/railshx/generated/admin/todo_defaults.rb",
 	      "app/lib/railshx/generated/admin/todo_item.rb",
+	      "app/lib/railshx/generated/admin/trackable.rb",
 	      "app/lib/railshx/generated/main.rb",
 	      "app/lib/railshx/generated/rules/title_rules.rb",
 	      "app/lib/railshx/generated/rules/words.rb",

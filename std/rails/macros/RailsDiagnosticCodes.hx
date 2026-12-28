@@ -87,6 +87,7 @@ class RailsDiagnosticCodes {
 	public static inline final JSON_BODY:String = "RHX2073";
 	public static inline final MARKUP_IGNORED:String = "RHX2074";
 	public static inline final JSON_API:String = "RHX2075";
+	public static inline final ARTIFACT_CLASS_RUNTIME_USE:String = "RHX2076";
 
 	/** The text that starts a coded message. **/
 	public static function tag(code:String):String {

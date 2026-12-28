@@ -185,7 +185,10 @@ local that is never reassigned after the code compared it with a constant
 (`if (i < 0) return;` or `if (i >= 0) ...`). In other cases a read is `index < 0 ? nil : array[index]` for plain names or
 `HXRuby.array_get(array, index)`, and a write is
 `array[HXRuby.array_write_index(index)] = value`. A cast to a class that the
-static type already has, or to a `@:rubyNoEmit` type, emits no check.
+static type already has emits no check. Otherwise, a checked cast to a
+compile-time-only class or enum without a Ruby constant fails at compile
+time. Both profiles still accept type annotations and unchecked casts
+that need no constant.
 
 A value typed `Dynamic` can hold a Ruby `Hash`, where a negative Integer is a
 plain key, so the helpers refuse a negative index only when the receiver is an

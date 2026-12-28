@@ -2902,6 +2902,15 @@
       "code": "RHX2075",
       "edits": [{"file": "shared/ProjectApi.hx", "replace": "function show(id:Int):ProjectJson;", "with": "function show(id:Int):StepJson;"}],
       "fix": "write `ProjectJson`, the type in the `asJson` call of the action."
+    },
+    {
+      "id": "artifact-class-runtime-use",
+      "title": "A type check names a view that compiles to an ERB template.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2076",
+      "warning": true,
+      "edits": [{"file": "Main.hx", "replace": "ReminderJob.performLater(42);", "with": "Sys.println(Std.isOfType(42, BadgeView));"}],
+      "fix": "check for a type that has a runtime value, such as `Std.isOfType(42, Int)`."
     }
   ]
 }

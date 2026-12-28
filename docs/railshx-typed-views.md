@@ -689,10 +689,14 @@ HHX only claims what the compiler and typed facades can prove:
   it a compile error. The error becomes the default in the next major
   release. Pass the class to a compile-time API
   (`Template.of(TodoIndexView)`), or keep a typed reference with
-  `var view:Class<TodoIndexView> = null;`. The same rule holds for
-  `@:railsRoutes`, `@:railsMigration`, `@:railsTest`, and
-  `@:railsMailerPreview` classes. A compile sentinel that is itself marked
-  `@:rubyNoEmit` (the todoapp `Main`) is not emitted, so it may name them.
+  `var view:Class<TodoIndexView> = null;`. No runtime value has a view
+  class either, so `Std.isOfType(value, TodoIndexView)`, a checked cast
+  `cast(value, TodoIndexView)`, and `catch (e:TodoIndexView)` get the same
+  warning (code `RHX2076`). The same rule holds for `@:railsRoutes`,
+  `@:railsMigration`, `@:railsTest`, and `@:railsMailerPreview` classes. A
+  compile sentinel that is itself marked `@:rubyNoEmit` (the todoapp `Main`)
+  is not emitted, so it may name them. A use that requires a missing constant for a
+  [compile-time-only type](compiler-metadata.md) fails in both profiles.
 
 The todoapp therefore combines compiler diagnostics and snapshots with Rails
 runtime tests, real Chromium tests, and a production build. Typed views reduce

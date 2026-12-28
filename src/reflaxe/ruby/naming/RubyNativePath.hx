@@ -57,7 +57,7 @@ class RubyNativePath {
 	}
 
 	/** False for a type without Ruby output: its `@:native` names a constant that Ruby has already. **/
-	static function namesDefinition(type:BaseType):Bool {
+	public static function namesDefinition(type:BaseType):Bool {
 		return !type.isExtern && !type.meta.has(":rubyNoEmit") && !type.meta.has(":railsNoEmit");
 	}
 

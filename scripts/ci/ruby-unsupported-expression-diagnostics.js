@@ -104,7 +104,33 @@ for (const expected of [
   }
 }
 
-console.log("[ruby-unsupported-expressions] OK: statement forms lower and invalid values/assignment targets fail closed");
+// The negative harness enables Rails. Run its original reproducer without
+// Rails too, so accidentally moving this check behind the Rails flag fails.
+const erasedFixture = join(root, "test", "fixtures", "negative", "erased_types", "static_call");
+const erased = compileDirectory(erasedFixture, join(generatedRoot, "erased_static_call", "out"));
+const expected = readFileSync(join(erasedFixture, "expected.txt"), "utf8").trim().split("\n").slice(1).join("\n");
+if (erased.status !== 1 || erased.stderr.trim().replace(erasedFixture + "/", "") !== expected) {
+  console.error("A runtime reference to a compile-time-only class must also fail in pure Ruby mode.");
+  console.error(erased.stderr);
+  process.exit(1);
+}
+
+// A native constant is a real target for a checked cast. Executing both
+// casts catches a missing check even when the generated file parses.
+const nativeOutput = join(generatedRoot, "native_cast", "out");
+const native = compileDirectory(join(root, "test", "fixtures", "ruby_no_emit_native"), nativeOutput);
+if (native.status !== 0) {
+  console.error(native.stderr);
+  process.exit(1);
+}
+const nativeRun = spawnSync("ruby", [join(nativeOutput, "run.rb")], { cwd: root, encoding: "utf8" });
+if (nativeRun.status !== 0 || nativeRun.stdout !== "true\ntrue\ntrue\nClass cast error\n") {
+  console.error("Expected the native String check and cast to succeed and the integer cast to throw.");
+  console.error(nativeRun.stdout, nativeRun.stderr);
+  process.exit(1);
+}
+
+console.log("[ruby-unsupported-expressions] OK: statement forms lower and invalid runtime uses fail closed");
 
 function compileCase(name, source) {
   const caseRoot = join(generatedRoot, name);
@@ -112,6 +138,10 @@ function compileCase(name, source) {
   const outputRoot = join(caseRoot, "out");
   mkdirSync(sourceRoot, { recursive: true });
   writeFileSync(join(sourceRoot, "Main.hx"), source.trimStart());
+  return compileDirectory(sourceRoot, outputRoot);
+}
+
+function compileDirectory(sourceRoot, outputRoot) {
   return spawnSync("haxe", [
     "-D",
     `ruby_output=${outputRoot}`,

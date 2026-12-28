@@ -2,9 +2,11 @@ package reflaxe.ruby.compiler;
 
 #if (macro || reflaxe_runtime)
 import haxe.macro.Context;
+import haxe.macro.Expr.Position;
 import haxe.macro.Type;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
+import reflaxe.ruby.compiler.RubyErasedTypeUses;
 
 /**
 	Owns Haxe's checked cast, `cast(value, Type)`.
@@ -14,9 +16,10 @@ import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 	runtime call `HXRuby.checked_cast(value, Type)`, which uses the same type
 	test as `Std.isOfType`.
 
-	The call is left out when it cannot fail or cannot run: the static type of
-	the value already is the class or one of its subclasses, or the type is
-	compile-time-only (`@:rubyNoEmit`) and so has no Ruby constant. The unchecked
+	The call is left out when it cannot fail: the static type of the value
+	already is the class or one of its subclasses. A cast to a compile-time-only
+	type (`@:rubyNoEmit`), which has no Ruby constant to test against, is a
+	compile error. A Rails artifact gets a warning in major 1. The unchecked
 	form `cast value` never reaches this service.
 **/
 class RubyCastLowering {
@@ -25,24 +28,26 @@ class RubyCastLowering {
 
 		`value` is the lowered `inner`. `typeReference` builds the Ruby constant
 		of `target`, and `raisingRuntime` builds the hxruby call and records that
-		the helper raises a Haxe value.
+		the helper raises a Haxe value. `pos` is the position of the cast.
 	**/
 	public static function checked(inner:TypedExpr, target:ModuleType, value:RubyExpr, typeReference:Void->RubyExpr,
-			raisingRuntime:(RubyRuntimeHelper, Array<RubyExpr>) -> RubyExpr):RubyExpr {
-		if (hasNoRubyConstant(target) || alwaysSucceeds(inner.t, target)) {
+			raisingRuntime:(RubyRuntimeHelper, Array<RubyExpr>) -> RubyExpr, pos:Position):RubyExpr {
+		if (alwaysSucceeds(inner.t, target)) {
 			return value;
 		}
+		// Preserve the existing erasure of abstract casts. Native classes still need the runtime check.
+		if (isErasedAbstract(target)) {
+			return value;
+		}
+		RubyErasedTypeUses.require(target, CheckedCast, pos);
 		return raisingRuntime(RubyRuntimeHelper.CheckedCast, [value, typeReference()]);
 	}
 
-	static function hasNoRubyConstant(target:ModuleType):Bool {
-		var meta = switch (target) {
-			case TClassDecl(classRef): classRef.get().meta;
-			case TEnumDecl(enumRef): enumRef.get().meta;
-			case TTypeDecl(typeRef): typeRef.get().meta;
-			case TAbstract(abstractRef): abstractRef.get().meta;
+	static function isErasedAbstract(target:ModuleType):Bool {
+		return switch (target) {
+			case TAbstract(ref): var meta = ref.get().meta; meta.has(":rubyNoEmit") || meta.has(":railsNoEmit");
+			case _: false;
 		}
-		return meta.has(":rubyNoEmit") || meta.has(":railsNoEmit");
 	}
 
 	/** True when the value's static class is `target` or inherits from it. **/
@@ -57,6 +62,17 @@ class RubyCastLowering {
 	static function inherits(classType:ClassType, target:ClassType):Bool {
 		if (isSameType(classType, target)) {
 			return true;
+		}
+		// A generic constraint proves the same upcast as a concrete superclass.
+		switch (classType.kind) {
+			case KTypeParameter(constraints):
+				for (constraint in constraints) {
+					switch (Context.follow(constraint)) {
+						case TInst(ref, _) if (inherits(RubyTypeSnapshots.classOf(ref), target)): return true;
+						case _:
+					}
+				}
+			case _:
 		}
 		for (implemented in classType.interfaces) {
 			if (inherits(implemented.t.get(), target)) {

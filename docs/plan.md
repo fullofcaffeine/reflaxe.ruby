@@ -100,9 +100,6 @@ In flight (each with its bead; merge as CI turns green):
 | Speed | Plain array reads in reverse loops | `o91i.8` |
 | Licence | MIT for the runtime and the generated code; the owner merges it | `z3lb.8` |
 
-`jlqg.70` (erased classes in runtime positions) is paused. Its work is not on
-`main`.
-
 ## Next
 
 In priority order. Pick the first epic with ready beads unless a P0 bug arrives.

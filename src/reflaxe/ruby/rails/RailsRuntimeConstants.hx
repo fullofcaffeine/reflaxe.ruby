@@ -4,8 +4,11 @@ package reflaxe.ruby.rails;
 import haxe.macro.Context;
 import haxe.macro.Expr.Position;
 import haxe.macro.Type;
+import reflaxe.ruby.naming.RubyNativePath;
+import reflaxe.ruby.naming.RubyMemberNames;
 import haxe.macro.TypedExprTools;
-import reflaxe.helpers.ModuleTypeHelper;
+import rails.macros.RailsDiagnosticCodes;
+import reflaxe.ruby.compiler.RubyErasedTypeUses;
 import reflaxe.ruby.compiler.RubyFieldBodies;
 import reflaxe.ruby.compiler.RubyTypeSnapshots;
 
@@ -19,7 +22,8 @@ import reflaxe.ruby.compiler.RubyTypeSnapshots;
 	   `@:railsRoutes` class becomes `config/routes.rb`, and migrations, tests,
 	   and mailer previews become files that Rails loads by path or only in
 	   the test environment. Runtime code that names such a class would raise
-	   `NameError`, so `requireConstant` reports the use at its Haxe position.
+	   `NameError`, so RHX2076 reports the use at its Haxe position. This includes
+	   type checks, checked casts and typed catches.
 	   Compile-time APIs such as `Template.of(ViewClass)` are macros: they
 	   consume the class before typing, and no use reaches this check.
 	   Inside its own test file a `@:railsTest` class is the test object,
@@ -152,33 +156,53 @@ class RailsRuntimeConstants {
 	public static function requireConstant(moduleType:ModuleType, pos:Position):Void {
 		switch (moduleType) {
 			case TClassDecl(ref):
-				var type = RubyTypeSnapshots.classOf(ref);
-				noteUse(type, pos);
-				// In its own Rails test file a test class is `self` (RailsTestHelpers).
-				if (type.isExtern || RailsTestHelpers.selfOwner(type) != null) {
-					return;
-				}
-				for (artifact in ERASED_ARTIFACTS) {
-					if (type.meta.has(artifact.meta)) {
-						var name = typeKey(type);
-						report('$name cannot be used as a runtime value: RailsHx compiles a @${artifact.meta} class to ${artifact.becomes} and emits no Ruby constant for it. '
-							+ 'For a compile-time reference, '
-							+ StringTools.replace(artifact.api, "%", name)
-							+ compileTimeReference(name),
-							pos);
-						return;
-					}
-				}
-				if (RailsTestHelpers.isTestOnlyBase(type)) {
-					var name = typeKey(type);
-					report('$name cannot be used as a runtime value: it extends a rails.test base class, so it is a Haxe base class of Rails tests. '
-						+ 'RailsHx emits each of its functions that a test reaches as a method of that Rails test and emits no Ruby constant for it. '
-						+ 'Call its functions from a test that extends it. For a compile-time reference, '
-						+ compileTimeReference(name),
-						pos);
-				}
+				requireClassConstant(RubyTypeSnapshots.classOf(ref), pos, TypeValue);
 			case _:
 		}
+	}
+
+	/** `requireConstant` for a class that the caller has already read. **/
+	public static function requireClassConstant(type:ClassType, pos:Position, use:RubyTypeUse):Void {
+		noteUse(type, pos);
+		// In its own Rails test file a test class is `self` (RailsTestHelpers).
+		if (type.isExtern || (use.match(TypeValue | StaticMember) && RailsTestHelpers.selfOwner(type) != null)) {
+			return;
+		}
+		for (artifact in ERASED_ARTIFACTS) {
+			if (type.meta.has(artifact.meta)) {
+				var name = typeKey(type);
+				var fix = RubyErasedTypeUses.isTypeTest(use) ? typeTestFix(use) : "For a compile-time reference, "
+					+ StringTools.replace(artifact.api, "%", name)
+					+ compileTimeReference(name);
+				report(lead(name, use) + ": RailsHx compiles a @" + artifact.meta + " class to " + artifact.becomes + " and emits no Ruby constant for it. "
+					+ fix,
+					pos);
+				return;
+			}
+		}
+		if (RailsTestHelpers.isTestOnlyBase(type)) {
+			var name = typeKey(type);
+			var fix = RubyErasedTypeUses.isTypeTest(use) ? typeTestFix(use) : "Call its functions from a test that extends it. For a compile-time reference, "
+				+ compileTimeReference(name);
+			report(lead(name, use)
+				+ ": it extends a rails.test base class, so it is a Haxe base class of Rails tests. "
+				+ "RailsHx emits each of its functions that a test reaches as a method of that Rails test and emits no Ruby constant for it. "
+				+ fix,
+				pos);
+		}
+	}
+
+	/** The start of a report: the class and the kind of use. **/
+	static function lead(name:String, use:RubyTypeUse):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.ARTIFACT_CLASS_RUNTIME_USE)
+			+ name
+			+ (RubyErasedTypeUses.isTypeTest(use) ? " cannot be " + RubyErasedTypeUses.typeTestPhrase(use) : " cannot be used as a runtime value");
+	}
+
+	/** The fix for a type test: no runtime value has an artifact class. **/
+	static function typeTestFix(use:RubyTypeUse):String {
+		var other = use == CatchType ? "Catch a class that RailsHx emits." : "Check for a class that RailsHx emits.";
+		return "No runtime value has this class, and the generated Ruby would raise NameError at the check. " + other;
 	}
 
 	static function compileTimeReference(name:String):String {
@@ -195,8 +219,8 @@ class RailsRuntimeConstants {
 	}
 
 	/**
-		True when typed code outside `type` names it: as a class value, or as
-		the owner of a static member that inlining did not remove.
+		True when a declaration or a typed expression outside `type` needs
+		its Ruby constant after inlining.
 	**/
 	public static function isNamedByCode(type:ClassType):Bool {
 		if (named == null) {
@@ -213,20 +237,33 @@ class RailsRuntimeConstants {
 					var owner = RubyTypeSnapshots.classOf(ref);
 					// Extern classes have no code. Compiler source (`reflaxe.*`)
 					// is typed in a `reflaxe_runtime` build but never emitted.
-					if (owner.isExtern || RailsStdSupport.isCompilerInternalType(owner.pack)) {
+					if (!RubyNativePath.namesDefinition(owner) || RailsStdSupport.isCompilerInternalType(owner.pack)) {
 						continue;
 					}
 					var ownerKey = typeKey(owner);
+					// Cast targets, typed catches and the hierarchy are not TTypeExpr
+					// children, but Ruby needs the same constants for them.
+					function remember(target:ClassType):Void {
+						var key = typeKey(target);
+						if (key != ownerKey)
+							found.set(key, true);
+					}
+					if (owner.superClass != null)
+						remember(RubyTypeSnapshots.classOf(owner.superClass.t));
+					for (implemented in owner.interfaces)
+						remember(RubyTypeSnapshots.classOf(implemented.t));
+					// Even an empty module must exist when Ruby evaluates include.
+					RubyMemberNames.eachMixin(owner, remember);
 					function visit(expr:TypedExpr):Void {
 						switch (expr.expr) {
-							case TTypeExpr(TClassDecl(target)):
-								// The per-build memo of `getCommonData` reads each
-								// declaration once; `target.get()` encoded it again
-								// for every use.
-								var key = typeKey(ModuleTypeHelper.getCommonData(TClassDecl(target)));
-								// A class that only names itself is still unused.
-								if (key != ownerKey) {
-									found.set(key, true);
+							case TTypeExpr(TClassDecl(target)) | TCast(_, TClassDecl(target)):
+								remember(RubyTypeSnapshots.classOf(target));
+							case TTry(_, catches):
+								for (arm in catches) {
+									switch (haxe.macro.TypeTools.follow(arm.v.t)) {
+										case TInst(target, _): remember(RubyTypeSnapshots.classOf(target));
+										case _:
+									}
 								}
 							case _:
 						}

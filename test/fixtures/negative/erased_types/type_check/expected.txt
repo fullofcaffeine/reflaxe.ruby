@@ -1,0 +1,2 @@
+compile fails
+Main.hx:3: characters 36-42 : Marker cannot be the type of a runtime type check (Std.isOfType). @:rubyNoEmit makes it compile-time-only, so it has no Ruby constant. Check for a type that has a Ruby constant.

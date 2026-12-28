@@ -86,6 +86,7 @@ import reflaxe.ruby.compiler.RubyMetadataLiterals.isAbstract;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.staticCallInfo;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.typedStringLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
+import reflaxe.ruby.compiler.RubyErasedTypeUses;
 import reflaxe.ruby.compiler.RubyReferenceLowering;
 import reflaxe.ruby.compiler.RubySourceMap;
 import reflaxe.ruby.compiler.RubySpecialCalls;
@@ -288,7 +289,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		RubySourceMap.reset(buildContext.railsMode);
 		RubyStaticInitOrder.reset(moduleTypes, method -> compileMethod(method));
 		RubyModuleNesting.reset(moduleTypes, rubyClassConstantPath);
-		RailsRuntimeConstants.reset(moduleTypes);
+		RubyErasedTypeUses.reset(moduleTypes, buildContext.railsMode);
 		RailsModelContracts.useTypes(moduleTypes);
 		RubyPrivateFields.useTypes(moduleTypes);
 		RubyStructureFieldAccess.useTypes(moduleTypes);
@@ -543,6 +544,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			emitRailsTemplateArtifact(classType, varFields, funcFields);
 			return null;
 		}
+		RubyErasedTypeUses.requireParent(classType);
 		setRubyOutputPathForClass(classType);
 		RubyMemberNames.validate(classType);
 		// Framework requires stay (no-ops in a booted app): run.rb, runtime lanes and scripts load artifacts directly.
@@ -775,21 +777,20 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function haxeInterfaceIncludeStatements(classType:ClassType):Array<RubyStatement> {
-		if (classType.interfaces == null || classType.interfaces.length == 0) {
-			return [];
-		}
-		return [
-			for (implemented in classType.interfaces) {
-				var interfaceType = RubyTypeSnapshots.classOf(implemented.t);
-				RubyModuleMixinDecl(RubyIncludeModule, rubyClassConstantPath(interfaceType));
+		var included:Array<RubyStatement> = [];
+		for (implemented in classType.interfaces) {
+			var type = RubyTypeSnapshots.classOf(implemented.t);
+			if (!RubyErasedTypeUses.isCompileTimeOnly(type)) {
+				included.push(RubyModuleMixinDecl(RubyIncludeModule, RubyNativePath.constantName(type) ?? rubyClassConstantPath(type)));
 			}
-		];
+		}
+		return included;
 	}
 
 	static function addHaxeHierarchyRequires(moduleRequires:RequireRegistry, classType:ClassType):Void {
 		if (classType.superClass != null) {
 			var superclass = RubyTypeSnapshots.classOf(classType.superClass.t);
-			if (!superclass.isExtern) {
+			if (RubyNativePath.namesDefinition(superclass)) {
 				moduleRequires.addRequireRelative(rubyRequireRelativePathFrom(classType.pack, superclass.pack, superclass.name));
 			}
 		}
@@ -798,7 +799,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		for (implemented in classType.interfaces) {
 			var interfaceType = RubyTypeSnapshots.classOf(implemented.t);
-			if (!interfaceType.isExtern && !RubyStaticInitOrder.requiredInBody(classType, interfaceType, !activeBuildContext.railsMode)) {
+			if (RubyNativePath.namesDefinition(interfaceType)
+				&& !RubyStaticInitOrder.requiredInBody(classType, interfaceType, !activeBuildContext.railsMode)) {
 				moduleRequires.addRequireRelative(rubyRequireRelativePathFrom(classType.pack, interfaceType.pack, interfaceType.name));
 			}
 		}
@@ -905,7 +907,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function rubySuperclassName(classType:ClassType):Null<String> {
-		var native = nativeExternSuperclassName(classType);
+		var native = nativeSuperclassName(classType);
 		if (native != null) {
 			return native;
 		}
@@ -919,12 +921,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return rubyClassConstantPath(superclass);
 	}
 
-	static function nativeExternSuperclassName(classType:ClassType):Null<String> {
+	static function nativeSuperclassName(classType:ClassType):Null<String> {
 		if (classType.superClass == null) {
 			return null;
 		}
 		var superclass = RubyTypeSnapshots.classOf(classType.superClass.t);
-		if (!superclass.isExtern) {
+		if (RubyNativePath.namesDefinition(superclass)) {
 			return null;
 		}
 		var native = RubyNativePath.constantName(superclass);
@@ -1007,7 +1009,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return switch (TypeNames.metadataType(path, owner)) {
 			case TInst(ref, _):
 				var contract = ref.get();
-				rubyMixinModuleName(contract.meta) ?? RubyNativePath.constantName(contract) ?? rubyConstantPath(contract.pack, contract.name);
+				rubyMixinModuleName(contract.meta) ?? RubyNativePath.constantName(contract) ?? RubyErasedTypeUses.mixin(contract, expr.pos,
+					rubyConstantPath(contract.pack, contract.name));
 			case _:
 				null;
 		}
@@ -2261,7 +2264,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TUnop(op, _, inner): RubyUnary(unopToRuby(op), compileExpr(inner));
 			case TCast(inner, target) if (target != null):
 				reflaxe.ruby.compiler.RubyCastLowering.checked(inner, target, compileExpr(inner),
-					() -> RubyReferenceLowering.resolvedOwner(moduleTypeName(target)), hxrubyRaisingCall);
+					() -> RubyReferenceLowering.resolvedOwner(moduleTypeName(target)), hxrubyRaisingCall, expr.pos);
 			case TCast(inner, _) if (RubyArithmeticLowering.isInt32(expr.t)):
 				var value = compileExpr(inner);
 				RubyArithmeticLowering.isNormalizedInt32(inner) ? value : RubyInt32Lowering.clamp(value);
@@ -2272,7 +2275,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					names -> RubyDefaultArguments.functionValue(fn, expr.t, names, compileExpr, compileRubyBlockBody(fn.expr)));
 			case TNew(classRef, _, params):
 				var classType = RubyTypeSnapshots.classOf(classRef);
-				RailsRuntimeConstants.noteUse(classType, expr.pos);
+				RubyErasedTypeUses.requireClass(classType, Construction, expr.pos);
 				var receiver = RubyReferenceLowering.resolvedOwner(coreRubyTypeName(classType.pack,
 					classType.name) ?? RubyNativePath.constantName(classType) ?? rubyClassConstantPath(classType));
 				var constructor = classType.constructor == null ? null : classType.constructor.get();
@@ -2309,6 +2312,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TEnumIndex(enumExpr):
 				RubyMember(compileExpr(enumExpr), "__hx_index");
 			case TCall({expr: TField(_, FEnum(enumRef, field))}, params):
+				RubyErasedTypeUses.require(TEnumDecl(enumRef), EnumConstructor, expr.pos);
 				RubyCall(RubyReferenceLowering.constant(enumRubyConstantPath(enumRef.get())), RubyNaming.toMethodName(field.name),
 					[for (param in params) compileExpr(param)]);
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, [])
@@ -2344,20 +2348,21 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				compileFunctionValueCall(callee, params);
 			case TField(_, access) if (RailsTestHelpers.variable(access) != null): RailsTestHelpers.variable(access);
 			case TField(_, FEnum(enumRef, field)):
+				RubyErasedTypeUses.require(TEnumDecl(enumRef), EnumConstructor, expr.pos);
 				RubyReferenceLowering.enumConstructor(enumRubyConstantPath(enumRef.get()), enumRef.get(), field);
 			case TField(_, _) if (reflaxe.ruby.rails.RailsModelRefValuePolicy.reject(expr)):
 				RubyNil;
 			case TField(_, FStatic(classRef, fieldRef)):
 				var classType = RubyTypeSnapshots.classOf(classRef);
 				var field = fieldRef.get();
-				RailsRuntimeConstants.noteUse(classType, expr.pos);
-				var owner = coreRubyTypeName(classType.pack, classType.name) ?? RubyNativePath.constantName(classType) ?? rubyClassConstantPath(classType);
-				var ownerExpr = RubyReferenceLowering.resolvedOwner(owner);
+				var path = coreRubyTypeName(classType.pack, classType.name) ?? RubyNativePath.constantName(classType) ?? rubyClassConstantPath(classType);
+				var owner = () -> RubyErasedTypeUses.staticOwner(classType, path, expr.pos);
+				var ownerExpr = () -> RubyReferenceLowering.resolvedOwner(owner());
 				var methodValueContract = isMethodField(field) ? RubyCallableShape.resolve(field, expr.pos, functionArgumentTypes(expr.t)) : null;
 				if (isDynamicMethodClassField(field)) {
-					RubyCall(ownerExpr, dynamicMethodValueName(rubyFieldName(field.name, field.meta, classType)), []);
+					RubyCall(ownerExpr(), dynamicMethodValueName(rubyFieldName(field.name, field.meta, classType)), []);
 				} else if (methodValueContract != null && methodValueNeedsCallableAdapter(methodValueContract)) {
-					compileRubyMethodValueAdapter(ownerExpr, methodValueContract,
+					compileRubyMethodValueAdapter(ownerExpr(), methodValueContract,
 						RubyMemberNames.lookup(classType, field.name) ?? RubyCallableShape.rubyMethodName(field, expr.pos), null);
 				} else {
 					var constant = RailsStaticReferenceLowering.token(fullTypeName(classType.pack, classType.name),
@@ -2366,9 +2371,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						constant;
 					} else if (isMethodField(field)) {
 						var coreValue = specialCalls.staticMethodValue(classType, field.name, expr.t);
-						coreValue ?? RubyReferenceLowering.staticMethodValue(owner, rubyFieldName(field.name, field.meta, classType));
+						coreValue ?? RubyReferenceLowering.staticMethodValue(owner(), rubyFieldName(field.name, field.meta, classType));
 					} else {
-						RubyReferenceLowering.member(ownerExpr, rubyFieldName(field.name, field.meta, classType));
+						RubyReferenceLowering.member(ownerExpr(), rubyFieldName(field.name, field.meta, classType));
 					}
 				}
 			case TField(target, access) if (dynamicMethodFieldValueName(access) != null):
@@ -2382,9 +2387,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				var place = RubyPrivateFields.place(access, compileExpr(target), fieldAccessName(access), false);
 				RubyPlaceLowering.read(RailsActionVisibility.reachVariable(access, place, false), hxrubyCall);
 			case TTypeExpr(moduleType):
-				if (activeBuildContext.railsMode) {
-					RailsRuntimeConstants.requireConstant(moduleType, expr.pos);
-				}
+				RubyErasedTypeUses.require(moduleType, TypeValue, expr.pos);
 				RubyReferenceLowering.resolvedOwner(moduleTypeName(moduleType));
 			case TIdent(name):
 				unsupportedTypedValueExpr(expr, "TIdent", "unconsumed compiler identifier `" + name + "`");
@@ -4000,6 +4003,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		return switch (params[index].expr) {
 			case TTypeExpr(moduleType):
+				RubyErasedTypeUses.require(moduleType, TypeCheck, params[index].pos);
 				RubyReferenceLowering.resolvedOwner(moduleTypeName(moduleType));
 			case _:
 				compileExpr(params[index]);
@@ -6817,22 +6821,19 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return switch (unwrapped.expr) {
 			case TConst(TString(value)):
 				value;
-			case TField(_, FStatic(_, fieldRef)):
-				templateStaticFieldString(fieldRef.get());
+			case TField(_, FStatic(owner, fieldRef)):
+				templateStaticFieldString(owner, fieldRef.get());
 			case _:
 				null;
 		}
 	}
 
-	static function templateStaticFieldString(field:ClassField):Null<String> {
+	static function templateStaticFieldString(owner:Ref<ClassType>, field:ClassField):Null<String> {
+		// Reading an erased, mutable static is not a constant expression.
+		if (!RubyMemberNames.isInlineVar(field) && RubyErasedTypeUses.isCompileTimeOnly(RubyTypeSnapshots.classOf(owner)))
+			return null;
 		var expr = field.expr();
-		if (expr != null) {
-			var value = templateStaticString(expr);
-			if (value != null) {
-				return value;
-			}
-		}
-		return null;
+		return expr == null ? null : templateStaticString(expr);
 	}
 
 	/**
@@ -6954,8 +6955,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				templateRubyCode(unwrapped, scope);
 			case TField(_, _) if (reflaxe.ruby.rails.RailsTemplateRefPolicy.rejectPrinted(unwrapped)):
 				primary("nil");
-			case TField(_, FStatic(_, fieldRef)):
-				var staticValue = templateStaticFieldString(fieldRef.get());
+			case TField(_, FStatic(owner, fieldRef)):
+				var staticValue = templateStaticFieldString(owner, fieldRef.get());
 				staticValue == null ? templateRubyCode(unwrapped, scope) : primary(quoteRubyStringForCode(staticValue));
 			case TArray(target, index):
 				RailsTemplateCode.ruby(reflaxe.ruby.compiler.RubyArrayIndexLowering.read(target, index,
@@ -6988,8 +6989,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						var native = RubyNativePath.constantName(classType);
 						var receiver = native ?? rubyClassConstantPath(classType);
 						var method = rubyFieldName(fieldRef.toString(), fieldRef.get().meta, classType);
-						var hasRubyReceiver = native != null || classType.isExtern || !hasRubyNoEmit(classType.meta);
-						RailsTemplateExpressionLowering.rejectUnemittedCall(classType, fieldRef.get(), unwrapped.t, hasRubyReceiver,
+						RailsTemplateExpressionLowering.rejectUnemittedCall(classType, fieldRef.get(), unwrapped.t,
 							unwrapped.pos) ? primary("nil") : RailsTemplateArithmetic.callResult(classType, fieldRef.get(), params, args,
 								primary((receiver == "self" ? method : receiver + "." + method)
 									+ "("

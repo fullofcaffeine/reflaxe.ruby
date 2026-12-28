@@ -11,6 +11,7 @@ import reflaxe.ruby.ast.RubyASTPrinter;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 import reflaxe.ruby.ast.RubyStringLiteral;
 import reflaxe.ruby.compiler.RubyEqualityLowering;
+import reflaxe.ruby.compiler.RubyErasedTypeUses;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fieldAccessRawName;
 import reflaxe.ruby.compiler.RubyPlaceLowering.RubyPlaceRuntime;
 import reflaxe.ruby.compiler.RubySpecialCalls.RubyMemberOperands;
@@ -263,21 +264,22 @@ class RailsTemplateExpressionLowering {
 		working Ruby: the call returns compile-time markup, or its owner is a
 		compile-time-only type (`@:rubyNoEmit`) with no native Ruby name.
 
-		An extern class, a class with `@:native`, and a class that the compiler
-		emits all have a Ruby constant, so their calls stay printable.
+		A call that survives helper inlining needs a real receiver. Record its
+		position for Rails artifact and dropped-facade diagnostics too.
 	**/
-	public static function rejectUnemittedCall(owner:ClassType, field:ClassField, returns:Type, hasRubyReceiver:Bool, pos:Position):Bool {
+	public static function rejectUnemittedCall(owner:ClassType, field:ClassField, returns:Type, pos:Position):Bool {
 		var call = (owner.pack.length == 0 ? "" : owner.pack.join(".") + ".") + owner.name + "." + field.name;
 		if (isMarkupType(returns)) {
 			Context.error('Rails HHX cannot print the result of $call inside a text or attribute expression: it returns compile-time markup, not a Ruby value. Call it as a direct child of an element, where a static view helper that returns HtmlNode is lowered into the template.',
 				pos);
 			return true;
 		}
-		if (!hasRubyReceiver) {
+		if (RubyErasedTypeUses.isCompileTimeOnly(owner)) {
 			Context.error('Rails HHX cannot print the call $call inside a template expression: the type is compile-time-only (@:rubyNoEmit), so the generated ERB would call a constant that Rails does not have. Use an HHX tag, a static view helper of the template class, a typed extern for the Rails helper, or pass the value as a typed local.',
 				pos);
 			return true;
 		}
+		RubyErasedTypeUses.requireClass(owner, StaticMember, pos);
 		return false;
 	}
 
