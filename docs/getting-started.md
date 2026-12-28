@@ -430,6 +430,9 @@ source-checkout classpaths and macro wiring. See
 - `reflaxe_ruby_prune_reflection_metadata`: in pure Ruby output, leaves out
   the `__hx_name` and `__hx_fields` methods of every class when no code that
   can run reads them. See [Reflection Metadata](#reflection-metadata).
+- `reflaxe_ruby_single_array_stringify`: in both profiles, skip the second
+  text conversion when printing or stringifying a direct `Array.toString()`
+  result. See [Text Of Values](profiles.md#text-of-values).
 - `reflaxe_ruby_string_key_structures`: you promise that every structure
   that reaches generated code is a Hash with the String keys of a Haxe object
   literal (`{"title" => "x"}`) or a value that the compiler recognizes, such

@@ -2913,10 +2913,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	/** The Haxe text of a value; RubyStringConcatSemantics decides where `HXRuby.stringify` is needed. **/
 	static function compileRubyStringifyParam(value:TypedExpr):RubyExpr {
-		return RubyStringConcatSemantics.stringify(value, compileExpr,
-			isTemplateSubtree() ? text -> RailsTemplateExpressionLowering.textOf(value, text,
-				hxrubyCall) : text -> hxrubyCall(RubyRuntimeHelper.Stringify, [text]),
-			isTemplateSubtree() ? "" : "null");
+		var inTemplate = isTemplateSubtree();
+		return RubyStringConcatSemantics.stringify(value, compileExpr, inTemplate,
+			inTemplate ? text -> RailsTemplateExpressionLowering.textOf(value, text, hxrubyCall) : text -> hxrubyCall(RubyRuntimeHelper.Stringify, [text]));
 	}
 
 	/** True while this compiler lowers a part of a view, where null has no text (`templateRubyCode`). **/

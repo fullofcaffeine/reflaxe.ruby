@@ -1068,6 +1068,14 @@ gives the text `null`, as on the interpreter. The newline rule of
 `Sys.println` does not change (see
 [Text Output And Trimming](#text-output-and-trimming)).
 
+With `-D reflaxe_ruby_single_array_stringify`, a direct call such as
+`Sys.println(items.toString())` on a typed array converts the array to text
+once. In `ruby_first` this emits `puts(HXRuby.stringify(items.to_ary()))`.
+The `to_ary` call still fails on a null receiver. Both profiles keep the
+same element text and newline rules. This also applies to direct arguments
+of `Sys.print` and `Std.string`. The default output, user-defined `toString`
+methods and template conversions stay unchanged.
+
 Two conversions are different between the profiles:
 
 - The result of an extern method whose declared return type is `Int` (not

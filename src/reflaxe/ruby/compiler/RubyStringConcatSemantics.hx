@@ -1,6 +1,7 @@
 package reflaxe.ruby.compiler;
 
 #if (macro || reflaxe_runtime)
+import haxe.macro.Context;
 import haxe.macro.Type;
 import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypeTools;
@@ -73,15 +74,24 @@ class RubyStringConcatSemantics {
 		(the same object), so the value is used directly. Every other value,
 		a String that can be null included, keeps the helper.
 	**/
-	public static function stringify(value:TypedExpr, compile:TypedExpr->RubyExpr, helper:RubyExpr->RubyExpr, nullText:String = "null"):RubyExpr {
+	public static function stringify(value:TypedExpr, compile:TypedExpr->RubyExpr, inTemplate:Bool, helper:RubyExpr->RubyExpr):RubyExpr {
 		var literal = RubyIntegerProof.literal(value);
 		if (literal != null) {
 			return RubyString(Std.string(literal));
 		}
 		return switch (value.expr) {
-			case TConst(TNull): RubyString(nullText);
+			case TConst(TNull): RubyString(inTemplate ? "" : "null");
 			case _ if (RubyIntegerProof.holdsInteger(value)): RubyMember(compile(value), "to_s");
 			case _ if (isPresent(value)): compile(value);
+			// RubySpecialCalls already converts Array.toString with stringify(receiver.to_ary).
+			// Keep that call for the null receiver check. User methods can return null,
+			// and templates have their own conversion rules.
+			case TCall({expr: TField(_, FInstance(owner, _, field))}, [])
+				if (!inTemplate
+					&& owner.toString() == "Array"
+					&& field.toString() == "toString"
+					&& Context.defined("reflaxe_ruby_single_array_stringify")):
+				compile(value);
 			case _: helper(compile(value));
 		}
 	}
