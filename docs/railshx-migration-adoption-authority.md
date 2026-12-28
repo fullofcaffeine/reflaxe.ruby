@@ -73,6 +73,49 @@ forms include extra classes, modules, methods, receivers, variables, other
 constant references, interpolation, branches, loops, blocks, rescue, callbacks,
 SQL, and helper calls.
 
+Each rejection has one of these codes. The parser stops at the earliest one in
+the file, writes nothing, and never runs the source.
+
+| Code | The file has |
+| --- | --- |
+| `parser_unavailable` | the `prism` gem is missing |
+| `parser_version` | another Prism version is active |
+| `syntax_error` | the file is not valid Ruby `3.3` |
+| `parser_warning` | Prism gives a warning, for example for an option that is written twice |
+| `source_too_deep` | the nesting is too deep to parse safely |
+| `byte_order_mark` | a UTF-8 byte-order mark |
+| `shebang` | a `#!` line |
+| `magic_comment` | a Ruby magic comment, such as `# frozen_string_literal: true` |
+| `semicolon` | a semicolon |
+| `heredoc` | a heredoc |
+| `embedded_document` | a `=begin` comment |
+| `data_section` | an `__END__` section |
+| `program_structure` | no class, or code before it |
+| `top_level_structure` | a second class, a module, or other top-level code |
+| `class_structure` | a class inside a namespace |
+| `class_name_mismatch` | a class name that differs from the file name |
+| `migration_superclass` | a superclass other than `ActiveRecord::Migration[7.1]` |
+| `class_body` | anything but one method in the class: `up` and `down`, helpers, constants, `disable_ddl_transaction!` |
+| `change_method` | a method other than `change`, or a `change` with parameters |
+| `empty_change` | a `change` without an operation |
+| `unsupported_statement` | a statement that is no call: a branch, a loop, an assignment, `rescue` |
+| `receiver_call` | a call with a receiver or a block, such as `create_table ... do` |
+| `unknown_call` | each other operation or helper, including `execute` |
+| `missing_arguments` | a call without arguments |
+| `add_column_arguments` | an `add_column` with too few or too many arguments |
+| `add_index_arguments` | an `add_index` with too few or too many arguments |
+| `column_type` | a column type other than `:string` |
+| `missing_index_name` | an `add_index` without `name` |
+| `database_name` | a table, column, or index name that is not segmented snake case |
+| `symbol_literal` | a table, column, or type that is no plain symbol, such as a variable or an array |
+| `keyword_options` | options in braces or in another form than keywords |
+| `keyword_option` | a `**` splat, or a keyword that is not plain |
+| `unknown_option` | an option outside the catalog, such as `limit` or `unique` |
+| `duplicate_option` | an option that is written twice |
+| `string_literal` | a string with interpolation, a computed string, or no string |
+| `string_nul` | a string with a NUL character |
+| `boolean_literal` | a `null` that is not `true` or `false` |
+
 The parser uses exact Prism `1.9.0` with the Ruby `3.3` syntax profile. Its
 identity is `railshx-migration-prism-v1`. The catalog identity is
 `railshx-migration-catalog-v1`. There is no fallback parser.
@@ -141,15 +184,24 @@ RailsHx supports every Rails 7.1 migration form.
 | Profile | Initial role | Publication state |
 | --- | --- | --- |
 | ActiveRecord migration 7.1 with Rails/ActiveRecord 8.1.4.1 and the `sqlite3` gem 2.10.2 | Static round trip and first behavioral oracle | Static dry-run qualified; database behavior qualified for the parity fixtures only |
-| ActiveRecord migration 7.1 with PostgreSQL | Later adapter oracle (`haxe_ruby-zsf.9`) | Disabled and unclaimed |
-| ActiveRecord migration 7.1 with MySQL | Later adapter oracle (`haxe_ruby-zsf.9`) | Disabled and unclaimed |
+| ActiveRecord migration 7.1 with Rails/ActiveRecord 8.1.4.1, PostgreSQL 17, and the `pg` gem 1.7.1 | Adapter oracle | Database behavior qualified for the parity fixtures only |
+| ActiveRecord migration 7.1 with Rails/ActiveRecord 8.1.4.1, MySQL 8.4, and the `trilogy` gem 2.13.3 | Adapter oracle | Database behavior qualified for the parity fixtures only |
 
 The SQLite profile separates source compatibility from execution. Rails 8.1.4.1
 executes a migration that declares the 7.1 compatibility API. The versions come
 from the reference bundle lock at `examples/todoapp_rails/build/rails`, which
 the parity gate uses. The gate stops if that bundle does not provide the Rails
-version in `lib/hxruby/support_matrix.json`. A portable claim requires separate
-PostgreSQL and MySQL proof with exact pins.
+version in `lib/hxruby/support_matrix.json`.
+
+The PostgreSQL and MySQL profiles come from
+`npm run test:migration-databases`. It takes the adopted migrations of the
+[SQLite parity gate](#sqlite-parity-gate), runs each original and the Ruby of
+its dry-run on SQLite, PostgreSQL, and MySQL, and compares schema, database
+catalog, rows, and versions after up, down, and up again. It calls the
+ActiveRecord migration runner in one process, not `bin/rails`, and it does not
+run the refused fixtures or `db:migrate:redo`. The same command compares
+Haxe-authored migrations; see
+[the generator workflows](railshx-generator-workflows.md#postgresql-mysql-and-sqlite).
 
 ## Dry-run contract
 
@@ -301,7 +353,8 @@ baseline schema, `db/schema.rb`, and rows after the full rollback.
 
 The gate does not prove these things:
 
-- behavior on PostgreSQL, MySQL, or another SQLite adapter version;
+- behavior on PostgreSQL or MySQL, which `npm run test:migration-databases`
+  owns, or on another SQLite adapter version;
 - behavior on large tables, under concurrent writes, or with locks;
 - failure parity, such as a required column without a default on a table that
   has rows;

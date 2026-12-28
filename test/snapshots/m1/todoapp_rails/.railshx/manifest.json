@@ -51,7 +51,7 @@
     {
       "output": "app/lib/railshx/runtime/hxruby/core.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "ac3ebcc4c4034d24550ca42237547f4a7e6b4fb2e81e1eb121465b13b8545064",
+      "sha256": "a132f5df60cf3cb5634124717f4ef26c788480ad893c4d205b9ddbfd4034056d",
       "kind": "ruby_source"
     },
     {
@@ -69,7 +69,7 @@
     {
       "output": "app/models/todo.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "b5d9a9877f8e20e09f0efcff4e8005b00391f4f322a10e91182bdb53b07afadd",
+      "sha256": "e4e2fa937655fa04dcae4fdb2008d7dd1da67b8975c83d284f8454f49f2f1485",
       "kind": "ruby_source"
     },
     {
@@ -141,7 +141,7 @@
     {
       "output": "app/views/todos/index.html.erb",
       "source": "@:railsTemplate views.TodoIndexView",
-      "sha256": "69b282d2e1ec967c13e62c33cf87f1b45b91332f039d4546433c7688a8a715b7",
+      "sha256": "a36964568cabff24fb49f1a419ea557a041a80489e48e7696635bdee75476506",
       "kind": "rails_template"
     },
     {

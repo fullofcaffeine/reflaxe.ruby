@@ -85,7 +85,7 @@ entry comes from its `source`, the lane that wrote it:
 | Scaffold | `hxruby:*`, except `hxruby:routes` and `hxruby:translations` | Haxe/HHX sources from `hxruby:install`, `hxruby:scaffold`, `hxruby:adopt`, and the other generators; `build.hxml`, `build-client.hxml`, `.haxerc`, `hxformat.json`, `haxe_libraries/*.hxml`; `AGENTS.md`, `CLAUDE.md`, `docs/railshx/**`; starter `config/importmap.rb`, `bin/railshx-*`, `lib/tasks/hxruby.rake` | Not checked. One `INFO` line gives the number of edited and removed files. | Kept, with its manifest entry |
 | Generated source | `hxruby:routes` (kind `route_extern`) | `src_haxe/routes/Routes.hx` after `hxruby:routes` wrote it | Drift or a missing file is an error | Kept, because the next compile reads it |
 | Generated source | `hxruby:translations` (kind `translation_extern`) | `src_haxe/i18n/Texts.hx`. A compile and the watcher write it again when a key of a locale file changes; an edited file gives a warning and stays | Drift or a missing file is an error | Kept, because the next compile reads it |
-| Generated output | `reflaxe.ruby:compile` and `@:rails...` | Compiled Ruby, ERB, migrations, generated tests, `config/routes.rb`, `.railshx/routes.haxe.json`, `app/lib/railshx/**` | Drift or a missing file is an error | Removed, and its manifest entry is dropped |
+| Generated output | `reflaxe.ruby:compile` and `@:rails...` | Compiled Ruby, ERB, migrations, generated tests, `config/routes.rb`, `.railshx/routes.haxe.json`, `.railshx/models.haxe.json`, `app/lib/railshx/**` | Drift or a missing file is an error | Removed, and its manifest entry is dropped |
 
 One file of a compile is not in the manifest: `tmp/hxruby/source_map.json`, the
 [map to the Haxe lines](debugging.md#haxe-lines-in-ruby-errors). Git ignores
@@ -248,9 +248,13 @@ may be a symbolic link; it is resolved once, and only links inside it matter.
 Links at paths that the compiler does not emit (for example a shared `log`
 directory) are not checked. Pure Ruby output has the same containment check.
 
-The check runs before the writes, and Reflaxe then writes with ordinary
-link-following calls. It does not protect against a link that another process
-creates between the check and the write, and it cannot see hard links.
+Each write goes to a new file in the same directory, which then takes the place
+of the old one. A Rails server that reloads during a compile sees the old file or
+the new one, never half of one. A link that another process puts at the path
+after the check is replaced, not followed, and a file with a second name (a hard
+link) keeps its bytes under that name. The mode of the old file stays. One gap is
+left: a parent directory that another process replaces with a link between the
+check and the write is followed.
 
 The compiler does not use the checksum rule that the generators use (rule 5 in
 [Write Policy](#write-policy)). Compiled Ruby and ERB are disposable output of

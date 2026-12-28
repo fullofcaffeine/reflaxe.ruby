@@ -1,0 +1,2 @@
+compile fails
+Main.hx:14: characters 100-109 : @:railsMigration ExclusionConstraint where must be a non-empty literal string.

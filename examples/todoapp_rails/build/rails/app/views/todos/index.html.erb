@@ -2,7 +2,10 @@
 
 			<% content_for :head do %>
 				<meta name="railshx-template" content="todo-index">
+				<meta name="turbo-refresh-method" content="morph">
+				<meta name="turbo-refresh-scroll" content="preserve">
 			<% end %>
+			<%= turbo_stream_from current_user.to_gid_param() %>
 			<main class="todo-shell">
 				<%= render partial: "todos/app_top_bar", locals: {current_user: current_user} %>
 				<% if flash[:alert].present? || flash[:notice].present? %>

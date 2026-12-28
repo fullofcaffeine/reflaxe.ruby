@@ -4,6 +4,7 @@ package reflaxe.ruby.compiler;
 import haxe.macro.Type;
 import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypeTools;
+import haxe.macro.TypedExprTools;
 
 /**
 	Decides whether an operand can hold any value at run time, so an operator
@@ -35,7 +36,8 @@ import haxe.macro.TypeTools;
 	A parameter of a function literal is the other place where the static type
 	comes from the operator. In `var f:Dynamic->Dynamic = x -> x + 1` Haxe types
 	`x` as `Int`, and `f("q")` is `q1`. `untypedParameters` finds those
-	parameters where the literal goes to a place whose parameter is `Dynamic`.
+	parameters where the literal goes to a place whose parameter is `Dynamic`,
+	or to a place that is `Dynamic` itself.
 **/
 class RubyDynamicValueSemantics {
 	/** Locals initialized from a Dynamic value without a Dynamic type of their own, by variable id. **/
@@ -83,11 +85,19 @@ class RubyDynamicValueSemantics {
 		}
 	}
 
+	/** Records the untyped parameters of the function literals that a method with the result type `result` returns. **/
+	public static function declareReturned(result:Type, body:TypedExpr):Void {
+		for (parameter in returnedParameters(result, body)) {
+			dynamicBackedLocals.set(parameter.id, true);
+		}
+	}
+
 	/**
 		The parameters of the function literals in `expr` that receive a Dynamic
-		value although their static type is a number or a String: the literal is
-		the value of a declaration or an assignment, or an argument, and the
-		place declares that parameter as `Dynamic`.
+		value although their static type is a number or a String. The literal is
+		the value of a declaration or an assignment, an argument, a result, or a
+		part of an array or a structure. The place declares that parameter as
+		`Dynamic`, or is `Dynamic` itself, so a caller can pass anything.
 
 		A parameter of any other type is not listed. The operators do not infer
 		those types, so the author wrote them, and code that trusts a type stays
@@ -97,11 +107,14 @@ class RubyDynamicValueSemantics {
 		return switch (expr.expr) {
 			case TVar(variable, init) if (init != null): literalParameters(variable.t, init);
 			case TBinop(OpAssign, target, value): literalParameters(target.t, value);
-			case TCall(callee, args) if (Lambda.exists(args, arg -> functionLiteral(arg) != null)):
-				argumentParameters(callee.t, args);
-			case TNew(classRef, params, args) if (Lambda.exists(args, arg -> functionLiteral(arg) != null)):
+			case TCall(callee, args) if (Lambda.exists(args, holdsFunction)):
+				argumentParameters(callee.t, args).concat(genericParameters(callee, args));
+			case TNew(classRef, params, args) if (Lambda.exists(args, holdsFunction)):
 				var owner = RubyTypeSnapshots.classOf(classRef);
 				owner.constructor == null ? [] : argumentParameters(TypeTools.applyTypeParameters(owner.constructor.get().type, owner.params, params), args);
+			// The type of a literal is the type of its place, when the place has one.
+			case TObjectDecl(_) | TArrayDecl(_) if (holdsFunction(expr)): literalParameters(expr.t, expr);
+			case TFunction(literal): returnedParameters(literal.t, literal.expr);
 			case _: [];
 		}
 	}
@@ -116,25 +129,120 @@ class RubyDynamicValueSemantics {
 		}
 	}
 
-	static function literalParameters(place:Type, value:TypedExpr):Array<TVar> {
-		var literal = functionLiteral(value);
-		if (literal == null) {
+	static function returnedParameters(result:Type, body:TypedExpr):Array<TVar> {
+		var found:Array<TVar> = [];
+		if (!isDynamicType(result) && !TypeTools.follow(result).match(TFun(_, _))) {
+			return found;
+		}
+		function visit(part:TypedExpr):Void {
+			switch (part.expr) {
+				case TReturn(value) if (value != null):
+					found = found.concat(literalParameters(result, value));
+				// Its results are its own.
+				case TFunction(_):
+				case _:
+					TypedExprTools.iter(part, visit);
+			}
+		}
+		visit(body);
+		return found;
+	}
+
+	/**
+		The parameters that only the declaration of a generic `callee` shows. In
+		`reduce(values, (a, b) -> a + b)` with `values:Array<Dynamic>`, Haxe gives
+		the type parameter `T` the type `Int` from the `+`. A type parameter that
+		an argument gives as `Dynamic` is `Dynamic` here.
+	**/
+	static function genericParameters(callee:TypedExpr, args:Array<TypedExpr>):Array<TVar> {
+		var field = switch (callee.expr) {
+			case TField(_, FStatic(_, ref) | FInstance(_, _, ref)): ref.get();
+			case _: null;
+		}
+		if (field == null || field.params.length == 0) {
 			return [];
 		}
-		return switch (TypeTools.follow(place)) {
-			case TFun(places, _): [
-					for (index in 0...literal.args.length)
-						if (index < places.length && isDynamicType(places[index].t) && isOperatorType(literal.args[index].v.t)) literal.args[index].v
+		return switch (TypeTools.follow(field.type)) {
+			case TFun(places, _):
+				var dynamicNames:Array<String> = [];
+				for (index in 0...args.length) {
+					if (index < places.length) {
+						findDynamicParameters(places[index].t, args[index].t, dynamicNames);
+					}
+				}
+				dynamicNames.length == 0 ? [] : argumentParameters(TypeTools.applyTypeParameters(field.type, field.params, [
+					for (parameter in field.params)
+						dynamicNames.contains(TypeTools.toString(parameter.t)) ? TDynamic(null) : parameter.t
+				]), args);
+			case _: [];
+		}
+	}
+
+	/** Adds the names of the type parameters in `place` for which `given` has `Dynamic`. **/
+	static function findDynamicParameters(place:Type, given:Type, found:Array<String>):Void {
+		switch [place, TypeTools.follow(given)] {
+			case [TInst(_.get().kind => KTypeParameter(_), _), TDynamic(_)]:
+				found.push(TypeTools.toString(place));
+			case [TInst(owner, inner), TInst(givenOwner, givenInner)] if (inner.length > 0 && owner.toString() == givenOwner.toString()):
+				for (index in 0...inner.length) {
+					findDynamicParameters(inner[index], givenInner[index], found);
+				}
+			case [
+				TType(_.toString() => "Iterable", [item]),
+				TInst(_.toString() => "Array" | "haxe.ds.List", [givenItem])
+			]:
+				findDynamicParameters(item, givenItem, found);
+			case _:
+		}
+	}
+
+	static function literalParameters(place:Type, value:TypedExpr):Array<TVar> {
+		return switch (value.expr) {
+			case TParenthesis(inner) | TMeta(_, inner): literalParameters(place, inner);
+			// Haxe writes a cast to Dynamic when the place of a map value has no type yet.
+			case TCast(inner, null): literalParameters(isDynamicType(value.t) ? value.t : place, inner);
+			case TFunction(literal):
+				switch (TypeTools.follow(place)) {
+					case TFun(places, result): [
+							for (index in 0...literal.args.length)
+								if (index < places.length && isDynamicType(places[index].t) && isOperatorType(literal.args[index].v.t)) literal.args[index].v
+						].concat(returnedParameters(result, literal.expr));
+					case TDynamic(_): [for (argument in literal.args) if (isOperatorType(argument.v.t)) argument.v].concat(returnedParameters(place,
+							literal.expr));
+					case _: [];
+				}
+			case TObjectDecl(fields) if (holdsFunction(value)): [
+					for (field in fields)
+						for (parameter in literalParameters(partOf(place, field.name), field.expr))
+							parameter
+				];
+			case TArrayDecl(items) if (holdsFunction(value)): [
+					for (item in items)
+						for (parameter in literalParameters(partOf(place, null), item))
+							parameter
 				];
 			case _: [];
 		}
 	}
 
-	static function functionLiteral(expr:TypedExpr):Null<TFunc> {
+	/** The type of a field, or of an item when `field` is null, in a literal for `place`. **/
+	static function partOf(place:Type, field:Null<String>):Type {
+		return switch (TypeTools.follow(place)) {
+			case TInst(_.toString() => "Array", [item]) if (field == null): item;
+			case TAnonymous(_.get().fields => fields) if (field != null):
+				Lambda.find(fields, declared -> declared.name == field)?.type ?? place;
+			case _: place;
+		}
+	}
+
+	/** True for a function literal, and for an array or a structure literal with one in it. **/
+	static function holdsFunction(expr:TypedExpr):Bool {
 		return switch (expr.expr) {
-			case TFunction(literal): literal;
-			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, null): functionLiteral(inner);
-			case _: null;
+			case TFunction(_): true;
+			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, null): holdsFunction(inner);
+			case TObjectDecl(fields): Lambda.exists(fields, field -> holdsFunction(field.expr));
+			case TArrayDecl(items): Lambda.exists(items, holdsFunction);
+			case _: false;
 		}
 	}
 

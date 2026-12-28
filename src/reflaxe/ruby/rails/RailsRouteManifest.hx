@@ -102,7 +102,8 @@ class RailsRouteManifest {
 		}
 		if (decl.kind == "rawRuby") {
 			out.opaque = true;
-			out.lineSha256 = haxe.crypto.Sha256.encode(decl.controller);
+			// `Sha256.encode` gives another digest for text outside ASCII.
+			out.lineSha256 = Sha256Hex.sha256Hex(haxe.io.Bytes.ofString(decl.controller));
 		}
 		if (decl.children.length > 0) {
 			var childModule = decl.kind == "concern" ? decl.moduleName : RailsRoutesEmitter.childModule(decl, module);

@@ -2,10 +2,11 @@ package catalog;
 
 import accounts.Owner;
 
-// RHX2016 at `mood`: the build macro of `Owner` reads this file, which does not
+// RHX2016 at `mood`: `ReadsOwner` leads to `Owner` before the model macro of this
+// class runs. The build macro of `Owner` then reads this file, which does not
 // say where `Mood` comes from.
 @:railsModel("items")
-class Item extends rails.active_record.Base<Item> {
+class Item extends rails.active_record.Base<Item> implements ReadsOwner {
 	@:railsColumn({primaryKey: true, dbType: "bigint"})
 	public var id:Int;
 

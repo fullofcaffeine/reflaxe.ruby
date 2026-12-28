@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "models": [
+    {
+      "haxe": "models.Author",
+      "ruby": "Author",
+      "table": "authors",
+      "columns": [
+        { "name": "id", "nullable": false },
+        { "name": "name", "nullable": false },
+        { "name": "pen_name", "nullable": false },
+        { "name": "score", "nullable": true }
+      ],
+      "associations": [
+        { "name": "books", "macro": "has_many", "nullable": false, "class": "Book" },
+        { "name": "notes", "macro": "has_many", "nullable": false, "class": "Note", "as": "subject" },
+        { "name": "shelves", "macro": "has_many", "nullable": false, "class": "Shelf" },
+        { "name": "first_book", "macro": "has_one", "nullable": true, "class": "Book", "foreign_key": "writer_id" },
+        { "name": "portrait", "macro": "has_one_attached" }
+      ]
+    },
+    {
+      "haxe": "models.Book",
+      "ruby": "Book",
+      "table": "volumes",
+      "columns": [
+        { "name": "title", "nullable": false },
+        { "name": "subtitle", "nullable": false },
+        { "name": "pages", "nullable": true },
+        { "name": "author_id", "nullable": true },
+        { "name": "editor_id", "nullable": true },
+        { "name": "writer_id", "nullable": true }
+      ],
+      "associations": [
+        { "name": "author", "macro": "belongs_to", "nullable": false, "class": "Author" },
+        { "name": "editor", "macro": "belongs_to", "nullable": false, "class": "Shelf" },
+        { "name": "writer", "macro": "belongs_to", "nullable": true, "class": "Author", "foreign_key": "editor_id" },
+        { "name": "notes", "macro": "has_many", "nullable": false, "class": "Note" },
+        { "name": "chapters", "macro": "has_many", "nullable": false, "class": "Shelf" }
+      ]
+    },
+    {
+      "haxe": "models.Ghost",
+      "ruby": "Ghost",
+      "table": "ghosts",
+      "columns": [
+        { "name": "name", "nullable": false }
+      ],
+      "associations": []
+    },
+    {
+      "haxe": "models.Note",
+      "ruby": "Note",
+      "table": "notes",
+      "columns": [
+        { "name": "subject_id", "nullable": true },
+        { "name": "subject_type", "nullable": true }
+      ],
+      "associations": [
+        { "name": "subject", "macro": "belongs_to", "nullable": true, "polymorphic": true }
+      ]
+    },
+    {
+      "haxe": "models.Shelf",
+      "ruby": "Shelf",
+      "table": "shelves",
+      "columns": [
+        { "name": "label", "nullable": false }
+      ],
+      "associations": []
+    }
+  ]
+}

@@ -11,6 +11,7 @@ module Haxe
     end
     def self.parse(text)
       HXRuby.json_reject_lax_syntax(text)
+      text = HXRuby.json_replace_lone_surrogates(text)
       return JSON.parse(text, allow_duplicate_key: true, allow_comments: false)
     end
     def self.stringify(value, replacer = nil, space = nil)

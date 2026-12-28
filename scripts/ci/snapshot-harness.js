@@ -1047,6 +1047,14 @@ const cases = [
     files: ["app/lib/railshx/generated/stats/board_stats.rb", "app/views/boards/_card.html.erb", "app/views/boards/index.html.erb"],
   },
   {
+    // The list of the extern models that the task hxruby:models compares with the app.
+    // scripts/ci/rails-owned-models.js (test:rails-owned-models) runs the task.
+    name: "rails_owned_models",
+    sourceRoot: "test/fixtures/rails_owned_models/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: [".railshx/models.haxe.json"],
+  },
+  {
     // JSON responses and request bodies whose shape is a typedef. scripts/ci/rails-json.js
     // (test:rails-json) runs the output in Rails, and gives it to a Haxe client.
     name: "rails_json",
@@ -1166,6 +1174,14 @@ const cases = [
     sourceRoot: "test/fixtures/rails_mailer_lifecycle/src_haxe",
     defines: ["reflaxe_ruby_rails"],
     files: ["app/mailers/alert_mailer.rb", "app/mailers/digest_mailer.rb", "test/generated/mailers/alert_mailer_haxe_test.rb"],
+  },
+  {
+    // Models that send a Turbo page refresh after a commit, and a page that
+    // listens to the same streams. test:turbo-streams runs both in Rails.
+    name: "rails_model_broadcasts",
+    sourceRoot: "test/fixtures/rails_model_broadcasts/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: ["app/models/card.rb", "app/models/comment.rb", "app/models/notice.rb", "app/views/boards/show.html.erb"],
   },
   {
     // The test helpers in Minitest and in RSpec, from one set of checks.

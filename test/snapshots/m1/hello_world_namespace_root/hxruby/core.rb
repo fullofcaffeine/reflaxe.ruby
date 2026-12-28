@@ -128,6 +128,11 @@ module HXRuby
     (?: / | " [^"\\]*+ (?: \\["\\/bfnrtu] [^"\\]*+ )*+ \\ )
   }x
 
+  # One escape of a JSON text. `lone` is half of a surrogate pair without its
+  # other half. The last branch takes the second backslash of an escaped
+  # backslash, so the text `\\ud800` holds no such escape.
+  JSON_ESCAPE = /\\(?:u[dD][89abAB]\h{2}\\u[dD][c-fC-F]\h{2}|(?<lone>u[dD][89a-fA-F]\h{2})|.)/mn
+
   # The parts of a Haxe pattern that Ruby can read in another way: an escape, a
   # whole character class, the opening of a group, or one of `( ) | ^ $ #`.
   REGEXP_TOKEN = /
@@ -381,6 +386,25 @@ module HXRuby
 
     offset = match.end(0) - 1
     raise JSON::ParserError, "unexpected #{source[offset] == "/" ? "comment" : "escape"} at byte #{offset}"
+  end
+
+  # Writes U+FFFD, the replacement character, for each half of a surrogate pair
+  # that stands alone. JavaScript sends such a half when
+  # it cuts a text inside an emoji. A Ruby String cannot hold one: json 3 raises
+  # an error for the document, and json 2 returns a String that is not valid.
+  def json_replace_lone_surrogates(text)
+    return text unless text.is_a?(String)
+
+    bytes_ready = text.encoding == Encoding::UTF_8 || text.encoding == Encoding::BINARY
+    source = (bytes_ready ? text : text.encode(Encoding::UTF_8)).b
+    # Only the left-to-right scan can tell an escaped backslash from the
+    # start of a pair. Skip that scan when there are no candidate escapes.
+    return text unless source.match?(/\\u[dD][89a-fA-F]/n)
+
+    replaced = source.gsub(JSON_ESCAPE) { |escape| $~[:lone] ? "\\ufffd" : escape }
+    return text if bytes_ready && replaced == source
+
+    replaced.force_encoding(Encoding::UTF_8)
   end
 
   def parse_int(value)

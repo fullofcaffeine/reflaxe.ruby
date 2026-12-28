@@ -56,6 +56,7 @@ for (const remoteOwner of [
   "Test shards on Ruby 3.3/3.4/4.0",
   "Interpreter-vs-Ruby differential",
   "RailsHx runtime integration",
+  "RailsHx migrations on SQLite, PostgreSQL, and MySQL",
   "RailsHx browser sentinel",
   "RailsHx production dogfood",
   "Release contracts",
@@ -89,8 +90,8 @@ assert(ids(documentation).size === 4, "documentation selected unrelated behavior
 
 // scripts/ci/release-contracts-check.js reads current prose: the safety prose
 // pins (README.md, SECURITY.md, SUPPORT.md, files under docs/, and
-// vendor/reflaxe/PATCHES.md), the em-dash style rule (README.md, prd.md, and
-// docs/**/*.md), the Rails and Prism versions that README.md, prd.md,
+// vendor/reflaxe/PATCHES.md), the em-dash style rule (README.md and
+// docs/**/*.md), the Rails and Prism versions that README.md,
 // SECURITY.md, SUPPORT.md, and docs/ state, and the workflow paths that
 // AGENTS.md and the current docs name. A change to any of these files alone
 // must select that shard. docs/ and README.md select it through the
@@ -101,7 +102,6 @@ for (const path of [
   "docs/getting-started.md",
   "docs/railshx-turbo-guide.md",
   "docs/reviews/2026-11-29-full-review.md",
-  "prd.md",
   "SECURITY.md",
   "SUPPORT.md",
   "AGENTS.md",
@@ -175,6 +175,17 @@ assert(
   !migrationParity.fullFallback && ids(migrationParity).has("rails-runtime") && !ids(migrationParity).has("examples"),
   "migration adoption parity gate lost its Rails runtime owner"
 );
+
+// The scenario table runs on three databases, and the migration lowering is
+// what it compares with hand-written Rails.
+for (const path of [
+  "scripts/ci/migration-database-parity.rb",
+  "test/fixtures/migration_database_parity/scenarios.rb",
+  "src/reflaxe/ruby/rails/RailsMigrationsCompiler.hx",
+]) {
+  const databases = selectForPaths(manifest, [path]);
+  assert(!databases.fullFallback && ids(databases).has("migration-databases"), `${path} lost its database owner`);
+}
 
 // `test:rails-runtime` runs the model contract smokes, so a change to one of
 // them needs no full fallback.

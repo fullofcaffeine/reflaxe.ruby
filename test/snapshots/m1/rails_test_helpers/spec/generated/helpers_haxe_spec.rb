@@ -20,6 +20,9 @@ RSpec.describe "HelpersHaxeSpec", type: :request do
   it "create and update take nested attributes" do
     self.nested_writes(RSpec::Expectations::ExpectationNotMetError)
   end
+  it "nested attributes have nested attributes" do
+    self.deeper_writes(RSpec::Expectations::ExpectationNotMetError)
+  end
   it "Rails refuses more nested records than the limit" do
     self.nested_limit(RSpec::Expectations::ExpectationNotMetError)
   end
@@ -92,11 +95,46 @@ RSpec.describe "HelpersHaxeSpec", type: :request do
     expect(Board.find(board.id).cover.color).to eq("red")
     names = ["Three", "Four"]
     changes = {"title" => "Plan B", "cardsAttributes" => names.map { |name| {"title" => name, "assignedTo" => name} }}
-    expect(Board.find(board.id).update(cards_attributes: changes["cardsAttributes"].map { |record| record.transform_keys({"assignedTo" => "assigned_to", "boardId" => "board_id"}) }, title: changes["title"], **(changes.key?("coverAttributes") ? {cover_attributes: changes["coverAttributes"].transform_keys({"boardId" => "board_id"})} : {}), **(changes.key?("createdAt") ? {created_at: changes["createdAt"]} : {}), **(changes.key?("id") ? {id: changes["id"]} : {}), **(changes.key?("updatedAt") ? {updated_at: changes["updatedAt"]} : {}))).to be_truthy
+    expect(Board.find(board.id).update(cards_attributes: changes["cardsAttributes"].map { |record| record.merge(record.slice("stepsAttributes").transform_values { |value| value.map { |record_2| record_2.transform_keys({"cardId" => "card_id", "doneBy" => "done_by"}) } }).transform_keys({"assignedTo" => "assigned_to", "boardId" => "board_id", "stepsAttributes" => "steps_attributes"}) }, title: changes["title"], **(changes.key?("coverAttributes") ? {cover_attributes: changes["coverAttributes"].transform_keys({"boardId" => "board_id"})} : {}), **(changes.key?("createdAt") ? {created_at: changes["createdAt"]} : {}), **(changes.key?("id") ? {id: changes["id"]} : {}), **(changes.key?("updatedAt") ? {updated_at: changes["updatedAt"]} : {}))).to be_truthy
     expect(Card.where(board_id: board.id).order(id: :asc).pluck(:title)).to eq(["Two", "Three", "Four"])
     expect(Card.order(id: :asc).last().assigned_to).to eq("Four")
     expect(Board.find(board.id).title).to eq("Plan B")
     expect { expect(Board.find(board.id).cover.color).to eq("blue") }.to raise_error(failure)
+  end
+  def deeper_writes(failure)
+    titles = ->(board) { Step.where(card: Card.where(board_id: board.id)).order(id: :asc).pluck(:title) }
+    board__hx1 = Board.create(title: "Plan", cards_attributes: [{title: "One", steps_attributes: [{title: "Draw", done_by: "Ada"}, {title: "Build"}]}])
+    expect(titles.call(board__hx1)).to eq(["Draw", "Build"])
+    expect(Step.find_by(title: "Draw").done_by).to eq("Ada")
+    steps = begin
+      g = []
+      name = "Test"
+      g.push({"title" => name, "doneBy" => name})
+      name__hx1 = "Ship"
+      g.push({"title" => name__hx1, "doneBy" => name__hx1})
+      g
+    end
+    rows = begin
+      g__hx1 = []
+      name__hx2 = "Two"
+      g__hx1.push({"title" => name__hx2, "assignedTo" => name__hx2, "stepsAttributes" => steps})
+      name__hx3 = "Three"
+      g__hx1.push({"title" => name__hx3, "assignedTo" => name__hx3, "stepsAttributes" => steps})
+      g__hx1
+    end
+    expect(board__hx1.update(cards_attributes: rows.map { |record| record.merge(record.slice("stepsAttributes").transform_values { |value| value.map { |record_2| record_2.transform_keys({"cardId" => "card_id", "doneBy" => "done_by"}) } }).transform_keys({"assignedTo" => "assigned_to", "boardId" => "board_id", "stepsAttributes" => "steps_attributes"}) })).to be_truthy
+    expect(titles.call(board__hx1)).to eq(["Draw", "Build", "Test", "Ship", "Test", "Ship"])
+    expect(Step.order(id: :asc).last().done_by).to eq("Ship")
+    expect(HXRuby.reflect_fields(steps[0])).to eq(["title", "doneBy"])
+    card = Card.where(board_id: board__hx1.id).order(id: :asc).first()
+    draw = Step.find_by(title: "Draw")
+    expect(board__hx1.update(cards_attributes: [{id: card.id, steps_attributes: [{id: draw.id, _destroy: true}]}])).to be_truthy
+    expect(titles.call(board__hx1)[0]).to eq("Build")
+    get((("/boards/" + HXRuby.stringify(board__hx1.id)) + "/edit"))
+    assert_select("input[name='board[cards_attributes][0][steps_attributes][0][title]'][value='Build']")
+    post("/boards", params: {"board" => {title: "Sent", cards_attributes: {"0" => {title: "Four", steps_attributes: {"0" => {title: "Pack"}}}}}})
+    expect(titles.call(Board.order(id: :asc).last())).to eq(["Pack"])
+    expect { expect(titles.call(board__hx1)).to eq([]) }.to raise_error(failure)
   end
   def nested_limit(failure)
     before = [Board.count(), Card.count()]

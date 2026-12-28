@@ -1,6 +1,7 @@
 package models;
 
 import rails.ActiveRecord.BelongsTo;
+import rails.ActiveRecord.HasMany;
 
 @:railsModel("cards")
 class Card extends rails.active_record.Base<Card> {
@@ -22,6 +23,10 @@ class Card extends rails.active_record.Base<Card> {
 
 	@:belongsTo({optional: true})
 	public var board:BelongsTo<Board>;
+
+	@:hasMany
+	@:acceptsNestedAttributes({allowDestroy: true, rejectIf: "allBlank"})
+	public var steps:HasMany<Step>;
 }
 
 @:railsEnum

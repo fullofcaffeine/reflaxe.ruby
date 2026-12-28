@@ -5,6 +5,9 @@
 				<%= card_form.text_field :title %>
 				<%= card_form.label :_destroy, "Remove" %>
 				<%= card_form.check_box :_destroy %>
+				<%= card_form.fields_for :steps do |step_form| %>
+					<%= step_form.text_field :title %>
+				<% end %>
 			<% end %>
 			<%= form.fields_for :cards, new_card do |card_form| %>
 				<%= card_form.text_field :title, placeholder: "New card" %>

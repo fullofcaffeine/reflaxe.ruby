@@ -5,6 +5,7 @@ import mailers.BoardMailer;
 import models.Board;
 import models.Card;
 import models.Cover;
+import models.Step;
 import rails.macros.ControllerDsl.*;
 import rails.action_view.Template;
 import rails.macros.ParamsMacro;
@@ -16,7 +17,7 @@ import views.EditBoardView;
 class BoardsController extends rails.action_controller.Base {
 	public function create():Void {
 		var board = Board.create(ParamsMacro.requirePermit(params(), Board.railsParamKey, [Board.f.title], {
-			cardsAttributes: [Card.f.title, Card.f.state],
+			cardsAttributes: [Card.f.title, Card.f.state, {stepsAttributes: [Step.f.title, Step.f.doneBy]}],
 			coverAttributes: [Cover.f.color]
 		}));
 		CountCardsJob.performLater(board.id);
@@ -37,7 +38,12 @@ class BoardsController extends rails.action_controller.Base {
 
 	public function update():Void {
 		Board.find(params().route("id")).update(ParamsMacro.requirePermit(params(), Board.railsParamKey, [Board.f.title], {
-			cardsAttributes: [Card.f.id, Card.f.title, "_destroy"],
+			cardsAttributes: [
+				Card.f.id,
+				Card.f.title,
+				"_destroy",
+				{stepsAttributes: [Step.f.id, Step.f.title, "_destroy"]}
+			],
 			coverAttributes: [Cover.f.color]
 		}));
 		session().delete(BoardKeys.recentTitles);

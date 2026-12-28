@@ -22,7 +22,8 @@ guide.
 | Rails supported line | `8.1` | Supported stable line | Canonical runtime tests cover Rails 8.1 across Ruby 3.3/3.4/4.0. Patch releases within the 8.1 line are accepted without a doctor warning. |
 | Rails runtime evidence | `8.1.4.1` | Exact locked lane | The committed reference lock and canonical runtime lanes exercise Rails `8.1.4.1` with SQLite. Rails 8.1 receives upstream security support through 2027-10-10. |
 | Canonical platform | Ubuntu 24.04, Linux `x86_64` | Verified | macOS, Windows, ARM, Alpine/musl, JRuby, and TruffleRuby are unverified rather than implied support. Doctor reports that distinction. |
-| Database runtime | SQLite | Verified | PostgreSQL and MySQL options have compile/snapshot evidence only. |
+| Database runtime | SQLite | Verified | All Rails runtime lanes use SQLite. |
+| Database migrations | PostgreSQL `17`, MySQL `8.4` | Verified for migrations only | `npm run test:migration-databases` compares generated migrations with hand-written Rails on both, with Rails `8.1.4.1` and Ruby 3.4; [the operation table](railshx-generator-workflows.md#postgresql-mysql-and-sqlite) lists what is proven and refused. Models, queries, and the rest of RailsHx are unverified there. MariaDB is unverified. |
 | Browser/client | Chromium via Playwright; importmap-rails, Propshaft, Turbo, Genes | Verified stable lane | Other browsers and asset/bundler stacks are unverified. |
 | Distribution | GitHub Releases | Supported channel | The checksum-verified Haxelib ZIP and `hxruby` gem asset are not published to the Haxelib or RubyGems.org registries. |
 
@@ -140,7 +141,7 @@ Retire each entry in one pull request before its end date. The steps are:
 5. In `test/support_matrix_test.rb`, update the Ruby branch list and the
    minimum-version cases.
 6. Update the Ruby rows and paragraphs in this document, `README.md` (text and
-   badge), `prd.md`, `docs/getting-started.md`,
+   badge), `docs/getting-started.md`,
    `docs/railshx-production-readiness.md`, and
    `docs/release-publication-workflow.md`.
 7. Keep `migrationParser.rubySyntaxVersion` at `3.3`. It is the Prism syntax
@@ -169,7 +170,7 @@ Node 24. Do it early enough to watch one release publish from the new pins.
    in `scripts/ci/gem-package-check.js`.
 6. In `test/support_matrix_test.rb`, update the Node.js cases.
 7. Update the Node.js and npm rows in this document, the toolchain table in
-   `docs/release-publication-workflow.md`, `README.md`, `prd.md`,
+   `docs/release-publication-workflow.md`, `README.md`,
    `docs/getting-started.md`, and `docs/railshx-production-readiness.md`.
 
 Add the next Node.js LTS line as a compatibility lane before the remaining line
@@ -290,10 +291,11 @@ Unsafe boundary policy is tracked in
 | Typed cache | `Rails.cache` with `CacheKey<T>`, `<cache key=${record}>` | `fetch`, `read`, `write`, `delete` and `exists` for values that survive `Marshal`, and cached parts of a view; `cached: true` for collections, `fetch_multi` and counters are outside it |
 | Typed JSON responses | `render({json: asJson(todo, TodoJson)})`, `RenderJson` | A structure from the columns, associations and methods of a record, with `includes` for lists, and warnings for a model or a value without a JSON form (strict define: `reflaxe_ruby_strict_json`); pagination and JSON:API are outside it |
 | Typed JSON request bodies | `jsonBody(OrderRequest)`, `BadRequest` | The JSON body as a value of a structure type: each value is checked, and a wrong one gives status 400 with its place. The rules of the app stay in the app |
+| Typed JSON client | `class TodoApi implements JsonApi`, `JsonFailure` | One declaration for each request of a Haxe browser client. The Ruby build compares it with the routes, the rendered type and the body type. Actions that render in another method, engines and raw route lines are not compared, and the browser does not check the answer |
 | Raw ERB template escape hatch | `@:railsAllowRawErb` | Implemented for migration/interop only |
 | Mixed Rails/RailsHx adoption sample | `examples/rails_interop_app` + `npm run test:rails-interop` | Initial compile/static smoke |
 | Existing Rails boundary adoption generator | `bin/rails generate hxruby:adopt` / `rake hxruby:gen:adopt` | Explicit service/template wrappers, source-backed service signature inference, source-backed extension contracts, Bundler gem inventory, and automatic strict YARD selection for gem constants |
-| Rails migration adoption review | `hxruby:adopt --migrations --from <file> --dry-run` | No-write, one-file compiler round trip for the closed `add_column :string` and named single-column `add_index` catalog. `npm run test:migration-adoption-parity` runs the originals and the compiler output on separate SQLite databases and compares schema, rows, versions, redo, and rollback for its fixtures; no other adapter |
+| Rails migration adoption review | `hxruby:adopt --migrations --from <file> --dry-run` | No-write, one-file compiler round trip for the closed `add_column :string` and named single-column `add_index` catalog. `npm run test:migration-adoption-parity` runs the originals and the compiler output on separate SQLite databases and compares schema, rows, versions, redo, and rollback for its fixtures; `npm run test:migration-databases` compares the adopted fixtures on PostgreSQL and MySQL too |
 | Rails migration ownership transfer | `hxruby:adopt --migrations --from <file> --transfer ...` / `--recover` | One reviewed migration from that catalog, bound to the four identity values of its dry-run report. Journaled commit of the Haxe source, generated Ruby, and manifest with crash recovery; `npm run test:migration-ownership-transfer` crashes the transfer at each step. Afterwards a compile that would change or drop the transferred migration stops with `RHX2025`, unless `-D railshx_rewrite_transferred_migration=<sha256>` accepts the reviewed new digest; `hxruby:clean` keeps it (`haxe_ruby-w7fn.2`). `--review-rewrite` compiles the current Haxe source without writing, compares the normalized operations of the recorded and new Ruby, runs the SQLite comparison when the bundle has Rails and sqlite3, and prints that define only for equal operations; `npm run test:migration-rewrite-review` (`haxe_ruby-w7fn.3`) |
 | Rails app install generator | `bin/rails generate hxruby:install` / `rake hxruby:gen:app` | Implemented with typed starter controller, HHX layout/page, Haxe-owned root route, client JS, CSS/importmap, `hxruby:start`, and the change-aware `bin/railshx-dev` / `hxruby:dev` loop (`hxruby:start:watch` alias retained) |
 | Route helper generator | `bin/rails generate hxruby:routes` / `rake hxruby:gen:routes` | Hardened for named Rails routes, nested/resource params, namespaces, member/collection routes, optional segments (also at the start of the path), globs, every HTTP verb, and mount-like rows; prints a line for each route that it skips (no name, `direct`, engine routes, `rails_*` names) |

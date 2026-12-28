@@ -14,6 +14,7 @@ class Todo < ApplicationRecord
   # haxe column priority: Priority
   # haxe column user_id: Int
   validates :notes, length: {maximum: 500}, allow_blank: true
+  broadcasts_refreshes_to :user
   before_validation :trim_text
   validate :check_title
   def trim_text()

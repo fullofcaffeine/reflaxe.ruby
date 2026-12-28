@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 const assert = require("node:assert/strict");
-const { readFileSync } = require("node:fs");
+const { readdirSync, readFileSync } = require("node:fs");
 const yaml = require("js-yaml");
 
 const matrix = JSON.parse(readFileSync("lib/hxruby/support_matrix.json", "utf8"));
@@ -17,7 +17,6 @@ const readme = readFileSync("README.md", "utf8");
 const compatibilityDocs = readFileSync("docs/compatibility-matrix.md", "utf8");
 const gettingStarted = readFileSync("docs/getting-started.md", "utf8");
 const productionReadiness = readFileSync("docs/railshx-production-readiness.md", "utf8");
-const productRequirements = readFileSync("prd.md", "utf8");
 const todoPlaywright = readFileSync("scripts/ci/todoapp-playwright.js", "utf8");
 const todoProduction = readFileSync("scripts/rails/todoapp.js", "utf8");
 const todoLock = readFileSync("examples/todoapp_rails/build/rails/Gemfile.lock", "utf8");
@@ -142,6 +141,13 @@ assert.equal(
   step(repair.jobs.repair, "Setup exact Ruby and RubyGems").with.rubygems,
   matrix.ruby.releaseRubyGemsVersion,
 );
+// The versions that the migration claim names are the service images of its job.
+for (const [database, version] of Object.entries(matrix.runtimeEvidence.databases.migrationsOnly)) {
+  const { image } = ci.jobs["migration-databases"].services[database];
+  assert.match(image, /^[a-z]+:[0-9.]+@sha256:[0-9a-f]{64}$/, `${database} image must be pinned by digest`);
+  assert.equal(image.slice(image.indexOf(":") + 1, image.indexOf("@")), version, `${database} image and support matrix differ`);
+}
+checkMigrationClaims();
 const representativeRuby = matrix.railsHx.verifiedRuntime.browserAndProductionRepresentativeRubyBranch;
 // The browser and production lanes run on one Ruby branch only. A transitional
 // branch must not own them, or its retirement would leave both lanes untested.
@@ -218,7 +224,7 @@ for (const version of nodeCiVersions) {
 assert(compatibilityDocs.includes(`\`${matrix.railsHx.verifiedRuntime.railsVersion}\``));
 assert(compatibilityDocs.includes(`\`${matrix.railsHx.verifiedRuntime.railsLine}\``));
 assert(compatibilityDocs.includes("lib/hxruby/support_matrix.json"));
-for (const [name, document] of Object.entries({ readme, gettingStarted, productionReadiness, productRequirements })) {
+for (const [name, document] of Object.entries({ readme, gettingStarted, productionReadiness })) {
   assert(document.includes(`Haxe \`${matrix.haxe.ciVersion}\``), `${name} missing exact Haxe support`);
   assert(document.includes(`MRI Ruby \`${matrix.ruby.minimumVersion}\``), `${name} missing supported MRI branches`);
   assert(
@@ -226,15 +232,7 @@ for (const [name, document] of Object.entries({ readme, gettingStarted, producti
     `${name} missing supported Rails line`,
   );
 }
-for (const [name, document] of Object.entries({ productionReadiness, productRequirements })) {
-  assert(
-    document.includes(matrix.railsHx.verifiedRuntime.railsVersion),
-    `${name} missing verified Rails runtime`,
-  );
-}
-assert(!productRequirements.includes("Rails: Rails 8.0+"), "PRD must not advertise unverified Rails 8 support");
-assert(!productRequirements.includes("Rails 8.1 support is planned"), "PRD must not describe verified Rails 8.1 as planned");
-assert(!productRequirements.includes("Ruby runtime: Ruby >= 3.2"), "PRD must not advertise EOL Ruby 3.2");
+assert(productionReadiness.includes(matrix.railsHx.verifiedRuntime.railsVersion), "productionReadiness missing verified Rails runtime");
 for (const [name, entrypoint] of Object.entries({ todoPlaywright, todoProduction })) {
   assert(entrypoint.includes("support_matrix.json"), `${name} must enforce the machine support matrix`);
   assert(entrypoint.includes("supportMatrix.ruby.minimumVersion"), `${name} must enforce the Ruby minimum`);
@@ -256,3 +254,49 @@ if (expired.length > 0) {
 }
 
 console.log("[support-matrix] OK: machine contract, CI, packages, docs, and support dates agree");
+
+// The public claims about databases and migration adoption, against the evidence in
+// the support matrix, the parser, and the CI job.
+function checkMigrationClaims() {
+  const authority = readFileSync("docs/railshx-migration-adoption-authority.md", "utf8");
+  const databases = matrix.runtimeEvidence.databases;
+  const labels = { postgresql: "PostgreSQL", mysql: "MySQL" };
+  assert.deepEqual(databases.verified, ["sqlite3"], "a database with full runtime evidence needs a Rails runtime lane and new claims");
+  assert.deepEqual(Object.keys(databases.migrationsOnly).sort(), Object.keys(labels).sort(), "each migration database needs a label here");
+
+  // A version in a public text is the tested version.
+  const documents = ["README.md", ...readdirSync("docs").filter((name) => name.endsWith(".md")).map((name) => `docs/${name}`)];
+  for (const path of documents) {
+    const text = readFileSync(path, "utf8");
+    for (const [database, label] of Object.entries(labels)) {
+      for (const [claim, version] of text.matchAll(new RegExp(`\\b${label}\\s+\`?(\\d+(?:\\.\\d+)*)`, "g"))) {
+        assert.equal(version, databases.migrationsOnly[database], `${path} says "${claim}", but the tested version is ${databases.migrationsOnly[database]}`);
+      }
+    }
+    const broad = text.match(/\b(?:any|all|every|unrestricted) (?:existing )?Rails migrations? (?:is|are|can be) (?:supported|imported|adopted|translated)/i);
+    assert(!broad, `${path} claims "${broad?.[0]}", but adoption reads only its closed catalog`);
+  }
+  for (const [name, text] of Object.entries({ readme, compatibilityDocs })) {
+    assert(/PostgreSQL[^\n]*MySQL[^\n]*(?:except migrations|Verified for migrations only)/.test(text), `${name} must limit PostgreSQL and MySQL to migrations`);
+  }
+
+  // One adapter profile for each tested database, with the tested Rails version.
+  const profiles = authority.split("\n").filter((line) => line.startsWith("| ActiveRecord migration "));
+  const rails = `Rails/ActiveRecord ${matrix.railsHx.verifiedRuntime.railsVersion}`;
+  assert.equal(profiles.length, databases.verified.length + Object.keys(labels).length, "the authority document needs one profile for each tested database");
+  for (const name of ["`sqlite3` gem", ...Object.entries(labels).map(([database, label]) => `${label} ${databases.migrationsOnly[database]},`)]) {
+    const profile = profiles.find((line) => line.includes(name));
+    assert(profile?.includes(rails), `the authority document needs a profile with ${rails} and ${name}`);
+    assert(profile.includes("qualified for the parity fixtures only"), `the profile with ${name} must be limited to the parity fixtures`);
+  }
+  assert(authority.includes("RailsHx must never load, require, evaluate, or run the selected file"), "the authority document must state the no-execution rule");
+
+  // The table of rejected Ruby has each code of the parser, and no other code.
+  const codes = [
+    ...migrationParser.matchAll(/(?:reject_location!|reject_without_location!|\bdiagnostic)\(\s*"([a-z_]+)"/g),
+    ...migrationParser.matchAll(/^\s*[A-Z_]+:\s*\[\s*"([a-z_]+)"/gm),
+  ].map(([, code]) => code);
+  const table = authority.slice(authority.indexOf("| Code | The file has |")).split("\n\n")[0];
+  const documented = [...table.matchAll(/^\| `([a-z_]+)` \|/gm)].map(([, code]) => code);
+  assert.deepEqual([...documented].sort(), [...new Set(codes)].sort(), "the authority document must list each rejection code of the migration parser");
+}

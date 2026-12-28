@@ -40,6 +40,7 @@ const allowedHelpers = new Set([
   "iterator",
   "json_prepare",
   "json_reject_lax_syntax",
+  "json_replace_lone_surrogates",
   "key_value_iterator",
   "map_string",
   "math_binary",

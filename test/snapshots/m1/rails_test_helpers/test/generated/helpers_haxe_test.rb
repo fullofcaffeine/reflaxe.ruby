@@ -19,6 +19,9 @@ class HelpersHaxeTest < ActionDispatch::IntegrationTest
   test "create and update take nested attributes" do
     self.nested_writes(Minitest::Assertion)
   end
+  test "nested attributes have nested attributes" do
+    self.deeper_writes(Minitest::Assertion)
+  end
   test "Rails refuses more nested records than the limit" do
     self.nested_limit(Minitest::Assertion)
   end
@@ -91,11 +94,46 @@ class HelpersHaxeTest < ActionDispatch::IntegrationTest
     assert_equal("red", Board.find(board.id).cover.color)
     names = ["Three", "Four"]
     changes = {"title" => "Plan B", "cardsAttributes" => names.map { |name| {"title" => name, "assignedTo" => name} }}
-    assert(Board.find(board.id).update(cards_attributes: changes["cardsAttributes"].map { |record| record.transform_keys({"assignedTo" => "assigned_to", "boardId" => "board_id"}) }, title: changes["title"], **(changes.key?("coverAttributes") ? {cover_attributes: changes["coverAttributes"].transform_keys({"boardId" => "board_id"})} : {}), **(changes.key?("createdAt") ? {created_at: changes["createdAt"]} : {}), **(changes.key?("id") ? {id: changes["id"]} : {}), **(changes.key?("updatedAt") ? {updated_at: changes["updatedAt"]} : {})))
+    assert(Board.find(board.id).update(cards_attributes: changes["cardsAttributes"].map { |record| record.merge(record.slice("stepsAttributes").transform_values { |value| value.map { |record_2| record_2.transform_keys({"cardId" => "card_id", "doneBy" => "done_by"}) } }).transform_keys({"assignedTo" => "assigned_to", "boardId" => "board_id", "stepsAttributes" => "steps_attributes"}) }, title: changes["title"], **(changes.key?("coverAttributes") ? {cover_attributes: changes["coverAttributes"].transform_keys({"boardId" => "board_id"})} : {}), **(changes.key?("createdAt") ? {created_at: changes["createdAt"]} : {}), **(changes.key?("id") ? {id: changes["id"]} : {}), **(changes.key?("updatedAt") ? {updated_at: changes["updatedAt"]} : {})))
     assert_equal(["Two", "Three", "Four"], Card.where(board_id: board.id).order(id: :asc).pluck(:title))
     assert_equal("Four", Card.order(id: :asc).last().assigned_to)
     assert_equal("Plan B", Board.find(board.id).title)
     assert_raises(failure) { assert_equal("blue", Board.find(board.id).cover.color) }
+  end
+  def deeper_writes(failure)
+    titles = ->(board) { Step.where(card: Card.where(board_id: board.id)).order(id: :asc).pluck(:title) }
+    board__hx1 = Board.create(title: "Plan", cards_attributes: [{title: "One", steps_attributes: [{title: "Draw", done_by: "Ada"}, {title: "Build"}]}])
+    assert_equal(["Draw", "Build"], titles.call(board__hx1))
+    assert_equal("Ada", Step.find_by(title: "Draw").done_by)
+    steps = begin
+      g = []
+      name = "Test"
+      g.push({"title" => name, "doneBy" => name})
+      name__hx1 = "Ship"
+      g.push({"title" => name__hx1, "doneBy" => name__hx1})
+      g
+    end
+    rows = begin
+      g__hx1 = []
+      name__hx2 = "Two"
+      g__hx1.push({"title" => name__hx2, "assignedTo" => name__hx2, "stepsAttributes" => steps})
+      name__hx3 = "Three"
+      g__hx1.push({"title" => name__hx3, "assignedTo" => name__hx3, "stepsAttributes" => steps})
+      g__hx1
+    end
+    assert(board__hx1.update(cards_attributes: rows.map { |record| record.merge(record.slice("stepsAttributes").transform_values { |value| value.map { |record_2| record_2.transform_keys({"cardId" => "card_id", "doneBy" => "done_by"}) } }).transform_keys({"assignedTo" => "assigned_to", "boardId" => "board_id", "stepsAttributes" => "steps_attributes"}) }))
+    assert_equal(["Draw", "Build", "Test", "Ship", "Test", "Ship"], titles.call(board__hx1))
+    assert_equal("Ship", Step.order(id: :asc).last().done_by)
+    assert_equal(["title", "doneBy"], HXRuby.reflect_fields(steps[0]))
+    card = Card.where(board_id: board__hx1.id).order(id: :asc).first()
+    draw = Step.find_by(title: "Draw")
+    assert(board__hx1.update(cards_attributes: [{id: card.id, steps_attributes: [{id: draw.id, _destroy: true}]}]))
+    assert_equal("Build", titles.call(board__hx1)[0])
+    get((("/boards/" + HXRuby.stringify(board__hx1.id)) + "/edit"))
+    assert_select("input[name='board[cards_attributes][0][steps_attributes][0][title]'][value='Build']")
+    post("/boards", params: {"board" => {title: "Sent", cards_attributes: {"0" => {title: "Four", steps_attributes: {"0" => {title: "Pack"}}}}}})
+    assert_equal(["Pack"], titles.call(Board.order(id: :asc).last()))
+    assert_raises(failure) { assert_equal([], titles.call(board__hx1)) }
   end
   def nested_limit(failure)
     before = [Board.count(), Card.count()]

@@ -21,7 +21,7 @@ if defined?(Rails::Generators::Base)
       class_option :models, type: :string, desc: "Schema model name(s) to generate, comma-separated"
       class_option :from, type: :string, default: "db/schema.rb", desc: "Schema file or selected migration file to inspect"
       class_option :allow_dynamic, type: :boolean, default: false, desc: "Allow review-marked Dynamic fields for unsupported DB column types"
-      class_option :migrations, type: :boolean, default: false, desc: "Discover migration history or dry-run one selected migration"
+      class_option :migrations, type: :boolean, default: false, desc: "List the migration files, or dry-run one selected migration"
       class_option :dry_run, type: :boolean, default: false, desc: "Render and compile one selected migration without application writes"
       class_option :transfer, type: :boolean, default: false, desc: "Move one reviewed migration to RailsHx ownership; needs the four values of its dry-run report"
       class_option :recover, type: :boolean, default: false, desc: "Complete or roll back an interrupted migration ownership transfer"

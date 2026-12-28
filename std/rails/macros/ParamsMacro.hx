@@ -58,11 +58,7 @@ class ParamsMacro {
 			}
 			validateFieldModels(root, rootModel, topLevelFieldInfos(permit));
 			var owner = rootClass(root);
-			for (spec in permit) {
-				if (spec.children != null) {
-					NestedAttributes.checkUse(owner, spec.name, [for (child in spec.children) {name: child.name, pos: child.pos}], spec.pos);
-				}
-			}
+			checkNested(owner, permit);
 			var permitted = permitCall(macro $params.requireParam($root), owner, permit);
 			// The macro knows the ModelKey<T> owner. Feed that type back as an expected
 			// `PermittedParams<T>` result so Haxe retains the Rails strong-params runtime
@@ -73,6 +69,21 @@ class ParamsMacro {
 			};
 		});
 	}
+
+	#if macro
+	/** Checks each list of nested attributes with the model that it belongs to, also inside another list. **/
+	static function checkNested(owner:Null<ClassType>, specs:Array<PermitSpec>):Void {
+		for (spec in specs) {
+			if (spec.children != null) {
+				NestedAttributes.checkUse(owner, spec.name, [for (child in spec.children) {name: child.name, pos: child.pos}], spec.pos);
+				var association = owner == null ? null : NestedAttributes.associationOf(owner, spec.name);
+				if (association != null) {
+					checkNested(QueryRefs.associationModel(association), spec.children);
+				}
+			}
+		}
+	}
+	#end
 
 	public static macro function mergeField(params:Expr, field:Expr, value:Expr):Expr {
 		return UserCode.expand(() -> {

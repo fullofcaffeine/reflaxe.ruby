@@ -104,6 +104,7 @@ class RubyReflectionReach {
 		"is_of_type",
 		"iterator",
 		"json_reject_lax_syntax",
+		"json_replace_lone_surrogates",
 		"key_value_iterator",
 		"math_binary",
 		"math_fceil",

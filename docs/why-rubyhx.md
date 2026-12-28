@@ -523,7 +523,7 @@ trimmed):
 class ChatRoomHooks {
 	static final stream:ChatRoomStream = "todoapp:chat";
 	static final target:DomId = TodoHooks.chatListId;
-	static final ready:Selector = "turbo-cable-stream-source[connected]";
+	static final ready:Selector = ".chat-panel turbo-cable-stream-source[connected]";
 }
 ```
 
@@ -551,7 +551,7 @@ Turbo::StreamsChannel.broadcast_prepend_to("todoapp:chat", target: "railshx-chat
 ```
 
 ```javascript
-page.locator("turbo-cable-stream-source[connected]")
+page.locator(".chat-panel turbo-cable-stream-source[connected]")
 ```
 
 | Concern | Rails + TypeScript (general knowledge) | RailsHx + Genes | Evidence |
@@ -864,8 +864,9 @@ facts.
   parentheses, and `# haxe column` comments in models.
 - **Verified platform.** CI verifies Ubuntu 24.04 on x86_64, MRI Ruby 3.3,
   3.4, and 4.0, Rails 8.1.4.1, SQLite, and Chromium. Development on macOS
-  works in practice, but no CI lane proves it. Windows, ARM Linux, PostgreSQL,
-  and MySQL at run time are unverified. See the
+  works in practice, but no CI lane proves it. Migrations are also verified on
+  PostgreSQL 17 and MySQL 8.4; the rest of RailsHx is unverified on them.
+  Windows and ARM Linux are unverified. See the
   [Compatibility Matrix](compatibility-matrix.md).
 - **Haxe version.** Haxe `4.3.7` only. Haxe 5 is not supported, and there is
   no published plan for it.

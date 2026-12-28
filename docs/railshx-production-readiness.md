@@ -57,7 +57,7 @@ dependency-closure clarification was implemented and confirmed by exact-SHA
 canonical CI in RHX-1.0-010. See the current addendum in
 [RubyHx/RailsHx Stable 1.0 Readiness Review](reviews/rubyhx-railshx-1.0-readiness-review.md)
 and its reproducible prompt in
-[RubyHx/RailsHx GPT 5.6 Pro 1.0 Review](rubyhx-railshx-gpt56-1.0-review.md).
+[RubyHx/RailsHx GPT 5.6 Pro 1.0 Review](reviews/rubyhx-railshx-gpt56-1.0-review.md).
 The release policy records `approvedStableMajors: [1]`; later stable majors
 still require separate approval and regression evidence. The exact-tested-SHA
 canonical workflow passed all required jobs and published immutable
@@ -295,8 +295,15 @@ bytes, and `hxruby:clean` keeps the migration.
 the current Haxe source without an application write, compares the
 normalized operations of the recorded and the new Ruby, and prints the define
 only when they are equal; the SQLite parity gate runs its database comparison
-with the reference bundle. It does not prove adapter parity or behavior on
-the real schema and data.
+with the reference bundle. It does not prove behavior on another database or
+on the real schema and data.
+
+`npm run test:migration-databases` owns adapter parity (`haxe_ruby-zsf.9`). It
+runs one scenario table, and the adopted migrations above, on SQLite,
+PostgreSQL 17, and MySQL 8.4, and compares generated Ruby with hand-written
+Rails. It is a CI job with two service containers that the release needs. It
+qualifies migrations only; see
+[the operation table](railshx-generator-workflows.md#postgresql-mysql-and-sqlite).
 
 Snapshot tests are the primary RailsHx compiler-output contract. A production
 surface should have committed snapshots for the generated Ruby/Rails artifacts

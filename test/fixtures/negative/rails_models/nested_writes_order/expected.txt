@@ -1,0 +1,26 @@
+compile fails
+Main.hx:71: characters 3-53 : Could not find a suitable overload, reasons follow
+Main.hx:71: characters 3-53 : Overload resolution failed for (attrs : { ?title : Null<String>, ?cardsAttributes : Null<Array<{ ?stepsAttributes : Null<Array<{ ?id : Null<Int>, ?doneBy : Null<String>, ?cardId : Null<Int>, ?_destroy : Null<Bool> }>>, ?state : Null<CardState>, ?ownerId : Null<Int>, ?ownerAttributes : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?id : Null<Int>, ?boardId : Null<Int> }>> }) -> Board
+Main.hx:71: characters 36-42 : { doneBy : String } has extra field doneBy
+Main.hx:71: characters 36-42 : ... For function argument 'attrs'
+Main.hx:71: characters 3-53 : Overload resolution failed for (attrs : rails.action_controller.PermittedModelParams<Board>) -> Board
+Main.hx:71: characters 16-52 : { cardsAttributes : Array<{ doneBy : String }> } should be rails.action_controller.PermittedModelParams<Board>
+Main.hx:71: characters 16-52 : ... For function argument 'attrs'
+Main.hx:71: characters 3-53 : End of overload failure reasons
+Main.hx:75: characters 3-73 : Could not find a suitable overload, reasons follow
+Main.hx:75: characters 3-73 : Overload resolution failed for (attrs : { ?title : Null<String>, ?cardsAttributes : Null<Array<{ ?stepsAttributes : Null<Array<{ ?id : Null<Int>, ?doneBy : Null<String>, ?cardId : Null<Int>, ?_destroy : Null<Bool> }>>, ?state : Null<CardState>, ?ownerId : Null<Int>, ?ownerAttributes : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?id : Null<Int>, ?boardId : Null<Int> }>> }) -> Board
+Main.hx:75: characters 54-62 : { _destroy : Bool } has extra field _destroy
+Main.hx:75: characters 54-62 : ... For function argument 'attrs'
+Main.hx:75: characters 3-73 : Overload resolution failed for (attrs : rails.action_controller.PermittedModelParams<Board>) -> Board
+Main.hx:75: characters 16-72 : { cardsAttributes : Array<{ ownerAttributes : { _destroy : Bool } }> } should be rails.action_controller.PermittedModelParams<Board>
+Main.hx:75: characters 16-72 : ... For function argument 'attrs'
+Main.hx:75: characters 3-73 : End of overload failure reasons
+Main.hx:79: characters 3-71 : Could not find a suitable overload, reasons follow
+Main.hx:79: characters 3-71 : Overload resolution failed for (attrs : { ?title : Null<String>, ?cardsAttributes : Null<Array<{ ?stepsAttributes : Null<Array<{ ?id : Null<Int>, ?doneBy : Null<String>, ?cardId : Null<Int>, ?_destroy : Null<Bool> }>>, ?state : Null<CardState>, ?ownerId : Null<Int>, ?ownerAttributes : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?id : Null<Int>, ?boardId : Null<Int> }>> }) -> Board
+Main.hx:79: characters 53-67 : Array<{ name : String }> should be Null<{ ?name : Null<String>, ?id : Null<Int> }>
+Main.hx:79: characters 53-67 : ... Array<{ name : String }> has no field id
+Main.hx:79: characters 53-67 : ... For function argument 'attrs'
+Main.hx:79: characters 3-71 : Overload resolution failed for (attrs : rails.action_controller.PermittedModelParams<Board>) -> Board
+Main.hx:79: characters 16-70 : { cardsAttributes : Array<{ ownerAttributes : Array<{ name : String }> }> } should be rails.action_controller.PermittedModelParams<Board>
+Main.hx:79: characters 16-70 : ... For function argument 'attrs'
+Main.hx:79: characters 3-71 : End of overload failure reasons

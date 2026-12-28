@@ -93,6 +93,45 @@ for (const escapeName of [
   }
 }
 
+// Each migration operation or option that takes SQL text from the author, read from
+// its declaration, so a new one cannot stay out of the audit.
+const migrationApi = readFileSync(join(root, "std", "rails", "migration", "MigrationOperation.hx"), "utf8");
+const sqlParameter = /\b(?:sql|rollback|up|down|expression|where)\s*:\s*String\b/;
+const sqlOperations = [...migrationApi.matchAll(/^\t([A-Z]\w+)\(([^;]*)\);/gm)]
+  .filter(([, , parameters]) => sqlParameter.test(parameters))
+  .map(([, name]) => name);
+const sqlOptionTypes = [...migrationApi.matchAll(/^typedef (\w+) = \{([\s\S]*?)^\}/gm)]
+  .filter(([, , fields]) => sqlParameter.test(fields))
+  .map(([, name]) => name);
+for (const operation of ["ExecuteSql", "DataMigration", "AddCheckConstraint"]) {
+  if (!sqlOperations.includes(operation)) {
+    fail(`MigrationOperation.hx: ${operation} was not found as an operation with SQL text. Update this check with the declaration.`);
+  }
+}
+const migrationRows = audit.split("\n").filter((line) => /^\| Migration (SQL statements|constraint expressions) \|/.test(line)).join("\n");
+for (const operation of sqlOperations) {
+  if (!migrationRows.includes(`\`${operation}\``) && !migrationRows.includes(`\`${operation}(`)) {
+    fail(`Escape hatch audit must list the migration operation ${operation} with the SQL inputs of migrations.`);
+  }
+}
+// The public place of each option type that has SQL text.
+const sqlOptionPlaces = {
+  ExclusionConstraintOptions: "`where` of an exclusion constraint",
+  ChangeTableCheckConstraint: "`checkConstraints`",
+  ChangeTableExclusionConstraint: "`exclusionConstraints`",
+};
+for (const type of sqlOptionTypes) {
+  if (!sqlOptionPlaces[type] || !migrationRows.includes(sqlOptionPlaces[type])) {
+    fail(`Escape hatch audit must list the SQL text of ${type}, and sqlOptionPlaces in this check must name its place.`);
+  }
+}
+for (const file of hxFiles([join(root, "examples")])) {
+  const used = readFileSync(file, "utf8").match(/\b(?:ExecuteSql|DataMigration)\s*\(/);
+  if (used) {
+    fail(`${relativePath(file)} uses ${used[0]}...). The audit says that no example does; use a typed operation or Backfill.`);
+  }
+}
+
 function hxFiles(roots) {
   const out = [];
   for (const rootDir of roots) {

@@ -302,9 +302,28 @@ function find(name, label) {
 }
 
 async function check(server, state, item) {
+  let problem = await answerProblem(server, item, 0);
+  // Haxe 4.3 mixes up two files in a request: when a macro file has an expression
+  // at the character offset of the cursor, completion in the other file loses the
+  // expected type. Then each edit of a macro can fail a correct request. An error
+  // of RailsHx does not depend on the offset, so it is still there after a move.
+  if (problem != null && item.at != null && (await answerProblem(server, item, 60)) == null) {
+    console.log(`[editor-requests] ${server.name}: "${item.label}" has no answer only at one offset (a fault of Haxe).`);
+    problem = null;
+  }
+  if (problem != null) {
+    failures += 1;
+    console.error(`[editor-requests] ${server.name}${state && `, ${state}`}: ${item.label} (${item.file}): ${problem}`.slice(0, 1500));
+  }
+}
+
+// Sends the request with `blankLines` more lines at the top of the file. Gives what is wrong with the answer, or null.
+async function answerProblem(server, item, blankLines) {
   const file = join(server.build.src, item.file);
   const saved = readFileSync(file, "utf8");
-  const text = item.before == null ? saved : replaceOnce(saved, item.before, `${item.at.replace("|", "")}\n${item.before}`);
+  const written = item.before == null ? saved : replaceOnce(saved, item.before, `${item.at.replace("|", "")}\n${item.before}`);
+  const text = "\n".repeat(blankLines) + written;
+  const unsaved = text !== saved;
   const [head, tail] = item.at?.split("|") ?? ["", ""];
   const index = text.indexOf(head + tail);
   if (index < 0) throw new Error(`${item.file} does not contain ${head + tail}; the request "${item.label}" is wrong.`);
@@ -312,19 +331,15 @@ async function check(server, state, item) {
     file,
     // Haxe counts characters, and JavaScript counts UTF-16 units.
     ...(item.at == null ? {} : { offset: [...text.slice(0, index + head.length)].length, wasAutoTriggered: true }),
-    ...(item.before == null ? {} : { contents: text }),
+    ...(unsaved ? { contents: text } : {}),
     ...(item.method === "references" ? { kind: "withBaseAndDescendants" } : {}),
   };
   // An editor does this when the user types. Haxe reads the saved file otherwise.
-  if (item.before != null) await invalidate(server, item.file);
+  if (unsaved) await invalidate(server, item.file);
   const started = Date.now();
   const output = await send(server, ["-D", "display-details", "--no-output"], { method: `display/${item.method}`, params });
   times.push(Date.now() - started);
-  const problem = problemOf(item, output, server.build.src);
-  if (problem != null) {
-    failures += 1;
-    console.error(`[editor-requests] ${server.name}${state && `, ${state}`}: ${item.label} (${item.file}): ${problem}`.slice(0, 1500));
-  }
+  return problemOf(item, output, server.build.src);
 }
 
 // What is wrong with the answer, or null.

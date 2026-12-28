@@ -1175,6 +1175,14 @@
       "reason": "Build-macro helper for the association options counterCache, touch, primaryKey, polymorphic, and as: checks the literal, the association kinds that Rails accepts it on, and the combinations that have no meaning."
     },
     {
+      "id": "std.rails.model_broadcasts",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/ModelBroadcasts.hx",
+      "surface": "rails.macros.ModelBroadcasts",
+      "reason": "Checks and lowers @:broadcastsRefreshes to the broadcasts_refreshes macros of turbo-rails."
+    },
+    {
       "id": "std.rails.macros_nested_attributes",
       "owner": "std",
       "status": "implemented",
@@ -1693,6 +1701,14 @@
       "path": "std/rails/macros/JobMacro.hx",
       "surface": "rails.macros.JobMacro",
       "reason": "Build macro for railsJob classes that injects typed performLater/performNow enqueue helpers from the perform signature."
+    },
+    {
+      "id": "std.rails.json_api_macro",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/JsonApiMacro.hx",
+      "surface": "rails.macros.JsonApiMacro",
+      "reason": "Build macro of JsonApi: a request for each function in the browser build, and a declaration to compare in the Ruby build."
     },
     {
       "id": "std.rails.json_values",
@@ -2373,6 +2389,30 @@
       "path": "std/rails/routing/HttpVerb.hx",
       "surface": "rails.routing.HttpVerb",
       "reason": "Typed HTTP verb token for Rails route declarations and match-style route APIs."
+    },
+    {
+      "id": "std.rails.routing_json_api",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/routing/JsonApi.hx",
+      "surface": "rails.routing.JsonApi",
+      "reason": "Typed declaration of the JSON requests that a Haxe browser client sends to the app."
+    },
+    {
+      "id": "std.rails.routing_json_failure",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/routing/JsonFailure.hx",
+      "surface": "rails.routing.JsonFailure",
+      "reason": "Browser value of a JsonApi request that the server answered with a status that is no success."
+    },
+    {
+      "id": "std.rails.routing_json_request",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/routing/JsonRequest.hx",
+      "surface": "rails.routing.JsonRequest",
+      "reason": "Browser code that the functions of a JsonApi call: fetch with the CSRF token of the page."
     },
     {
       "id": "std.rails.routing_resource_action",

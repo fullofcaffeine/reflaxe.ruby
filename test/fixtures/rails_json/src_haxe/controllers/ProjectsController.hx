@@ -40,6 +40,11 @@ class ProjectsController extends ApplicationController {
 		respond({id: project.id}, Status.created);
 	}
 
+	public function destroy():Void {
+		Project.find(params().route("id")).destroy();
+		head(Status.noContent);
+	}
+
 	public function rows():Void {
 		render({json: asJson(Project.order(Project.f.title.asc()).toArray(), ProjectRow)});
 	}

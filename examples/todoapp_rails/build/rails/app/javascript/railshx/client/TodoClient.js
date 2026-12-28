@@ -1,4 +1,5 @@
 import {TodoRules} from "railshx/shared/TodoRules"
+import {TodoApi} from "railshx/shared/TodoApi"
 import {Async} from "railshx/reflaxe/js/Async"
 import {Turbo} from "railshx/rails/turbo/Turbo"
 import {TextAreaComposer} from "railshx/rails/hotwire/TextAreaComposer"
@@ -15,6 +16,7 @@ class TodoClient {
 		});
 		Turbo.onSubmitStart(function (event) {
 			TodoClient.captureTodoSubmit(TodoClient.submittedForm(event));
+			TodoClient.endDraft(TodoClient.submittedForm(event));
 		});
 		Turbo.onSubmitEnd(function (event) {
 			TodoClient.announceSubmit(TodoClient.submittedForm(event), event.detail.success);
@@ -23,6 +25,7 @@ class TodoClient {
 			Turbo.addFetchRequestHeader(event, "X-RailsHx-Client", "todoapp");
 		});
 		window.document.addEventListener("input", TodoClient.checkTitle);
+		window.document.addEventListener("input", TodoClient.keepDraft);
 	}
 	static boot() {
 		TodoClient.bindEach("." + "todo-form", function (form) {
@@ -56,6 +59,19 @@ class TodoClient {
 			input.setCustomValidity((problem == null) ? "" : "Title " + problem);
 		};
 	}
+	static keepDraft(event) {
+		let value = event.target;
+		let field = (((value) instanceof HTMLElement)) ? value : null;
+		let form = (field == null) ? null : field.closest("form");
+		if (form != null) {
+			form.setAttribute("data-turbo-permanent", "");
+		};
+	}
+	static endDraft(form) {
+		if (form != null) {
+			form.removeAttribute("data-turbo-permanent");
+		};
+	}
 	static captureTodoSubmit(form) {
 		if (form != null && form.classList.contains("todo-form")) {
 			TodoClient.store("railshx.todo.just_added", "1");
@@ -70,7 +86,7 @@ class TodoClient {
 			TodoClient.take("railshx.todo.just_added");
 			TodoClient.take("railshx.todo.submit_scroll_y");
 		} else if (form.classList.contains("todo-form")) {
-			TodoClient.flash("Task added to open work");
+			TodoClient.announceTask();
 		} else if (form.getAttribute("data-railshx-session") == "true") {
 			TodoClient.flash("Session updated");
 		} else if (form.classList.contains("chat-form")) {
@@ -84,7 +100,7 @@ class TodoClient {
 			if (scroll != null) {
 				window.scrollTo(0, parseFloat(scroll));
 			};
-			TodoClient.flash("Task added to open work");
+			TodoClient.announceTask();
 		};
 		if (TodoClient.take("railshx.todo.session_changed") != null) {
 			TodoClient.flash("Session updated");
@@ -92,6 +108,12 @@ class TodoClient {
 		if (TodoClient.take("railshx.todo.chat_posted") != null) {
 			TodoClient.announceChat();
 		};
+	}
+	static announceTask() {
+		TodoClient.flash("Task added to open work");
+		TodoApi.open().then(function (todos) {
+			TodoClient.flash("Task added. Open tasks: " + todos.length);
+		});
 	}
 	static announceChat() {
 		TodoClient.flash("Room note posted");

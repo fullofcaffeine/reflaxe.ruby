@@ -12,6 +12,7 @@ import rails.turbo.Turbo;
 import rails.turbo.TurboSubmitEvent;
 import reflaxe.js.Async;
 import reflaxe.js.Async.await;
+import shared.TodoApi;
 import shared.TodoHooks;
 import shared.TodoRules;
 
@@ -20,14 +21,20 @@ import shared.TodoRules;
 // A form can finish as a Turbo Stream, or as a new page. For a new page, a
 // flag in the session storage tells the next page what to announce.
 class TodoClient {
+	static inline final PERMANENT = "data-turbo-permanent";
+
 	public static function main():Void {
 		boot();
 		Turbo.onLoad(_ -> boot());
-		Turbo.onSubmitStart(event -> captureTodoSubmit(submittedForm(event)));
+		Turbo.onSubmitStart(event -> {
+			captureTodoSubmit(submittedForm(event));
+			endDraft(submittedForm(event));
+		});
 		Turbo.onSubmitEnd(event -> announceSubmit(submittedForm(event), event.detail.success));
 		Turbo.onBeforeFetchRequest(event -> Turbo.addFetchRequestHeader(event, "X-RailsHx-Client", "todoapp"));
 		// On the document, because a Turbo Stream replaces the form.
 		Browser.document.addEventListener("input", checkTitle);
+		Browser.document.addEventListener("input", keepDraft);
 	}
 
 	static function boot():Void {
@@ -57,6 +64,23 @@ class TodoClient {
 		}
 	}
 
+	// A change on another open board refreshes this page. Turbo then leaves a form
+	// with this attribute as it is, so half-written text stays.
+	static function keepDraft(event:Event):Void {
+		var field = Std.downcast(event.target, Element);
+		var form = field == null ? null : field.closest("form");
+		if (form != null) {
+			form.setAttribute(PERMANENT, "");
+		}
+	}
+
+	// The answer to a sent form can be the same form with its errors.
+	static function endDraft(form:Null<Element>):Void {
+		if (form != null) {
+			form.removeAttribute(PERMANENT);
+		}
+	}
+
 	static function captureTodoSubmit(form:Null<Element>):Void {
 		if (form != null && form.classList.contains(TodoHooks.formClass)) {
 			store(TodoHooks.submitStorageKey, "1");
@@ -73,7 +97,7 @@ class TodoClient {
 			take(TodoHooks.submitStorageKey);
 			take(TodoHooks.submitScrollStorageKey);
 		} else if (form.classList.contains(TodoHooks.formClass)) {
-			flash("Task added to open work");
+			announceTask();
 		} else if (form.getAttribute(TodoHooks.sessionAttr) == "true") {
 			flash("Session updated");
 		} else if (form.classList.contains(TodoHooks.chatFormClass)) {
@@ -88,7 +112,7 @@ class TodoClient {
 			if (scroll != null) {
 				Browser.window.scrollTo(0, Std.parseFloat(scroll));
 			}
-			flash("Task added to open work");
+			announceTask();
 		}
 		if (take(TodoHooks.sessionStorageKey) != null) {
 			flash("Session updated");
@@ -96,6 +120,12 @@ class TodoClient {
 		if (take(TodoHooks.chatStorageKey) != null) {
 			announceChat();
 		}
+	}
+
+	// The second text needs an answer of the server, so the first one does not wait for it.
+	static function announceTask():Void {
+		flash("Task added to open work");
+		TodoApi.open().then(todos -> flash('Task added. Open tasks: ${todos.length}'));
 	}
 
 	static function announceChat():Void {
