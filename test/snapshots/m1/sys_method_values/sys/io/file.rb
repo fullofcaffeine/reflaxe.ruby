@@ -4,6 +4,7 @@ require "fileutils"
 class Sys
   module Io
     module File_
+      # One shared lambda per inline method used as a callback.
       GET_CONTENT = ->(path) { ::File.read(path) }
       SAVE_CONTENT = ->(path, content) { (::File.write(path, content); nil) }
       GET_BYTES = ->(path) do

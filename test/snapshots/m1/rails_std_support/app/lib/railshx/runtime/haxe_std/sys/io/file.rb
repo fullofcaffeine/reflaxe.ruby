@@ -4,6 +4,7 @@ require "fileutils"
 class Sys
   module Io
     module File_
+      # One shared lambda per inline method used as a callback.
       READ = ->(path, binary = true) do
         binary = true if binary.nil?
         Sys::Io::FileInput.new(::File.open(path, (binary ? "rb" : "r")))

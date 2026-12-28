@@ -14,6 +14,25 @@ import reflaxe.ruby.naming.RubyNaming;
 	the lambda on a module avoids capturing any caller or caching across apps.
 **/
 class RubySysCallbacks {
+	/**
+		The module must not occupy the Haxe type's constant. In 1.x,
+		Type.resolveEnum can return a plain module at the requested path,
+		including an abstract shell. Use the reserved-name suffix for both
+		facades, just as the ordinary Ruby naming rules already do for File.
+	**/
+	static function moduleName(owner:ClassType):String {
+		return owner.name + "_";
+	}
+
+	public static function modulePath(owner:ClassType):String {
+		return RubyNaming.modulePath(owner.pack).concat([moduleName(owner)]).join("::");
+	}
+
+	public static function declaration(owner:ClassType, body:Array<RubyStatement>):RubyStatement {
+		body.unshift(RubyComment("One shared lambda per inline method used as a callback."));
+		return RubyConstantScope.qualify(RubyModuleDecl(moduleName(owner), body));
+	}
+
 	static function constant(name:String):String {
 		return RubyNaming.toMethodName(name).toUpperCase();
 	}

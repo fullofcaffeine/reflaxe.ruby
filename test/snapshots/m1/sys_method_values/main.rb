@@ -19,9 +19,11 @@ class Main
   class << self
     attr_accessor :exists
   end
-  @exists = Sys::FileSystem::EXISTS
+  @exists = Sys::FileSystem_::EXISTS
   def self.main()
-    again = Sys::FileSystem::EXISTS
+    puts(HXRuby.stringify((Type.resolve_enum("sys.FileSystem") == nil)))
+    puts(HXRuby.stringify((Type.resolve_enum("sys.io.File") == nil)))
+    again = Sys::FileSystem_::EXISTS
     puts(HXRuby.stringify((Main.exists == again)))
     puts(HXRuby.stringify((Main.exists != again)))
     puts(HXRuby.stringify([Main.exists].include?(again)))
@@ -29,19 +31,19 @@ class Main
     puts(HXRuby.stringify(HXRuby.reflect_compare(Main.exists, again)))
     puts(HXRuby.stringify(HXRuby.reflect_compare_methods(Main.exists, again)))
     check = ->(path) { begin
-      nested = Sys::FileSystem::EXISTS
+      nested = Sys::FileSystem_::EXISTS
       return (nested.call(path) && Main.exists.call(path))
     end }
     dir = "sys_method_values.tmp"
     path__hx1 = (dir + "/a")
     other = (dir + "/b")
-    create = Sys::FileSystem::CREATE_DIRECTORY
-    is_dir = Sys::FileSystem::IS_DIRECTORY
-    absolute = Sys::FileSystem::ABSOLUTE_PATH
-    full = Sys::FileSystem::FULL_PATH
-    list = Sys::FileSystem::READ_DIRECTORY
-    stat = Sys::FileSystem::STAT
-    rename = Sys::FileSystem::RENAME
+    create = Sys::FileSystem_::CREATE_DIRECTORY
+    is_dir = Sys::FileSystem_::IS_DIRECTORY
+    absolute = Sys::FileSystem_::ABSOLUTE_PATH
+    full = Sys::FileSystem_::FULL_PATH
+    list = Sys::FileSystem_::READ_DIRECTORY
+    stat = Sys::FileSystem_::STAT
+    rename = Sys::FileSystem_::RENAME
     save = Sys::Io::File_::SAVE_CONTENT
     read = Sys::Io::File_::GET_CONTENT
     copy = Sys::Io::File_::COPY
@@ -77,8 +79,8 @@ class Main
     puts(HXRuby.stringify(input.read_byte()))
     input.close()
     puts(HXRuby.stringify(read.call(path__hx1)))
-    remove = Sys::FileSystem::DELETE_FILE
-    remove_dir = Sys::FileSystem::DELETE_DIRECTORY
+    remove = Sys::FileSystem_::DELETE_FILE
+    remove_dir = Sys::FileSystem_::DELETE_DIRECTORY
     remove.call(path__hx1)
     remove.call(other)
     remove_dir.call(dir)

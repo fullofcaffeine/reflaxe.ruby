@@ -7,6 +7,9 @@ class Main {
 	static final exists = FileSystem.exists;
 
 	static function main() {
+		// The module holding callbacks is not the Haxe type or an enum.
+		Sys.println(Type.resolveEnum("sys.FileSystem") == null);
+		Sys.println(Type.resolveEnum("sys.io.File") == null);
 		var again = FileSystem.exists;
 		Sys.println(exists == again);
 		Sys.println(exists != again);

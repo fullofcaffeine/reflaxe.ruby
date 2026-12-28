@@ -172,8 +172,10 @@ You can pass a method such as `sys.FileSystem.exists` or `sys.io.File.read`
 as a callback. For each method used this way the compiler emits one Ruby
 lambda in a module under `Sys`. Repeated reads share the same function, and
 default arguments still apply. Code that uses only direct calls needs no
-module. The facade itself has no Ruby class, so using it as a value or in a
-runtime type check gives a compile error.
+module. These modules use the names `Sys::FileSystem_` and `Sys::Io::File_`
+so that `Type.resolveEnum` still returns `null` for either Haxe facade.
+The facade itself has no Ruby class, so using it as a value or in a runtime
+type check gives a compile error.
 
 `FileSystem.isDirectory` of a path that does not exist throws, as `stat`,
 `readDirectory`, and `fullPath` do. The API of Haxe says so, and the Java and C#

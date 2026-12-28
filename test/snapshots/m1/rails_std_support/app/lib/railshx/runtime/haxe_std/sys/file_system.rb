@@ -2,7 +2,8 @@
 # Generated type shell for Ruby output.
 require "fileutils"
 class Sys
-  module FileSystem
+  module FileSystem_
+    # One shared lambda per inline method used as a callback.
     EXISTS = ->(path) { (::File.exist?(path) || ::File.symlink?(path)) }
     STAT = ->(path) do
       stat = ::File.stat(path)

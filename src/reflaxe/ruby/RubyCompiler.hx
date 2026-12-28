@@ -522,8 +522,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				return null;
 			setRubyOutputPathForClass(classType);
 			addRuntimeCoreRequireIfNeeded(requires, classType, before);
-			var name = RubyOutputLayout.ownedClassConstant(classType.pack, classType.name);
-			return typeShell(classType.pack, classType.name, RubyModuleDecl(name, body), requires);
+			return typeShell(classType.pack, classType.name, RubySysCallbacks.declaration(classType, body), requires);
 		}
 		if (buildContext.railsMode && shouldSuppressRailsRubyType(classType, varFields, funcFields)) {
 			return null;
@@ -7391,6 +7390,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function rubyClassConstantPath(classType:ClassType):String {
+		if (RubyErasedTypes.isSysFacade(classType))
+			return RubySysCallbacks.modulePath(classType);
 		if (activeBuildContext.usesRailsNativeLayout() && hasMeta(classType.meta, ":railsCableConnection")) {
 			return "ApplicationCable::Connection";
 		}

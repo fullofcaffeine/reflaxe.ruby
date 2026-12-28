@@ -13,8 +13,8 @@ module Services
       {instance: [], static: ["average", "countedYear", "describe", "firstLarge", "hasContent", "initialAndLength", "isCount", "rootOfNegative", "stockByName", "summarize", "totalFromJson"]}
     end
     def self.has_content(path)
-      exists = Sys::FileSystem::EXISTS
-      stat = Sys::FileSystem::STAT
+      exists = Sys::FileSystem_::EXISTS
+      stat = Sys::FileSystem_::STAT
       read = Sys::Io::File_::READ
       if ((!exists.call(path)) || (HXRuby.value_field(stat.call(path), "size") == 0))
         return false
