@@ -75,8 +75,7 @@
       "script": "test:full-stack-shared-behavior",
       "sensitivity": "sensitive",
       "shard": "ruby-compiler",
-      "reason": "Executes the generated Ruby (run.rb) under both profiles.",
-      "uses": "todoapp build directory"
+      "reason": "Executes the generated Ruby (run.rb) under both profiles."
     },
     {
       "script": "test:profile-resolver",
@@ -620,8 +619,7 @@
       "script": "test:todoapp-rails",
       "sensitivity": "sensitive",
       "shard": "ruby-rails",
-      "reason": "Runs the Ruby rake compile task, which adds a hint to a real compiler error.",
-      "uses": "todoapp build directory"
+      "reason": "Runs the Ruby rake compile task, which adds a hint to a real compiler error."
     },
     {
       "script": "test:haxe-playwright",
@@ -633,8 +631,8 @@
       "script": "test:rails-integration",
       "sensitivity": "sensitive",
       "shard": "ruby-rails",
-      "reason": "Syntax-checks the materialized todoapp; boots it when the bundle is present.",
-      "uses": "todoapp build directory"
+      "reason": "Rebuilds the todoapp, including the Gemfile other lanes read. Checks Ruby syntax and boots Rails when the bundle is present.",
+      "alone": true
     },
     {
       "script": "test:rails-interop",

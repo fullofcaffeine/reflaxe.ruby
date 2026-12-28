@@ -20,8 +20,8 @@
  * failing lane stops the shard with that lane's exit code. In CI a shard with
  * `jobs` in the manifest runs that many lanes at a time. It then runs every lane
  * also after a failure, and prints the output of a lane in one piece. Lanes with
- * `alone` run first, one after another. Lanes with the same `uses`, and a lane
- * and its `requires`, never run together and keep their order.
+ * `alone` run first, one after another. The remaining lanes with the same
+ * `uses` keep their order. Every prerequisite runs before its dependent lane.
  *
  * Usage:
  *   node scripts/ci/run-test-shard.js --shard <id>      run one shard
@@ -119,8 +119,10 @@ function validateManifest(manifest, packageJson) {
     for (const required of lane?.requires ?? []) {
       const requiredLane = lanes.find((candidate) => candidate?.script === required);
       if (!requiredLane) errors.push(`lane ${lane.script} requires unknown lane ${required}`);
+      else if (required === lane.script) errors.push(`lane ${lane.script} requires itself`);
       else if (requiredLane.shard !== lane.shard) errors.push(`lane ${lane.script} requires ${required}, which runs in shard ${requiredLane.shard} instead of ${lane.shard}`);
       else if (position.get(required) > position.get(lane.script)) errors.push(`lane ${lane.script} requires ${required}, which runs after it`);
+      else if (lane.alone && !requiredLane.alone) errors.push(`lane ${lane.script} runs alone, so its prerequisite ${required} must also run alone`);
     }
   }
   for (const shard of shards) {

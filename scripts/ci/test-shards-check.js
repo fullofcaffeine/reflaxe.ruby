@@ -14,8 +14,8 @@
  *      GitHub's rules, runs each shard on the Ruby lines its coverage names:
  *      every support-matrix CI branch, or one primary branch.
  *   3. The `test` job runs each leg through scripts/ci/run-test-shard.js.
- *   4. The runner stops at the first failing lane with that lane's exit code,
- *      and refuses to run anything when the manifest and `npm test` differ.
+ *   4. A serial run stops at the first failure. A parallel run finishes all
+ *      lanes. Both report failure and refuse a manifest that differs from `npm test`.
  */
 
 const assert = require("node:assert/strict");
@@ -127,6 +127,10 @@ assert.deepEqual(planned.chains.map((chain) => chain.map((lane) => lane.script))
 for (const shard of manifest.shards) {
   const lanes = manifest.lanes.filter((lane) => lane.shard === shard.id);
   const plan = planLanes(lanes);
+  if (shard.id === "ruby-rails") {
+    assert(plan.alone.some((lane) => lane.script === "test:rails-integration"),
+      "the todoapp materializer must finish before parallel Bundler and small-app lanes read its Gemfile");
+  }
   assert.deepEqual([...plan.alone, ...plan.chains.flat()].map((lane) => lane.script).sort(), lanes.map((lane) => lane.script).sort(), `the plan of ${shard.id} must hold each lane once`);
 }
 {
@@ -174,6 +178,16 @@ for (const shard of manifest.shards) {
   const required = split.lanes.find((lane) => lane.script === withRequires.requires[0]);
   required.shard = split.shards.find((shard) => shard.id !== required.shard && shard.rubyCoverage === "every-ci-branch").id;
   expectErrors("required lane in another shard", split, packageJson, /requires .* which runs in shard/);
+
+  const self = clone(manifest);
+  self.lanes[0].requires = [self.lanes[0].script];
+  expectErrors("self dependency", self, packageJson, /requires itself/);
+
+  const inverted = clone(manifest);
+  const dependent = inverted.lanes.find((lane) => lane.script === withRequires.script);
+  dependent.alone = true;
+  delete inverted.lanes.find((lane) => lane.script === dependent.requires[0]).alone;
+  expectErrors("parallel prerequisite of a serial lane", inverted, packageJson, /must also run alone/);
 
   const emptyShard = clone(manifest);
   emptyShard.shards.push({ id: "empty", rubyCoverage: "every-ci-branch", description: "fixture" });

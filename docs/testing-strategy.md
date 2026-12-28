@@ -266,8 +266,10 @@ In CI, a shard with `jobs` in the manifest runs that many lanes at a time.
 failure, and the runner prints the output of a lane in one piece when it ends.
 Two fields of a lane keep this reliable:
 
-- `alone`: the lane measures time, starts several compilers itself, or builds a
-  package. These lanes run first, one after another.
+- `alone` lanes run first, one after another. Use this for timing, compiler
+  pools, packaging, or rebuilding shared inputs. For example,
+  `test:rails-integration` rewrites the todoapp Gemfile before other lanes read
+  it. Any prerequisite of an `alone` lane must also run alone.
 - `uses`: the lane writes a directory that other lanes write too. Lanes with the
   same value never run together.
 
@@ -275,7 +277,8 @@ A new lane needs neither when it writes only to its own directory below
 `test/.generated` or to a temporary directory.
 
 A lane that reads what an earlier lane wrote declares it with `requires`, and
-both must be in the same shard: `test:public-install-official:reuse` installs the ZIP that
+the prerequisite must appear earlier in the same shard. For example,
+`test:public-install-official:reuse` installs the ZIP that
 `test:haxelib-package` built. A shard on a fresh runner sees only the files of
 its own lanes, so a new dependency between lanes needs the same declaration.
 
