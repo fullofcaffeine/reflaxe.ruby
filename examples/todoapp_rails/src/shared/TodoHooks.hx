@@ -26,6 +26,7 @@ class TodoHooks {
 	public static inline var openWorkId:DomId = "open-work";
 	public static inline var openWorkHref:Href = "#open-work";
 	public static inline var todoListId:DomId = "railshx-todo-list";
+	public static inline var connectedStream:Selector = "turbo-cable-stream-source[connected]";
 	public static inline var todoFormId:DomId = "railshx-todo-form";
 	// Rails gives this id to the title input of the form.
 	public static inline var todoTitleId:DomId = "todo_title";

@@ -16,6 +16,7 @@ class TodoClient {
 		});
 		Turbo.onSubmitStart(function (event) {
 			TodoClient.captureTodoSubmit(TodoClient.submittedForm(event));
+			TodoClient.endDraft(TodoClient.submittedForm(event));
 		});
 		Turbo.onSubmitEnd(function (event) {
 			TodoClient.announceSubmit(TodoClient.submittedForm(event), event.detail.success);
@@ -24,6 +25,7 @@ class TodoClient {
 			Turbo.addFetchRequestHeader(event, "X-RailsHx-Client", "todoapp");
 		});
 		window.document.addEventListener("input", TodoClient.checkTitle);
+		window.document.addEventListener("input", TodoClient.keepDraft);
 	}
 	static boot() {
 		TodoClient.bindEach("." + "todo-form", function (form) {
@@ -55,6 +57,19 @@ class TodoClient {
 		if (input != null && input.id == "todo_title") {
 			let problem = TodoRules.titleProblem(input.value);
 			input.setCustomValidity((problem == null) ? "" : "Title " + problem);
+		};
+	}
+	static keepDraft(event) {
+		let value = event.target;
+		let field = (((value) instanceof HTMLElement)) ? value : null;
+		let form = (field == null) ? null : field.closest("form");
+		if (form != null) {
+			form.setAttribute("data-turbo-permanent", "");
+		};
+	}
+	static endDraft(form) {
+		if (form != null) {
+			form.removeAttribute("data-turbo-permanent");
 		};
 	}
 	static captureTodoSubmit(form) {

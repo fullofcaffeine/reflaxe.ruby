@@ -44,7 +44,8 @@ export const hooks = {
     chatList: "#railshx-chat-list",
     chatForms: ".chat-form",
     chatMessages: ".chat-message",
-    chatStreamSourceConnected: "turbo-cable-stream-source[connected]",
+    chatStreamSourceConnected: ".chat-panel turbo-cable-stream-source[connected]",
+    connectedStream: "turbo-cable-stream-source[connected]",
     openWork: "#open-work"
   }
 } as const
