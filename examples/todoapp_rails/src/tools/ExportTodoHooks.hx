@@ -61,6 +61,7 @@ class ExportTodoHooks {
 			line("chatForms", TodoHooks.classSelector(TodoHooks.chatFormClass), ","),
 			line("chatMessages", TodoHooks.classSelector(TodoHooks.chatMessageClass), ","),
 			line("chatStreamSourceConnected", ChatRoomHooks.readySelector(), ","),
+			line("connectedStream", TodoHooks.connectedStream, ","),
 			line("openWork", TodoHooks.idSelector(TodoHooks.openWorkId), ""),
 			"  }",
 			"} as const",

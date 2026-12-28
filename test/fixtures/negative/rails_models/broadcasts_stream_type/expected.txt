@@ -1,0 +1,2 @@
+compile fails
+Main.hx:10: lines 10-11 : @:broadcastsRefreshes needs a method that returns a rails.turbo.StreamName, for example StreamName.record(board).

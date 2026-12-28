@@ -426,6 +426,24 @@
       ]
     },
     {
+      "id": "broadcast-on-column",
+      "title": "A page refresh is declared on a column, which is no stream.",
+      "base": "examples/todoapp_rails/src",
+      "tryIt": [
+        {
+          "file": "examples/todoapp_rails/src/models/Todo.hx",
+          "text": "@:broadcastsRefreshes belongs on the model, on a @:belongsTo or @:hasOne field, or on a method that returns a StreamName"
+        }
+      ],
+      "edits": [
+        {
+          "file": "models/Todo.hx",
+          "replace": "\tpublic var title:String;",
+          "with": "\t@:broadcastsRefreshes\n\tpublic var title:String;"
+        }
+      ]
+    },
+    {
       "id": "column-renamed-model",
       "base": "examples/todoapp_rails/src",
       "tryIt": [
