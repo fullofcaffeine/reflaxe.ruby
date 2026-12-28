@@ -4,3 +4,7 @@ package sys.io;
 class Sys {
 	public function new() {}
 }
+
+class READ {
+	public function new() {}
+}
