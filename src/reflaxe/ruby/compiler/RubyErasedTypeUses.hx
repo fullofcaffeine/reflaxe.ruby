@@ -71,7 +71,7 @@ private enum ErasedDeclaration {
 	todoapp `Main`) may name compile-time-only types.
 
 	A stateless sys facade also has no class constant. Its methods inline at
-	direct calls and RubySpecialCalls lowers method values before this check.
+	direct calls and a module holds only the callbacks that code uses.
 
 	In Rails mode the same uses of a class that compiles to a Rails artifact
 	without a constant (a view, routes, a migration, a test) are reported by
@@ -83,7 +83,8 @@ class RubyErasedTypeUses {
 	/** Starts a build with the module types that Reflaxe compiles. **/
 	public static function reset(moduleTypes:Array<ModuleType>, isRailsMode:Bool):Void {
 		railsMode = isRailsMode;
-		RailsRuntimeConstants.reset(moduleTypes);
+		RubyRuntimeReferences.reset(moduleTypes);
+		RailsRuntimeConstants.reset();
 	}
 
 	/** Check the declaration only where lowering actually needs its constant. */
@@ -200,7 +201,7 @@ class RubyErasedTypeUses {
 			case _: "Use a type that the compiler emits or remove its erasure metadata.";
 		}
 		if (declaration == SysFacade)
-			return '$name $lead. The compiler inlines its methods and emits no Ruby constant. $fix';
+			return '$name $lead. The compiler inlines direct calls and emits no Ruby class. $fix';
 		var marker = type.meta.has(":rubyNoEmit") ? "@:rubyNoEmit" : "@:railsNoEmit";
 		return '$name $lead. $marker makes it compile-time-only, so it has no Ruby constant. $fix';
 	}

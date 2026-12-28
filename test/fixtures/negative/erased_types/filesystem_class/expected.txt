@@ -1,2 +1,2 @@
 compile fails
-Main.hx:3: characters 16-30 : sys.FileSystem cannot be used as a runtime value or as the owner of a static member. The compiler inlines its methods and emits no Ruby constant. Use a method directly or pass it as a function.
+Main.hx:3: characters 16-30 : sys.FileSystem cannot be used as a runtime value or as the owner of a static member. The compiler inlines direct calls and emits no Ruby class. Use a method directly or pass it as a function.

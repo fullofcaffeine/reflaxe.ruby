@@ -4,12 +4,8 @@ package reflaxe.ruby.rails;
 import haxe.macro.Context;
 import haxe.macro.Expr.Position;
 import haxe.macro.Type;
-import reflaxe.ruby.naming.RubyNativePath;
-import reflaxe.ruby.naming.RubyMemberNames;
-import haxe.macro.TypedExprTools;
 import rails.macros.RailsDiagnosticCodes;
 import reflaxe.ruby.compiler.RubyErasedTypeUses;
-import reflaxe.ruby.compiler.RubyFieldBodies;
 import reflaxe.ruby.compiler.RubyTypeSnapshots;
 
 /**
@@ -37,7 +33,7 @@ import reflaxe.ruby.compiler.RubyTypeSnapshots;
 	   `-D reflaxe_ruby_strict_erased_values` makes it an error.
 	2. Support classes without variables whose functions are all static
 	   inline. Every call is inlined, so normally nothing names the class and
-	   Rails mode drops it. `isNamedByCode` finds the exception: code that
+	   Rails mode drops it. `RubyRuntimeReferences.isNamedByCode` finds the exception: code that
 	   still names the class (`var f = Util.inlineFn`, `var c = Util`). The
 	   compiler then emits the class like any other, and the constant exists.
 
@@ -49,9 +45,6 @@ import reflaxe.ruby.compiler.RubyTypeSnapshots;
 	defines. `noteUse` keeps the position of each use, and `reportDropped`
 	warns only when the constant is in the written text
 	(`RailsStdSupport.resolve`), so code that works gets no warning.
-
-	The second answer needs every use before the first class is compiled, so
-	it reads the typed expressions of the whole build once, on first use.
 **/
 class RailsRuntimeConstants {
 	/** Turns the erased-class-value warning into a compile error. **/
@@ -104,15 +97,11 @@ class RailsRuntimeConstants {
 		"WelcomeController"
 	];
 
-	static var moduleTypes:Array<ModuleType> = [];
-	static var named:Null<Map<String, Bool>> = null;
 	// Haxe class under `rails.*` to the places that name it at run time.
 	static var facadeUses:Map<String, Array<Position>> = [];
 
-	/** Starts a build with the module types that Reflaxe compiles. **/
-	public static function reset(types:Array<ModuleType>):Void {
-		moduleTypes = types;
-		named = null;
+	/** Forgets uses from the previous build. **/
+	public static function reset():Void {
 		facadeUses = [];
 	}
 
@@ -216,67 +205,6 @@ class RailsRuntimeConstants {
 		} else {
 			Context.warning(message + ' This becomes a compile error in the next major release; define $STRICT_DEFINE to make it an error now.', pos);
 		}
-	}
-
-	/**
-		True when a declaration or a typed expression outside `type` needs
-		its Ruby constant after inlining.
-	**/
-	public static function isNamedByCode(type:ClassType):Bool {
-		if (named == null) {
-			named = collectNamed();
-		}
-		return named.exists(typeKey(type));
-	}
-
-	static function collectNamed():Map<String, Bool> {
-		var found:Map<String, Bool> = [];
-		for (moduleType in moduleTypes) {
-			switch (moduleType) {
-				case TClassDecl(ref):
-					var owner = RubyTypeSnapshots.classOf(ref);
-					// Extern classes have no code. Compiler source (`reflaxe.*`)
-					// is typed in a `reflaxe_runtime` build but never emitted.
-					if (!RubyNativePath.namesDefinition(owner) || RailsStdSupport.isCompilerInternalType(owner.pack)) {
-						continue;
-					}
-					var ownerKey = typeKey(owner);
-					// Cast targets, typed catches and the hierarchy are not TTypeExpr
-					// children, but Ruby needs the same constants for them.
-					function remember(target:ClassType):Void {
-						var key = typeKey(target);
-						if (key != ownerKey)
-							found.set(key, true);
-					}
-					if (owner.superClass != null)
-						remember(RubyTypeSnapshots.classOf(owner.superClass.t));
-					for (implemented in owner.interfaces)
-						remember(RubyTypeSnapshots.classOf(implemented.t));
-					// Even an empty module must exist when Ruby evaluates include.
-					RubyMemberNames.eachMixin(owner, remember);
-					function visit(expr:TypedExpr):Void {
-						switch (expr.expr) {
-							case TTypeExpr(TClassDecl(target)) | TCast(_, TClassDecl(target)):
-								remember(RubyTypeSnapshots.classOf(target));
-							case TTry(_, catches):
-								for (arm in catches) {
-									switch (haxe.macro.TypeTools.follow(arm.v.t)) {
-										case TInst(target, _): remember(RubyTypeSnapshots.classOf(target));
-										case _:
-									}
-								}
-							case _:
-						}
-						TypedExprTools.iter(expr, visit);
-					}
-					RubyFieldBodies.each(owner, visit);
-					if (owner.init != null) {
-						visit(owner.init);
-					}
-				case _:
-			}
-		}
-		return found;
 	}
 
 	static function typeKey(type:BaseType):String {

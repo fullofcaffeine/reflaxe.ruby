@@ -13,9 +13,16 @@ module Services
       {instance: [], static: ["average", "countedYear", "describe", "firstLarge", "hasContent", "initialAndLength", "isCount", "rootOfNegative", "stockByName", "summarize", "totalFromJson"]}
     end
     def self.has_content(path)
-      exists = HXRuby.method_value(nil, :"sys.FileSystem.exists", ->(path__hx1) { (::File.exist?(path__hx1) || ::File.symlink?(path__hx1)) })
-      read = HXRuby.method_value(nil, :"sys.io.File.getContent", ->(path__hx2) { ::File.read(path__hx2) })
-      return (exists.call(path) && (read.call(path).length > 0))
+      exists = Sys::FileSystem::EXISTS
+      stat = Sys::FileSystem::STAT
+      read = Sys::Io::File_::READ
+      if ((!exists.call(path)) || (HXRuby.value_field(stat.call(path), "size") == 0))
+        return false
+      end
+      input = read.call(path)
+      first = input.read_byte()
+      input.close()
+      return (first >= 0)
     end
     def self.summarize(quantities)
       list = Haxe::Ds::List.new()

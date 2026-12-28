@@ -5,35 +5,17 @@ import haxe.macro.Type.ClassType;
 import reflaxe.data.ClassFuncData;
 import reflaxe.data.ClassVarData;
 
-/**
-	Decides which Haxe types compile to no Ruby file of their own because every
-	use of them is inlined at the call site.
-
-	Two groups qualify. Stateless `sys` std facades inline to Ruby
-	`File`/`Dir`/process calls in every mode. In Rails mode, a support class
-	made only of static inline functions has nothing left to call at runtime,
-	so emitting it would only add an empty Ruby constant.
-
-	These rules are pure functions of the Haxe type, so they live here instead
-	of in `RubyCompiler`, which only asks the question.
-**/
+/** The two inline filesystem facades and the shape of inline-only support classes. **/
 class RubyErasedTypes {
-	/**
-		True for a `sys` std type whose calls all inline to native Ruby.
-		Stateful IO handles (`sys.io.FileInput`, `FileOutput`, `FileSeek`) must
-		survive as objects; Ruby's top-level `Sys` class can own the nested
-		`Sys::Io` carrier constants without a parallel runtime DSL.
-	**/
-	public static function isErasedSysStdType(pack:Array<String>, name:String):Bool {
-		if (pack.length == 0 || pack[0] != "sys") {
-			return false;
-		}
-		return pack.join(".") != "sys.io" || ["FileInput", "FileOutput", "FileSeek"].indexOf(name) == -1;
-	}
-
-	/** Externs already name a Ruby constant. Only a compiler-owned facade needs its inline body at a reference. **/
+	/** The rest of the sys package can contain ordinary classes, interfaces and enums. **/
 	public static function isSysFacade(owner:ClassType):Bool {
-		return !owner.isExtern && isErasedSysStdType(owner.pack, owner.name);
+		if (owner.isExtern)
+			return false;
+		return switch (owner.pack) {
+			case ["sys"]: owner.name == "FileSystem";
+			case ["sys", "io"]: owner.name == "File";
+			case _: false;
+		}
 	}
 
 	/** True for a class with no variables and only static inline functions. **/

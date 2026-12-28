@@ -74,6 +74,9 @@ const expectedStdFiles = [
   "haxe/ds/option.rb",
   "haxe/ds/string_map.rb",
   "haxe/i_map.rb",
+  "haxe/io/eof.rb",
+  "haxe/io/error.rb",
+  "haxe/io/input.rb",
   "haxe/json.rb",
   "hx_date.rb",
   "hx_math.rb",
@@ -82,6 +85,10 @@ const expectedStdFiles = [
   "ruby/native_hash.rb",
   "ruby/native_hash_entry.rb",
   "ruby/native_iterator.rb",
+  "sys.rb",
+  "sys/file_system.rb",
+  "sys/io/file.rb",
+  "sys/io/file_input.rb",
   "unicode_string/unicode_string_impl.rb",
 ];
 const actualStdFiles = listFiles(join(outputDir, stdRoot));
@@ -107,7 +114,7 @@ for (const file of [
 }
 // Std files must not fall back to the pack-relative paths of a plain Ruby
 // compile, where a Rails application would never load them.
-for (const forbidden of ["haxe", "lambda.rb", "hx_math.rb", "ruby"]) {
+for (const forbidden of ["haxe", "lambda.rb", "hx_math.rb", "ruby", "sys", "sys.rb"]) {
   if (existsSync(join(outputDir, forbidden))) {
     fail(`Std output escaped the Rails runtime root: ${forbidden}`);
   }

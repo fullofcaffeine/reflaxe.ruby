@@ -8,31 +8,86 @@ if __FILE__ == $PROGRAM_NAME && caller.empty?
 end
 require "fileutils"
 require_relative "hxruby/core"
+require_relative "sys/file_system"
 class Main
   def self.__hx_name()
     "Main"
   end
   def self.__hx_fields()
-    {instance: [], static: ["main"]}
+    {instance: [], static: ["exists", "main"]}
   end
+  class << self
+    attr_accessor :exists
+  end
+  @exists = Sys::FileSystem::EXISTS
   def self.main()
-    path = "sys_method_values.tmp"
-    exists = HXRuby.method_value(nil, :"sys.FileSystem.exists", ->(path__hx1) { (::File.exist?(path__hx1) || ::File.symlink?(path__hx1)) })
-    save = HXRuby.method_value(nil, :"sys.io.File.saveContent", ->(path__hx2, content) { (::File.write(path__hx2, content); nil) })
-    read = HXRuby.method_value(nil, :"sys.io.File.getContent", ->(path__hx3) { ::File.read(path__hx3) })
-    open = HXRuby.method_value(nil, :"sys.io.File.read", ->(path__hx4, binary = true) do
-      binary = true if binary.nil?
-      Sys::Io::FileInput.new(::File.open(path__hx4, (binary ? "rb" : "r")))
-    end)
-    save.call(path, "abc")
-    puts(HXRuby.stringify(exists.call(path)))
-    puts(HXRuby.stringify(read.call(path)))
-    puts(HXRuby.stringify(HXRuby.reflect_compare_methods(exists, HXRuby.method_value(nil, :"sys.FileSystem.exists", ->(path__hx1) { (::File.exist?(path__hx1) || ::File.symlink?(path__hx1)) }))))
-    input = open.call(path)
+    again = Sys::FileSystem::EXISTS
+    puts(HXRuby.stringify((Main.exists == again)))
+    puts(HXRuby.stringify((Main.exists != again)))
+    puts(HXRuby.stringify([Main.exists].include?(again)))
+    puts(HXRuby.array_index_of([Main.exists], again, nil).to_s)
+    puts(HXRuby.stringify(HXRuby.reflect_compare(Main.exists, again)))
+    puts(HXRuby.stringify(HXRuby.reflect_compare_methods(Main.exists, again)))
+    check = ->(path) { begin
+      nested = Sys::FileSystem::EXISTS
+      return (nested.call(path) && Main.exists.call(path))
+    end }
+    dir = "sys_method_values.tmp"
+    path__hx1 = (dir + "/a")
+    other = (dir + "/b")
+    create = Sys::FileSystem::CREATE_DIRECTORY
+    is_dir = Sys::FileSystem::IS_DIRECTORY
+    absolute = Sys::FileSystem::ABSOLUTE_PATH
+    full = Sys::FileSystem::FULL_PATH
+    list = Sys::FileSystem::READ_DIRECTORY
+    stat = Sys::FileSystem::STAT
+    rename = Sys::FileSystem::RENAME
+    save = Sys::Io::File_::SAVE_CONTENT
+    read = Sys::Io::File_::GET_CONTENT
+    copy = Sys::Io::File_::COPY
+    create.call(dir)
+    puts(HXRuby.stringify(is_dir.call(dir)))
+    puts(HXRuby.stringify((full.call(dir) == full.call(absolute.call(dir)))))
+    save.call(path__hx1, "abc")
+    puts(HXRuby.stringify(check.call(path__hx1)))
+    rename.call(path__hx1, other)
+    puts(HXRuby.stringify(list.call(dir)))
+    copy.call(other, path__hx1)
+    puts(HXRuby.stringify(read.call(path__hx1)))
+    get_bytes = Sys::Io::File_::GET_BYTES
+    save_bytes = Sys::Io::File_::SAVE_BYTES
+    write = Sys::Io::File_::WRITE
+    append = Sys::Io::File_::APPEND
+    update = Sys::Io::File_::UPDATE
+    open = Sys::Io::File_::READ
+    bytes = get_bytes.call(path__hx1)
+    save_bytes.call(other, bytes)
+    puts(HXRuby.stringify(HXRuby.value_field(stat.call(other), "size")))
+    out = write.call(path__hx1, false)
+    puts(HXRuby.stringify(out.write_bytes(bytes, 0, 2)))
+    out.close()
+    extra = append.call(path__hx1)
+    extra.write_byte(99)
+    extra.close()
+    edit = update.call(path__hx1)
+    edit.write_byte(65)
+    edit.close()
+    input = open.call(path__hx1)
     input.seek(1, Sys::Io::FileSeek.seek_begin())
     puts(HXRuby.stringify(input.read_byte()))
     input.close()
-    (::File.delete(path); nil)
-    puts(HXRuby.stringify(exists.call(path)))
+    puts(HXRuby.stringify(read.call(path__hx1)))
+    remove = Sys::FileSystem::DELETE_FILE
+    remove_dir = Sys::FileSystem::DELETE_DIRECTORY
+    remove.call(path__hx1)
+    remove.call(other)
+    remove_dir.call(dir)
+    puts(HXRuby.stringify(Main.exists.call(path__hx1)))
+    missing = begin
+      read.call(path__hx1)
+    rescue StandardError
+      "missing"
+    end
+    puts(HXRuby.stringify(missing))
   end
 end

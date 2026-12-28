@@ -1020,19 +1020,8 @@ class RubySpecialCalls {
 		`Std`, `Sys`, and `StringTools` are std classes whose methods hold the
 		same lowerings, so `Std.string` stays `Std.method(:string)`.
 	**/
-	public function staticMethodValue(owner:ClassType, field:ClassField, functionType:Type):Null<RubyExpr> {
-		var name = field.name;
-		var ownerName = fullTypeName(owner.pack, owner.name);
-		// Haxe inlines direct sys calls but leaves a method reference as a static field.
-		// Lower the same typed function as a lambda so default arguments and native
-		// operations stay with the std implementation. Keep the method identity for comparison.
-		if (RubyErasedTypes.isSysFacade(owner) && field.kind.match(FMethod(MethInline))) {
-			var body = field.expr();
-			if (body != null && body.expr.match(TFunction(_))) {
-				return host.hxrubyCall(RubyRuntimeHelper.MethodValue, [RubyNil, RubySymbol(ownerName + "." + name), host.compileExpr(body)]);
-			}
-		}
-		var lower:Null<RubyMemberLowering> = switch (ownerName) {
+	public function staticMethodValue(owner:ClassType, name:String, functionType:Type):Null<RubyExpr> {
+		var lower:Null<RubyMemberLowering> = switch (fullTypeName(owner.pack, owner.name)) {
 			case "String": (_, params, operands) -> lowerStringStatic(name, params, operands);
 			case "Reflect": (_, params, operands) -> compileReflectCall(name, params, operands);
 			case _: null;
@@ -1043,7 +1032,7 @@ class RubySpecialCalls {
 			|| lower(null, placeholders([for (index in 0...args.length) PARAMETER_PROBE + index], args, null), localOperands) == null) {
 			return null;
 		}
-		var member = ownerName + "." + name;
+		var member = fullTypeName(owner.pack, owner.name) + "." + name;
 		return host.syntheticBlockParameters([for (arg in args) parameterBase(arg)], names -> host.hxrubyCall(RubyRuntimeHelper.MethodValue, [
 			RubyNil,
 			RubySymbol(member),

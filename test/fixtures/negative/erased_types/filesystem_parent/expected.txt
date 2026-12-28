@@ -1,0 +1,2 @@
+compile fails
+Main.hx:1: lines 1-5 : sys.FileSystem cannot be a Ruby superclass. The compiler inlines direct calls and emits no Ruby class. Use a type that has a Ruby constant.

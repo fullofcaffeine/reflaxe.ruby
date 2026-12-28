@@ -1,2 +1,2 @@
 compile fails
-Main.hx:3: characters 36-47 : sys.io.File cannot be the type of a runtime type check (Std.isOfType). The compiler inlines its methods and emits no Ruby constant. Check for a type that has a Ruby constant.
+Main.hx:3: characters 36-47 : sys.io.File cannot be the type of a runtime type check (Std.isOfType). The compiler inlines direct calls and emits no Ruby class. Check for a type that has a Ruby constant.

@@ -312,7 +312,7 @@ const cases = [
     name: "sys_method_values",
     sourceRoot: "test/differential/sys_method_values",
     strictExamples: false,
-    files: ["main.rb"],
+    files: ["main.rb", "sys/file_system.rb", "sys/io/file.rb"],
   },
   {
     name: "filesystem_parity",
@@ -1303,6 +1303,8 @@ const cases = [
       "app/lib/railshx/runtime/haxe_std/ruby/native_hash.rb",
       "app/lib/railshx/runtime/haxe_std/ruby/native_hash_entry.rb",
       "app/lib/railshx/runtime/haxe_std/ruby/native_iterator.rb",
+      "app/lib/railshx/runtime/haxe_std/sys/file_system.rb",
+      "app/lib/railshx/runtime/haxe_std/sys/io/file.rb",
       "app/lib/railshx/runtime/haxe_std/unicode_string/unicode_string_impl.rb",
       "app/views/inventory/_names.html.erb",
       "app/views/inventory/_summary.html.erb",

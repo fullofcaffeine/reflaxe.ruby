@@ -10,7 +10,7 @@ const probeDir = join(root, "test", ".generated", "filesystem_parity_probe");
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
-    cwd: root,
+    cwd: options.cwd ?? root,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -25,7 +25,7 @@ function run(command, args, options = {}) {
 rmSync(outputDir, { force: true, recursive: true });
 rmSync(probeDir, { force: true, recursive: true });
 
-if (!compileWithFirstAvailableReflaxe()) {
+if (!compileWithFirstAvailableReflaxe(join(root, "test", "filesystem_parity", "src_haxe"), outputDir)) {
   console.error("Unable to compile broader-suite filesystem parity through Reflaxe.");
   process.exit(1);
 }
@@ -103,16 +103,28 @@ for (const expectedShape of [
   }
 }
 
+// Full DCE must see the typed Bytes.getData dependencies of both saveBytes
+// and FileOutput.writeBytes. Run the same callbacks as the differential lane
+// in an isolated directory so neither invocation touches a developer's files.
+const callbacks = join(root, "test", "differential", "sys_method_values");
+if (!compileWithFirstAvailableReflaxe(callbacks, probeDir, ["--dce", "full"])) {
+  throw new Error("Unable to compile filesystem callbacks with full DCE.");
+}
+const oracle = run("haxe", ["-cp", callbacks, "-main", "Main", "--interp"], { cwd: probeDir }).stdout;
+const result = run("ruby", ["run.rb"], { cwd: probeDir }).stdout;
+if (result !== oracle) {
+  throw new Error(`Filesystem callbacks with full DCE differ from Haxe. Expected ${JSON.stringify(oracle)}, got ${JSON.stringify(result)}.`);
+}
 rmSync(probeDir, { force: true, recursive: true });
 
-function compileWithFirstAvailableReflaxe() {
+function compileWithFirstAvailableReflaxe(sourceDir, targetDir, extraArgs = []) {
   for (const reflaxeSrc of reflaxeCandidates) {
     if (!existsSync(join(reflaxeSrc, "reflaxe", "ReflectCompiler.hx"))) {
       continue;
     }
     const result = run("haxe", [
       "-D",
-      `ruby_output=${outputDir}`,
+      `ruby_output=${targetDir}`,
       "-D",
       "reflaxe_ruby_profile=portable",
       "-D",
@@ -120,7 +132,7 @@ function compileWithFirstAvailableReflaxe() {
       "-cp",
       join(root, "src"),
       "-cp",
-      join(root, "test", "filesystem_parity", "src_haxe"),
+      sourceDir,
       "-cp",
       reflaxeSrc,
       "--macro",
@@ -129,6 +141,7 @@ function compileWithFirstAvailableReflaxe() {
       "reflaxe.ruby.CompilerInit.Start()",
       "-main",
       "Main",
+      ...extraArgs,
     ], { allowFailure: true });
     if (result.status === 0) {
       return result;

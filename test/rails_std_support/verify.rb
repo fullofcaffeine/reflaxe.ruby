@@ -67,6 +67,15 @@ end
 report = Services::InventoryReport
 check("read through a sys callback", report.has_content(__FILE__), true)
 check("absent path short-circuits", report.has_content(output.join("missing.txt").to_s), false)
+# A Ruby caller can supply nil explicitly for Haxe's optional Bool.
+{nil => true, false => false, true => true}.each do |binary, expected|
+  input = Sys::Io::File_::READ.call(__FILE__, binary)
+  begin
+    check("binary mode with #{binary.inspect}", input.handle.binmode?, expected)
+  ensure
+    input.close
+  end
+end
 json = report.summarize([4, 12, 7])
 check("summarize", json, '{"count":3,"total":23}')
 check("totalFromJson", report.total_from_json(json), 23)

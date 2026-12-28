@@ -161,8 +161,7 @@ precedence in source checkouts:
   one-shot decompression behavior.
 - `sys/*` and `sys/io/*` modules once Ruby filesystem/process support exists.
 
-The filesystem implementation keeps stateless `sys.FileSystem` and
-`sys.io.File` facades erased and inlined to ordinary Ruby `File`, `Dir`, and
+Direct calls to `sys.FileSystem` and `sys.io.File` inline to Ruby `File`, `Dir`, and
 `FileUtils` calls. Stateful `FileInput`, `FileOutput`, and `FileSeek` values are
 emitted as the minimal nested `Sys::Io` carriers because Haxe code must retain
 their handle state across calls. Ruby permits reopening the existing `Sys`
@@ -170,10 +169,11 @@ class to own those constants, so this does not require a parallel filesystem
 runtime or filesystem-specific `HXRuby` wrappers.
 
 You can pass a method such as `sys.FileSystem.exists` or `sys.io.File.read`
-as a callback. The compiler turns the inline method body into a Ruby lambda
-and keeps the method name for `Reflect.compareMethods`. Default arguments
-still apply. The facade itself has no Ruby class, so using it as a value or
-in a runtime type check gives a compile error.
+as a callback. For each method used this way the compiler emits one Ruby
+lambda in a module under `Sys`. Repeated reads share the same function, and
+default arguments still apply. Code that uses only direct calls needs no
+module. The facade itself has no Ruby class, so using it as a value or in a
+runtime type check gives a compile error.
 
 `FileSystem.isDirectory` of a path that does not exist throws, as `stat`,
 `readDirectory`, and `fullPath` do. The API of Haxe says so, and the Java and C#
