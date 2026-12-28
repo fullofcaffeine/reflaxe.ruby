@@ -126,10 +126,6 @@ module HXRuby
   # backslash, so the text `\\ud800` holds no such escape.
   JSON_ESCAPE = /\\(?:u[dD][89abAB]\h{2}\\u[dD][c-fC-F]\h{2}|(?<lone>u[dD][89a-fA-F]\h{2})|.)/mn
 
-  # Finds text that can be such a `lone` half; it also matches after an escaped
-  # backslash.
-  JSON_LONE_SURROGATE = /\\u[dD][89abAB]\h{2}(?!\\u[dD][c-fC-F])|(?<!\\u[dD][89abAB]\h{2})\\u[dD][c-fC-F]/n
-
   # The parts of a Haxe pattern that Ruby can read in another way: an escape, a
   # whole character class, the opening of a group, or one of `( ) | ^ $ #`.
   REGEXP_TOKEN = /
@@ -386,17 +382,22 @@ module HXRuby
   end
 
   # Writes U+FFFD, the replacement character, for each half of a surrogate pair
-  # that stands alone, as Haxe's parser does. JavaScript sends such a half when
+  # that stands alone. JavaScript sends such a half when
   # it cuts a text inside an emoji. A Ruby String cannot hold one: json 3 raises
   # an error for the document, and json 2 returns a String that is not valid.
   def json_replace_lone_surrogates(text)
     return text unless text.is_a?(String)
 
-    source = (text.encoding == Encoding::UTF_8 || text.encoding == Encoding::BINARY ? text : text.encode(Encoding::UTF_8)).b
-    # Almost no text has such an escape, and the first search is the cheapest one.
-    return text unless source.match?(/\\u[dD][89a-fA-F]/n) && source.match?(JSON_LONE_SURROGATE)
+    bytes_ready = text.encoding == Encoding::UTF_8 || text.encoding == Encoding::BINARY
+    source = (bytes_ready ? text : text.encode(Encoding::UTF_8)).b
+    # Only the left-to-right scan can tell an escaped backslash from the
+    # start of a pair. Skip that scan when there are no candidate escapes.
+    return text unless source.match?(/\\u[dD][89a-fA-F]/n)
 
-    source.gsub(JSON_ESCAPE) { |escape| $~[:lone] ? "\\ufffd" : escape }.force_encoding(Encoding::UTF_8)
+    replaced = source.gsub(JSON_ESCAPE) { |escape| $~[:lone] ? "\\ufffd" : escape }
+    return text if bytes_ready && replaced == source
+
+    replaced.force_encoding(Encoding::UTF_8)
   end
 
   def parse_int(value)

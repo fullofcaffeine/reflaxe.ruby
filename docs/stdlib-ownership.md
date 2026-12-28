@@ -256,16 +256,19 @@ that option, skip comments, and read `\x` as `x`. For them
 `HXRuby.json_reject_lax_syntax` first raises `JSON::ParserError` when the text
 has a `/` outside a string or an unknown escape. It scans only on those json
 versions and only when the text has a `/` or an unknown escape; on json 2.20
-and later it costs one cached version check. Half of a surrogate pair, such as
-`"\ud83d"` from a browser that cut a text inside an emoji, is U+FFFD, as in
-Haxe: json 3 refuses it, and json 2 gives a String that is not valid
-(`HXRuby.json_replace_lone_surrogates`). Haxe's parser also drops a `\u` escape
-that follows such a half; here it stays. NaN and Infinity literals,
+and later it costs one cached version check. A browser can cut text inside
+an emoji and send only half of a surrogate pair. RubyHx replaces each unpaired
+half with U+FFFD before parsing. For example, in `"\\ud83d\ude00"` the escaped
+backslash makes the first six characters literal text. The low surrogate stands
+alone. Haxe 4.3.7's interpreter keeps that low surrogate, but it cannot appear
+in valid UTF-8. The json gem can reject it or return invalid bytes. RubyHx
+also preserves a following escape that the interpreter drops after a lone
+high surrogate. NaN and Infinity literals,
 trailing commas, single-quoted strings, and unquoted keys are rejected by both
 parsers, and a top-level scalar is accepted by both; the parity lane covers
 each of them. In the other direction the interpreter's parser accepts some text
 that RFC 8259 and JavaScript's `JSON.parse` reject, such as a raw newline
-inside a string, `1.e5`, or a lone `\ud800` escape, and it rejects the valid
+inside a string or `1.e5`, and it rejects the valid
 `0e5`. Ruby follows the json gem there, as the JavaScript target follows
 `JSON.parse`.
 Ruby's `JSON.parse`, `JSON.generate`, and `JSON.pretty_generate`

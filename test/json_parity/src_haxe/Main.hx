@@ -50,6 +50,9 @@ class Main {
 
 		JsonParityAssert.equal("é", haxe.Json.parse('"\\u00E9"'), "unicode escape");
 		JsonParityAssert.equal("👽", haxe.Json.parse('"\\ud83d\\udc7d"'), "surrogate pair");
+		// The escaped backslash makes the first six characters literal text.
+		// Ruby strings need a valid replacement for the remaining low surrogate.
+		JsonParityAssert.equal("\\ud83d\u{FFFD}", haxe.Json.parse('"\\\\ud83d\\ude00"'), "literal text before a lone low surrogate");
 		JsonParityAssert.equal("null", haxe.Json.stringify(Math.POSITIVE_INFINITY), "positive infinity");
 		JsonParityAssert.equal("null", haxe.Json.stringify(Math.NEGATIVE_INFINITY), "negative infinity");
 		JsonParityAssert.equal("null", haxe.Json.stringify(Math.NaN), "NaN");
