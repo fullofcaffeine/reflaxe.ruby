@@ -1,6 +1,7 @@
 package reflaxe.ruby.compiler;
 
 #if (macro || reflaxe_runtime)
+import haxe.macro.Type.ClassType;
 import reflaxe.data.ClassFuncData;
 import reflaxe.data.ClassVarData;
 
@@ -28,6 +29,11 @@ class RubyErasedTypes {
 			return false;
 		}
 		return pack.join(".") != "sys.io" || ["FileInput", "FileOutput", "FileSeek"].indexOf(name) == -1;
+	}
+
+	/** Externs already name a Ruby constant. Only a compiler-owned facade needs its inline body at a reference. **/
+	public static function isSysFacade(owner:ClassType):Bool {
+		return !owner.isExtern && isErasedSysStdType(owner.pack, owner.name);
 	}
 
 	/** True for a class with no variables and only static inline functions. **/

@@ -167,7 +167,13 @@ The filesystem implementation keeps stateless `sys.FileSystem` and
 emitted as the minimal nested `Sys::Io` carriers because Haxe code must retain
 their handle state across calls. Ruby permits reopening the existing `Sys`
 class to own those constants, so this does not require a parallel filesystem
-runtime or `HXRuby` wrappers.
+runtime or filesystem-specific `HXRuby` wrappers.
+
+You can pass a method such as `sys.FileSystem.exists` or `sys.io.File.read`
+as a callback. The compiler turns the inline method body into a Ruby lambda
+and keeps the method name for `Reflect.compareMethods`. Default arguments
+still apply. The facade itself has no Ruby class, so using it as a value or
+in a runtime type check gives a compile error.
 
 `FileSystem.isDirectory` of a path that does not exist throws, as `stat`,
 `readDirectory`, and `fullPath` do. The API of Haxe says so, and the Java and C#

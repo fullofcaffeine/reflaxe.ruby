@@ -308,6 +308,13 @@ const cases = [
     files: ["e_reg.rb", "main.rb", "std.rb", "string_buf.rb", "sys.rb"],
   },
   {
+    // Method values retain the inline bodies and defaults without a facade class.
+    name: "sys_method_values",
+    sourceRoot: "test/differential/sys_method_values",
+    strictExamples: false,
+    files: ["main.rb"],
+  },
+  {
     name: "filesystem_parity",
     sourceRoot: "test/filesystem_parity/src_haxe",
     strictExamples: false,

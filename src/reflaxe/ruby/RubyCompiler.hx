@@ -2370,7 +2370,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					if (constant != null) {
 						constant;
 					} else if (isMethodField(field)) {
-						var coreValue = specialCalls.staticMethodValue(classType, field.name, expr.t);
+						var coreValue = specialCalls.staticMethodValue(classType, field, expr.t);
 						coreValue ?? RubyReferenceLowering.staticMethodValue(owner(), rubyFieldName(field.name, field.meta, classType));
 					} else {
 						RubyReferenceLowering.member(ownerExpr(), rubyFieldName(field.name, field.meta, classType));
