@@ -47,7 +47,7 @@ for (const expected of [
   "async function (page)",
   "page.locator(\".\" + \"todo-shell\")",
   "page.locator(\"#\" + \"railshx-chat-list\")",
-  'page.locator("turbo-cable-stream-source[connected]")',
+  'page.locator(".chat-panel turbo-cable-stream-source[connected]")',
   "page.locator(\"[\" + \"data-railshx-flash\" + \"]\")",
 ]) {
   assertIncludes(implementationJs, expected, implementation);

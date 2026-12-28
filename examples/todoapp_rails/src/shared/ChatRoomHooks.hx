@@ -8,7 +8,7 @@ import shared.TodoHooks.Selector;
 class ChatRoomHooks {
 	static final stream:ChatRoomStream = "todoapp:chat";
 	static final target:DomId = TodoHooks.chatListId;
-	static final ready:Selector = "turbo-cable-stream-source[connected]";
+	static final ready:Selector = ".chat-panel turbo-cable-stream-source[connected]";
 
 	public static inline var panelId:DomId = TodoHooks.chatPanelId;
 }

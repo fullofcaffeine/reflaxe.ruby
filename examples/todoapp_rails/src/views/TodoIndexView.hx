@@ -7,6 +7,7 @@ import models.User;
 import rails.action_view.FlashMessages;
 import rails.action_view.HtmlNode;
 import rails.action_view.Template;
+import rails.turbo.StreamName;
 import shared.TodoHooks;
 
 @:railsTemplate("todos/index")
@@ -15,7 +16,10 @@ class TodoIndexView {
 		return <>
 			<content_for name=${TodoHooks.headSlot}>
 				<meta name=${TodoHooks.templateMetaName} content=${TodoHooks.templateMetaContent} />
+				<meta name="turbo-refresh-method" content="morph" />
+				<meta name="turbo-refresh-scroll" content="preserve" />
 			</content_for>
+			<turbo_stream_from stream=${StreamName.record(currentUser)} />
 			<main class=${TodoHooks.shellClass}>
 				<partial template=${Template.of(AppTopBarView)} locals=${{currentUser: currentUser}} />
 				<if ${FlashMessages.hasMessage()}>
