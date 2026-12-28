@@ -1,0 +1,2 @@
+compile fails
+Main.hx:6: characters 4-22 : sys.io.File cannot be the type of a catch clause. The compiler inlines direct calls and emits no Ruby class. Catch a type that has a Ruby constant.

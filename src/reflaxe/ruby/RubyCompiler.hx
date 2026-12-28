@@ -38,6 +38,8 @@ import reflaxe.ruby.compiler.RubyArrayLoopLowering;
 import reflaxe.ruby.compiler.RubyBlockSemantics;
 import reflaxe.ruby.compiler.RubyClassFieldLists;
 import reflaxe.ruby.compiler.RubyErasedTypes;
+import reflaxe.ruby.compiler.RubyRuntimeReferences;
+import reflaxe.ruby.compiler.RubySysCallbacks;
 import reflaxe.ruby.compiler.RubyCallableShape;
 import reflaxe.ruby.compiler.RubyCallableShape.RubyCallableContract;
 import reflaxe.ruby.compiler.RubyCallableShape.RubyKeywordFieldContract;
@@ -119,7 +121,6 @@ import reflaxe.ruby.rails.RailsModelContracts;
 import reflaxe.ruby.rails.RailsRouteParams;
 import reflaxe.ruby.rails.RailsRoutesCompiler;
 import reflaxe.ruby.rails.RailsSharedParents;
-import reflaxe.ruby.rails.RailsRuntimeConstants;
 import reflaxe.ruby.rails.RailsStaticReferenceLowering;
 import reflaxe.ruby.rails.RailsStdSupport;
 import reflaxe.ruby.rails.RailsFieldsFor;
@@ -513,9 +514,15 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 			return null;
 		}
-		if (RubyErasedTypes.isErasedSysStdType(classType.pack, classType.name)) {
-			collectModuleRequires(classType.meta);
-			return null;
+		if (RubyErasedTypes.isSysFacade(classType)) {
+			var requires = collectModuleRequires(classType.meta);
+			var before = hxrubyCallCount;
+			var body = RubySysCallbacks.declarations(classType, expr -> withLocalNameScope([], () -> compileExpr(expr)));
+			if (body.length == 0)
+				return null;
+			setRubyOutputPathForClass(classType);
+			addRuntimeCoreRequireIfNeeded(requires, classType, before);
+			return typeShell(classType.pack, classType.name, RubySysCallbacks.declaration(classType, body), requires);
 		}
 		if (buildContext.railsMode && shouldSuppressRailsRubyType(classType, varFields, funcFields)) {
 			return null;
@@ -687,10 +694,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (hasRubyNoEmit(enumType.meta)) {
 			return null;
 		}
-		if (RubyErasedTypes.isErasedSysStdType(enumType.pack, enumType.name)) {
-			requireRegistry.collectMeta(enumType.meta);
-			return null;
-		}
 		if (buildContext.railsMode && RailsStdSupport.isCompilerInternalType(enumType.pack)) {
 			railsStdSupport.registerCompilerInternal(enumRubyConstantPath(enumType), fullTypeName(enumType.pack, enumType.name));
 			return null;
@@ -726,10 +729,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return null;
 		}
 		if (hasRubyNoEmit(abstractType.meta)) {
-			return null;
-		}
-		if (RubyErasedTypes.isErasedSysStdType(abstractType.pack, abstractType.name)) {
-			requireRegistry.collectMeta(abstractType.meta);
 			return null;
 		}
 		if (buildContext.railsMode && !railsStdSupport.isolating) {
@@ -1395,7 +1394,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			&& (std
 				|| (reflaxe.ruby.compiler.RubyClassInit.codeOf(classType) == null
 					&& RubyErasedTypes.isInlineOnlySupportType(varFields, funcFields)
-					&& !RailsRuntimeConstants.isNamedByCode(classType)));
+					&& !RubyRuntimeReferences.isNamedByCode(classType)));
 	}
 
 	static function isRailsArtifactType(classType:ClassType):Bool {
@@ -2369,6 +2368,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						field.name) ?? RubyReferenceLowering.knownStaticValue(fullTypeName(classType.pack, classType.name), field.name);
 					if (constant != null) {
 						constant;
+					} else if (isMethodField(field) && RubyErasedTypes.isSysFacade(classType)) {
+						RubySysCallbacks.reference(classType, path, field, expr.pos);
 					} else if (isMethodField(field)) {
 						var coreValue = specialCalls.staticMethodValue(classType, field.name, expr.t);
 						coreValue ?? RubyReferenceLowering.staticMethodValue(owner(), rubyFieldName(field.name, field.meta, classType));
@@ -7389,6 +7390,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function rubyClassConstantPath(classType:ClassType):String {
+		if (RubyErasedTypes.isSysFacade(classType))
+			return RubySysCallbacks.modulePath(classType);
 		if (activeBuildContext.usesRailsNativeLayout() && hasMeta(classType.meta, ":railsCableConnection")) {
 			return "ApplicationCable::Connection";
 		}

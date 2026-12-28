@@ -32,7 +32,7 @@ class FileOutput extends haxe.io.Output {
 		if (pos < 0 || len < 0 || pos + len > bytes.length) {
 			throw Error.OutsideBounds;
 		}
-		return untyped __ruby__("{0}.write({1}.get_data().slice({2}, {3}).pack('C*'))", handle, bytes, pos, len);
+		return untyped __ruby__("{0}.write({1}.slice({2}, {3}).pack('C*'))", handle, bytes.getData(), pos, len);
 	}
 
 	override public function flush():Void {

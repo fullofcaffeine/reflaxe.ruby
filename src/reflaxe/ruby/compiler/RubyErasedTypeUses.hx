@@ -38,6 +38,13 @@ enum RubyTypeUse {
 	CatchType;
 }
 
+/** The reason the declaration cannot supply a Ruby constant determines the suggested fix. **/
+private enum ErasedDeclaration {
+	MarkedClass;
+	MarkedEnumOrAbstract;
+	SysFacade;
+}
+
 /**
 	Rejects runtime code that names a type with no Ruby constant.
 
@@ -63,6 +70,9 @@ enum RubyTypeUse {
 	never lowered, so a compile sentinel that is itself `@:rubyNoEmit` (the
 	todoapp `Main`) may name compile-time-only types.
 
+	A stateless sys facade also has no class constant. Its methods inline at
+	direct calls and a module holds only the callbacks that code uses.
+
 	In Rails mode the same uses of a class that compiles to a Rails artifact
 	without a constant (a view, routes, a migration, a test) are reported by
 	`RailsRuntimeConstants`, as a warning in major 1.
@@ -73,7 +83,8 @@ class RubyErasedTypeUses {
 	/** Starts a build with the module types that Reflaxe compiles. **/
 	public static function reset(moduleTypes:Array<ModuleType>, isRailsMode:Bool):Void {
 		railsMode = isRailsMode;
-		RailsRuntimeConstants.reset(moduleTypes);
+		RubyRuntimeReferences.reset(moduleTypes);
+		RailsRuntimeConstants.reset();
 	}
 
 	/** Check the declaration only where lowering actually needs its constant. */
@@ -84,13 +95,13 @@ class RubyErasedTypeUses {
 			case TEnumDecl(ref):
 				var type = RubyTypeSnapshots.enumOf(ref);
 				if (isCompileTimeOnly(type))
-					Context.error(message(type, use, false), pos);
+					Context.error(message(type, use, MarkedEnumOrAbstract), pos);
 			case TAbstract(ref):
 				// An abstract value can arrive as its implementation class.
 				// Only a reference to the abstract itself needs the shell module.
 				var type = ref.get();
 				if (isCompileTimeOnly(type))
-					Context.error(message(type, use, false), pos);
+					Context.error(message(type, use, MarkedEnumOrAbstract), pos);
 				if (railsMode && RubyMemberNames.nativeNameOf(type.meta) == null && !RailsStdSupport.isStdRubyType(type.pack, type.name)) {
 					Context.error('Rails mode does not emit a Ruby constant for abstract ${type.name}. Use a type with a Ruby constant.', pos);
 				}
@@ -106,7 +117,9 @@ class RubyErasedTypeUses {
 			Context.error('@:native("self") names a receiver. Use a Ruby class constant here.', pos);
 		}
 		if (isCompileTimeOnly(type)) {
-			Context.error(message(type, use, true), pos);
+			Context.error(message(type, use, MarkedClass), pos);
+		} else if (RubyErasedTypes.isSysFacade(type)) {
+			Context.error(message(type, use, SysFacade), pos);
 		} else if (railsMode) {
 			RailsRuntimeConstants.requireClassConstant(type, pos, use);
 		}
@@ -167,7 +180,7 @@ class RubyErasedTypeUses {
 		}
 	}
 
-	static function message(type:BaseType, use:RubyTypeUse, isClass:Bool):String {
+	static function message(type:BaseType, use:RubyTypeUse, declaration:ErasedDeclaration):String {
 		// Private declarations carry a compiler-added _Module package.
 		var name = [for (part in type.pack) if (!StringTools.startsWith(part, "_")) part].concat([type.name]).join(".");
 		var lead = switch (use) {
@@ -182,9 +195,13 @@ class RubyErasedTypeUses {
 		var fix = switch (use) {
 			case CatchType: "Catch a type that has a Ruby constant.";
 			case CheckedCast | TypeCheck: "Check for a type that has a Ruby constant.";
-			case TypeValue if (isClass): 'For a type reference, use a typed null local (var ref:Class<$name> = null). For a call, use an inline function or a macro.';
+			case TypeValue if (declaration == SysFacade): "Use a method directly or pass it as a function.";
+			case _ if (declaration == SysFacade): "Use a type that has a Ruby constant.";
+			case TypeValue if (declaration == MarkedClass): 'For a type reference, use a typed null local (var ref:Class<$name> = null). For a call, use an inline function or a macro.';
 			case _: "Use a type that the compiler emits or remove its erasure metadata.";
 		}
+		if (declaration == SysFacade)
+			return '$name $lead. The compiler inlines direct calls and emits no Ruby class. $fix';
 		var marker = type.meta.has(":rubyNoEmit") ? "@:rubyNoEmit" : "@:railsNoEmit";
 		return '$name $lead. $marker makes it compile-time-only, so it has no Ruby constant. $fix';
 	}

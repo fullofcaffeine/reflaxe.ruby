@@ -141,6 +141,10 @@ class RubyConstantScope {
 	static function mapStatement(statement:RubyStatement):RubyStatement {
 		return switch (statement) {
 			case RubyModuleMixinDecl(kind, module): RubyModuleMixinDecl(kind, path(module));
+			// A bare constant on the left declares a name in this module.
+			// Only the initializer looks up names in enclosing scopes.
+			case RubyAssign(target = RubyConstantPath(name), value) if (name.indexOf("::") == -1):
+				RubyAssign(target, mapExpr(value));
 			case _: RubyASTChildren.mapStatementImmediate(statement, mapExpr, (child, _) -> mapStatement(child));
 		}
 	}

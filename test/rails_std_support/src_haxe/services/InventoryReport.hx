@@ -20,6 +20,19 @@ typedef InventorySummary = {
 // `StringTools.trim` and `Std.string` lower to plain Ruby, so `StringTools`
 // and `Std` must stay out of the output.
 class InventoryReport {
+	// Rails must load the callback modules and the IO carrier used only by File.read.
+	public static function hasContent(path:String):Bool {
+		var exists = sys.FileSystem.exists;
+		var stat = sys.FileSystem.stat;
+		var read = sys.io.File.read;
+		if (!exists(path) || stat(path).size == 0)
+			return false;
+		var input = read(path);
+		var first = input.readByte();
+		input.close();
+		return first >= 0;
+	}
+
 	public static function summarize(quantities:Array<Int>):String {
 		var list = new List<Int>();
 		for (quantity in quantities) {

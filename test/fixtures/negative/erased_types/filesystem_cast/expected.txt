@@ -1,0 +1,2 @@
+compile fails
+Main.hx:3: characters 16-44 : sys.FileSystem cannot be the type of a checked cast. The compiler inlines direct calls and emits no Ruby class. Check for a type that has a Ruby constant.

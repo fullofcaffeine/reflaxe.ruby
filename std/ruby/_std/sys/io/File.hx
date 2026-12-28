@@ -18,7 +18,7 @@ class File {
 	}
 
 	public static inline function saveBytes(path:String, bytes:Bytes):Void {
-		untyped __ruby__("(::File.binwrite({0}, {1}.get_data().pack('C*')); nil)", path, bytes);
+		untyped __ruby__("(::File.binwrite({0}, {1}.pack('C*')); nil)", path, bytes.getData());
 	}
 
 	public static inline function read(path:String, binary:Bool = true):FileInput {
