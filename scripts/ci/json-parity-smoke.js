@@ -47,6 +47,7 @@ const jsonRuby = readFileSync(join(outputDir, "haxe", "json.rb"), "utf8");
 for (const expectedShape of [
   'require "json"',
   "HXRuby.json_reject_lax_syntax(text)",
+  "text = HXRuby.json_replace_lone_surrogates(text)",
   "JSON.parse(text, allow_duplicate_key: true, allow_comments: false)",
   "HXRuby.json_prepare(value, replacer)",
   "JSON.generate(prepared)",

@@ -701,6 +701,33 @@ class HXRubyRuntimeTest < Minitest::Test
     end
   end
 
+  def test_json_replace_lone_surrogates_changes_only_halves_that_stand_alone
+    {
+      '"\\ud83d"' => '"\\ufffd"',
+      '"\\uDC00x"' => '"\\ufffdx"',
+      '"\\ud83d\\u0041"' => '"\\ufffd\\u0041"',
+      '"\\ude00\\ud83d"' => '"\\ufffd\\ufffd"',
+      '"\\ud800\\ud83d\\ude00"' => '"\\ufffd\\ud83d\\ude00"',
+      '"\\ud83d\\ude00\\ude00"' => '"\\ud83d\\ude00\\ufffd"',
+      '"\\\\\\ud800"' => '"\\\\\\ufffd"',
+      '"\\\\ud800"' => '"\\\\ud800"',
+      '"\\\\ud83d\\ude00"' => '"\\\\ud83d\\ufffd"',
+      '"\\\\\\\\uD800\\uDC00"' => '"\\\\\\\\uD800\\ufffd"',
+      '{"é\\ud800":1}' => '{"é\\ufffd":1}'
+    }.each do |text, expected|
+      result = HXRuby.json_replace_lone_surrogates(text)
+      assert_equal expected, result
+      assert_equal Encoding::UTF_8, result.encoding
+      assert_equal expected, HXRuby.json_replace_lone_surrogates(text.encode(Encoding::UTF_16LE))
+    end
+    ['"\\ud83d\\ude00"', '"\\ud83d\\ude00"'.b, '"\\u00e9"', "\"\xFF\""].each do |text|
+      assert_same text, HXRuby.json_replace_lone_surrogates(text)
+    end
+    assert_nil HXRuby.json_replace_lone_surrogates(nil)
+    # json raises for text that Haxe rejects too.
+    assert_raises(JSON::ParserError) { JSON.parse(HXRuby.json_replace_lone_surrogates('\\ud800')) }
+  end
+
   def test_json_reject_lax_syntax_accepts_slashes_and_escapes_inside_strings
     with_json_lax_parser(true) do
       [
