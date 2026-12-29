@@ -183,10 +183,15 @@ Smoke-test and snapshot-coverage rules for the CI scripts are in `scripts/ci/AGE
 
 ## Landing Work (Session Completion)
 
-**A push to `main` is a release event.** The final CI job publishes a GitHub
-release from every green `main` push whose Conventional Commits warrant one
-(`.github/workflows/ci.yml` `release` job). Never push directly to `main`, and
-never merge a pull request on your own initiative; the owner merges.
+**The owner authorizes agents to merge reviewed PRs and release through
+normal CI without asking again.** Always use a branch and pull request. Never
+push directly to `main`. Only the owner can lift an explicit hold or decide
+reserved questions such as licensing and approval of a new stable major.
+Respect draft, review-only and stop instructions.
+
+Each merge can publish a release. The `release` job in `.github/workflows/ci.yml`
+publishes from green `main` when the commits warrant it. Follow the Releases
+rules above. This authorization does not change the release or repair process.
 
 When ending a work session:
 
@@ -194,20 +199,25 @@ When ending a work session:
    `docs/plan.md`.
 2. **Run quality gates** if code changed: the semantic-owner tests, then the
    canary or snapshots as the change widens (see Everyday Commands).
-3. **Update issue status**: close finished work with the command or commit
-   that proves it, and append notes to in-progress items.
+3. **Record progress** on the owning Beads issue. Keep it open through landing.
 4. **Push the work branch and open or update its pull request**:
    ```bash
    git switch -c <type>/<short-name>   # if still on main
    git push -u origin <branch>
    gh pr create --base main            # or update the existing PR
    ```
-5. **Watch the PR's CI** and fix failures before starting another slice. A
-   slice is complete when its branch is pushed and its CI is green, not when
-   local gates pass.
-6. **Clean up**: remove finished worktrees and stray stashes.
-7. **Hand off**: say which PRs await review, which beads changed, and what is
-   next.
+5. **Review and merge** the PR you own once independent review covers the
+   current head, feedback is resolved, CI is green and all required approvals
+   are in place. Verify the head again at merge time. If it changed, recheck
+   review and CI. Never use an admin override or bypass protections.
+6. **Verify landing** on `main`. Follow that commit's CI through the release
+   job. Verify any published release against the tested commit and its
+   artifacts, or confirm that the workflow found no release due. Fix failures
+   or record the blocker, owner and next action on the issue.
+7. **Reconcile and hand off**. Close completed issues with evidence. Record
+   remaining work on shared issues. Clean up only your own branches and
+   worktrees after checking for unique work. Report what landed and what
+   remains.
 
 Rules:
 - Commit and push the branch after each coherent slice; do not accumulate
