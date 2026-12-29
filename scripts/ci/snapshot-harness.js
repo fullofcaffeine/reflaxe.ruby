@@ -255,6 +255,21 @@ const cases = [
     files: ["main.rb", "haxe/log.rb"],
   },
   {
+    // Array.toString already returns Haxe text. With the define, each profile
+    // keeps the receiver check and the inner conversion. A user method can
+    // still return null. stdlib_mvp pins the default nested conversion.
+    name: "array_to_string_text_ruby_first",
+    sourceRoot: "test/differential/array_to_string_text",
+    defines: ["reflaxe_ruby_single_array_stringify"],
+    files: ["main.rb"],
+  },
+  {
+    name: "array_to_string_text_portable",
+    sourceRoot: "test/differential/array_to_string_text",
+    defines: ["reflaxe_ruby_profile=portable", "reflaxe_ruby_single_array_stringify"],
+    files: ["main.rb"],
+  },
+  {
     // String.toString: a call is Ruby `String#to_str`, which returns the
     // receiver and raises NoMethodError for nil as the other String methods
     // do, and a method value is `method(:to_str)`. An untyped receiver keeps
