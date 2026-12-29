@@ -12,6 +12,7 @@ class CreateBoards < ActiveRecord::Migration[7.1]
       t.string :title
       t.string :state, null: false, default: "open"
       t.string :assigned_to
+      t.string :priority_label
     end
 
     create_table :covers do |t|

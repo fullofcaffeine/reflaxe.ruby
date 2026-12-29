@@ -7,6 +7,7 @@ import haxe.macro.Type;
 import rails.macros.QueryRefs;
 import reflaxe.macros.EditorRequest;
 import reflaxe.macros.UserCode;
+import reflaxe.ruby.naming.RubyMemberNames;
 #else
 import rails.active_record.ModelKey;
 #end
@@ -28,7 +29,13 @@ class Factories {
 	}
 
 	/** Persist a list, for example `createList(Card, 2, assigned, {title: "Batch"})`. **/
-	public static macro function createList(model:Expr, count:Expr, args:Array<Expr>):Expr {
+	public static macro function createList(model:Expr, args:Array<Expr>):Expr {
+		// A required parameter before the rest argument prevents Haxe from
+		// calling the macro while the editor is completing the first model.
+		var count = args.shift();
+		var unfinished = EditorRequest.unfinishedCall(count, "count:Int", [model]);
+		if (unfinished != null)
+			return unfinished;
 		return call("createList", model, count, args);
 	}
 
@@ -84,7 +91,9 @@ class Factories {
 				if (column == null) Context.error(model.name + " has no column " + field.field + ".", field.expr.pos);
 				var expected = Context.toComplexType(column.type);
 				var value = field.expr;
-				{field: QueryRefs.rubyName(field.field), expr: macro @:pos(value.pos) ($value : $expected)};
+				// An explicit Ruby name must match the reader and the database column.
+				var name = RubyMemberNames.nativeNameOf(column.meta) ?? QueryRefs.rubyName(column.name);
+				{field: name, expr: macro @:pos(value.pos) ($value : $expected)};
 			}
 		];
 		return {expr: EObjectDecl(checked), pos: attrs.pos};

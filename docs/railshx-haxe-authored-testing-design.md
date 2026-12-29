@@ -565,7 +565,8 @@ var cards:Array<Card> = createList(Card, 2, assigned, {title: "Batch"});
 `build` returns an unsaved record. `create` saves one record and `createList`
 saves the requested number. The factory name is the model's `railsParamKey`.
 Haxe checks the column names and value types in the override literal.
-The generated hash uses Ruby column names such as `assigned_to`. A trait
+The generated hash uses Ruby column names such as `assigned_to` and
+respects an explicit `@:native` name. A trait
 belongs to one model and precedes the overrides. FactoryBot checks that
 the Ruby factory and its trait exist when the test runs.
 

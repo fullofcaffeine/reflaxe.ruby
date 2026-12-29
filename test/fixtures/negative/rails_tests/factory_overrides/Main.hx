@@ -9,5 +9,7 @@ class Main {
 		build(Card, {boardId: "not an Int"});
 		createList(Card, 2, FactoryTrait.of(Board, "assigned"), {});
 		build(String, {});
+		createList(Card);
+		createList(Card, "two");
 	}
 }

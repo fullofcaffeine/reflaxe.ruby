@@ -51,9 +51,10 @@ RSpec.describe "HelpersHaxeSpec", type: :request do
     draft = FactoryBot.build("card", {"title" => "Draft", "assigned_to" => "Sam"})
     expect(draft.persisted?()).to eq(false)
     expect(draft.assigned_to).to eq("Sam")
-    saved = FactoryBot.create("card", {"title" => "Saved"})
+    saved = FactoryBot.create("card", {"title" => "Saved", "priority_label" => "Urgent"})
     expect(saved.persisted?()).to eq(true)
     expect(saved.title).to eq("Saved")
+    expect(saved.priority_label).to eq("Urgent")
     assigned = :assigned
     expect(FactoryBot.build("card", assigned, {}).assigned_to).to eq("Lee")
     cards = FactoryBot.create_list("card", 2, assigned, {"title" => "Batch"})
@@ -118,7 +119,7 @@ RSpec.describe "HelpersHaxeSpec", type: :request do
     expect(Board.find(board.id).cover.color).to eq("red")
     names = ["Three", "Four"]
     changes = {"title" => "Plan B", "cardsAttributes" => names.map { |name| {"title" => name, "assignedTo" => name} }}
-    expect(Board.find(board.id).update(cards_attributes: changes["cardsAttributes"].map { |record| record.merge(record.slice("stepsAttributes").transform_values { |value| value.map { |record_2| record_2.transform_keys({"cardId" => "card_id", "doneBy" => "done_by"}) } }).transform_keys({"assignedTo" => "assigned_to", "boardId" => "board_id", "stepsAttributes" => "steps_attributes"}) }, title: changes["title"], **(changes.key?("coverAttributes") ? {cover_attributes: changes["coverAttributes"].transform_keys({"boardId" => "board_id"})} : {}), **(changes.key?("createdAt") ? {created_at: changes["createdAt"]} : {}), **(changes.key?("id") ? {id: changes["id"]} : {}), **(changes.key?("updatedAt") ? {updated_at: changes["updatedAt"]} : {}))).to be_truthy
+    expect(Board.find(board.id).update(cards_attributes: changes["cardsAttributes"].map { |record| record.merge(record.slice("stepsAttributes").transform_values { |value| value.map { |record_2| record_2.transform_keys({"cardId" => "card_id", "doneBy" => "done_by"}) } }).transform_keys({"assignedTo" => "assigned_to", "boardId" => "board_id", "label" => "priority_label", "stepsAttributes" => "steps_attributes"}) }, title: changes["title"], **(changes.key?("coverAttributes") ? {cover_attributes: changes["coverAttributes"].transform_keys({"boardId" => "board_id"})} : {}), **(changes.key?("createdAt") ? {created_at: changes["createdAt"]} : {}), **(changes.key?("id") ? {id: changes["id"]} : {}), **(changes.key?("updatedAt") ? {updated_at: changes["updatedAt"]} : {}))).to be_truthy
     expect(Card.where(board_id: board.id).order(id: :asc).pluck(:title)).to eq(["Two", "Three", "Four"])
     expect(Card.order(id: :asc).last().assigned_to).to eq("Four")
     expect(Board.find(board.id).title).to eq("Plan B")
@@ -145,7 +146,7 @@ RSpec.describe "HelpersHaxeSpec", type: :request do
       g__hx1.push({"title" => name__hx3, "assignedTo" => name__hx3, "stepsAttributes" => steps})
       g__hx1
     end
-    expect(board__hx1.update(cards_attributes: rows.map { |record| record.merge(record.slice("stepsAttributes").transform_values { |value| value.map { |record_2| record_2.transform_keys({"cardId" => "card_id", "doneBy" => "done_by"}) } }).transform_keys({"assignedTo" => "assigned_to", "boardId" => "board_id", "stepsAttributes" => "steps_attributes"}) })).to be_truthy
+    expect(board__hx1.update(cards_attributes: rows.map { |record| record.merge(record.slice("stepsAttributes").transform_values { |value| value.map { |record_2| record_2.transform_keys({"cardId" => "card_id", "doneBy" => "done_by"}) } }).transform_keys({"assignedTo" => "assigned_to", "boardId" => "board_id", "label" => "priority_label", "stepsAttributes" => "steps_attributes"}) })).to be_truthy
     expect(titles.call(board__hx1)).to eq(["Draw", "Build", "Test", "Ship", "Test", "Ship"])
     expect(Step.order(id: :asc).last().done_by).to eq("Ship")
     expect(HXRuby.reflect_fields(steps[0])).to eq(["title", "doneBy"])

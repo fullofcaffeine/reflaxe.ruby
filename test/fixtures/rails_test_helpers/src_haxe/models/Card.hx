@@ -21,6 +21,10 @@ class Card extends rails.active_record.Base<Card> {
 	@:railsColumn
 	public var assignedTo:Null<String>;
 
+	@:native("priority_label")
+	@:railsColumn
+	public var label:Null<String>;
+
 	@:belongsTo({optional: true})
 	public var board:BelongsTo<Board>;
 

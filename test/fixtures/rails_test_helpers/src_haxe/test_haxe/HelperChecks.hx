@@ -34,9 +34,10 @@ class HelperChecks extends RequestTestCase {
 		var draft:Card = build(Card, {title: "Draft", assignedTo: "Sam"});
 		equal(false, draft.persisted());
 		equal("Sam", draft.assignedTo);
-		var saved:Card = create(Card, {title: "Saved"});
+		var saved:Card = create(Card, {title: "Saved", label: "Urgent"});
 		equal(true, saved.persisted());
 		equal("Saved", saved.title);
+		equal("Urgent", saved.label);
 		var assigned = FactoryTrait.of(Card, "assigned");
 		equal("Lee", build(Card, assigned, {}).assignedTo);
 		var cards:Array<Card> = createList(Card, 2, assigned, {title: "Batch"});
