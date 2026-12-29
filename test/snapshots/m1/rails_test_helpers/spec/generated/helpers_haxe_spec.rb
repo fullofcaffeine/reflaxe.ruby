@@ -8,6 +8,9 @@ RSpec.describe "HelpersHaxeSpec", type: :request do
   before do
     self.real_time()
   end
+  it "typed factories use the Ruby definitions" do
+    self.factories()
+  end
   it "includes and notIncludes compare values" do
     self.membership(RSpec::Expectations::ExpectationNotMetError)
   end
@@ -42,6 +45,26 @@ RSpec.describe "HelpersHaxeSpec", type: :request do
     self.travels_in_a_block(RSpec::Expectations::ExpectationNotMetError)
   end
   private
+  def factories()
+    before = Card.count()
+    expect(FactoryBot.build("card", {}).title).to eq("From Ruby")
+    draft = FactoryBot.build("card", {"title" => "Draft", "assigned_to" => "Sam"})
+    expect(draft.persisted?()).to eq(false)
+    expect(draft.assigned_to).to eq("Sam")
+    saved = FactoryBot.create("card", {"title" => "Saved"})
+    expect(saved.persisted?()).to eq(true)
+    expect(saved.title).to eq("Saved")
+    assigned = :assigned
+    expect(FactoryBot.build("card", assigned, {}).assigned_to).to eq("Lee")
+    cards = FactoryBot.create_list("card", 2, assigned, {"title" => "Batch"})
+    expect(cards.length).to eq(2)
+    expect(cards[1].id).not_to eq(cards[0].id)
+    expect(cards[0].title).to eq("Batch")
+    expect(cards[1].assigned_to).to eq("Lee")
+    expect(FactoryBot.create("card", assigned, {"assigned_to" => "Sam"}).assigned_to).to eq("Sam")
+    expect(FactoryBot.create_list("card", 1, {}).length).to eq(1)
+    expect(Card.count()).to eq((before + 5))
+  end
   def membership(failure)
     card = Card.create(title: "One")
     Card.create(title: "Two", state: "done")

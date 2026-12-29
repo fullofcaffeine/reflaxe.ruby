@@ -12,6 +12,7 @@ class HelpersHaxeSpec extends HelperChecks {
 	@:railsTests
 	static function define():Void {
 		setup(() -> HelperChecks.realTime());
+		test("typed factories use the Ruby definitions", () -> HelperChecks.factories());
 		test("includes and notIncludes compare values", () -> HelperChecks.membership(RspecFailure));
 		test("a request test reads the flash, the session and the cookies", () -> HelperChecks.flashSessionAndCookies(RspecFailure));
 		test("params sends nested attributes", () -> HelperChecks.nestedAttributes(RspecFailure));

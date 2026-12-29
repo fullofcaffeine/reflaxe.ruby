@@ -198,6 +198,7 @@ Playwright still runs generated JavaScript from `e2e/generated/**`.
 | `assertEnqueuedJobs(1, SomeJob, () -> ...)` | `assert_enqueued_jobs(1, only: SomeJob) { ... }`, or `expect { ... }.to have_enqueued_job(SomeJob).once` |
 | `params(User, {todosAttributes: [{title: "Ship"}]})` | `{"user" => {todos_attributes: {"0" => {title: "Ship"}}}}` |
 | `fixture(Todo, "ship")` | `todos(:ship)` |
+| `create(Card, {title: "Ship"})` | `FactoryBot.create("card", {"title" => "Ship"})` |
 | `static var user:User;`, set in `setup` | `@user` |
 | `Todo.f.title`, `Todo.railsParamKey` | Rails symbols/param roots such as `:title`, `todo` |
 | `PW.testPage("...", page -> ...)` | Playwright `test("...", async ({ page }) => ...)` |
@@ -218,8 +219,6 @@ sentinel. This proves the path without replacing Playwright.
 Known gaps. The browser helpers are tracked in `haxe_ruby-5ef1.20`. Track a
 new gap as a focused bead before you widen an API:
 
-- FactoryBot has no typed wrapper. `Todo.create({...})` in a function of the test
-  class is checked by Haxe and gives the same result.
 - Browser tests: typed helpers for common Playwright waits, route assertions,
   Turbo lifecycle waits, and shared hook exports.
 - Output modes: decide later whether Haxe-authored browser tests need direct
@@ -545,6 +544,34 @@ Rails loads the files, so the test helper needs `fixtures :all`, which `rails ne
 writes. When a file has ERB, Rails makes labels at run time, and RailsHx does not
 check the label.
 
+## FactoryBot
+
+If your test suite uses [FactoryBot](https://github.com/thoughtbot/factory_bot),
+keep the factory definitions in Ruby. Load the gem and the definitions in
+your test setup. Apps that use only Rails fixtures or model methods need
+no extra gem.
+
+Import `rails.test.Factories.*` and `rails.test.FactoryTrait`. With a
+`card` factory that defines the `assigned` trait, a test can write
+
+<!-- unchecked: the rails_test_helpers fixture runs these calls in Minitest and RSpec with the real gem -->
+```haxe
+var draft:Card = build(Card, {title: "Draft", assignedTo: "Sam"});
+var saved:Card = create(Card, {title: "Saved"});
+var assigned = FactoryTrait.of(Card, "assigned");
+var cards:Array<Card> = createList(Card, 2, assigned, {title: "Batch"});
+```
+
+`build` returns an unsaved record. `create` saves one record and `createList`
+saves the requested number. The factory name is the model's `railsParamKey`.
+Haxe checks the column names and value types in the override literal.
+The generated hash uses Ruby column names such as `assigned_to`. A trait
+belongs to one model and precedes the overrides. FactoryBot checks that
+the Ruby factory and its trait exist when the test runs.
+
+See the [Ruby definitions](../test/fixtures/rails_test_helpers/factories.rb)
+and the [shared checks](../test/fixtures/rails_test_helpers/src_haxe/test_haxe/HelperChecks.hx).
+
 ## Assertions
 
 `assertDifference(() -> Todo.count(), 1, () -> { ... })` and
@@ -756,8 +783,6 @@ forms while Rails still executes ordinary test files.
 - Whether Haxe-authored Playwright needs a later TypeScript output mode for
   richer editor integration, or whether Haxe-to-JS plus typed externs remains
   sufficient.
-- How much Rails fixture/factory support belongs in RailsHx versus external
-  typed wrappers for FactoryBot, fixtures, or fixtures-like builders.
 - Whether generated test output should be checked into app repos by default or
   treated like build output. RailsHx examples should commit snapshots here, but
   generated user app policy may differ.

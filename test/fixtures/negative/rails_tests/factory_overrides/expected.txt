@@ -1,0 +1,8 @@
+compile fails
+Main.hx:8: characters 24-30 : Card has no column titel.
+Main.hx:9: characters 25-37 : String should be Null<Int>
+Main.hx:9: characters 25-37 : ... For function argument 'attrs'
+Main.hx:10: characters 23-57 : error: models.Board should be models.Card
+Main.hx:10: characters 23-57 : ... have: rails.test.FactoryTrait<models.Board>
+Main.hx:10: characters 23-57 : ... want: rails.test.FactoryTrait<models.Card>
+Main.hx:11: characters 9-15 : build expects a Rails model class.

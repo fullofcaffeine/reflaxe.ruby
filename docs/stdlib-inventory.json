@@ -991,6 +991,22 @@
       "reason": "Typed Minitest-only Action Mailer helpers that request Rails' ActionMailer::TestHelper include and lower to assert_emails and assert_enqueued_emails; RSpec is rejected until a contract is verified."
     },
     {
+      "id": "std.rails.test_factories",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/test/Factories.hx",
+      "surface": "rails.test.Factories",
+      "reason": "Checks model columns and value types before calling Ruby-owned factories through the optional FactoryBot gem."
+    },
+    {
+      "id": "std.rails.test_factory_trait",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/test/FactoryTrait.hx",
+      "surface": "rails.test.FactoryTrait",
+      "reason": "Ties a FactoryBot trait to its model in Haxe and passes its Ruby symbol to the factory."
+    },
+    {
       "id": "std.rails.test_fixtures",
       "owner": "std",
       "status": "implemented",

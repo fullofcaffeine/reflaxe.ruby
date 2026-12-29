@@ -3,18 +3,19 @@
 //   rspec     the Gemfile has rspec-rails, in the group that the install
 //             instructions of rspec-rails name.
 //   minitest  the app has test/test_helper.rb. An RSpec app has none by default.
+//   factoryBot  only the typed factory tests need the optional gem.
 //   railties  more files of Rails to load, such as "active_job/railtie".
 //   settings  more lines for the application class.
 
 const { copyFileSync, mkdirSync, readdirSync, writeFileSync } = require("node:fs");
 const { dirname, join } = require("node:path");
 
-function writeRailsHostFiles(baseDir, { rspec = false, minitest = !rspec, railties = [], settings = [] } = {}) {
+function writeRailsHostFiles(baseDir, { rspec = false, minitest = !rspec, factoryBot = false, railties = [], settings = [] } = {}) {
   writeRuntimeFile(baseDir, "Gemfile", `source "https://rubygems.org"
 
 gem "rails", ">= 7.0"
 gem "sqlite3", "~> 2.10", ">= 2.10.2"
-${rspec ? `
+${factoryBot ? 'gem "factory_bot", "6.7.0", group: :test\n' : ""}${rspec ? `
 group :development, :test do
   gem "rspec-rails", ">= 8.0"
 end

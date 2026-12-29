@@ -12,6 +12,8 @@ import rails.active_support.RailsTime;
 import rails.test.ActionMailerAssert.*;
 import rails.test.ActiveJobAssert.*;
 import rails.test.Assert.*;
+import rails.test.Factories.*;
+import rails.test.FactoryTrait;
 import rails.test.MailDeliveries;
 import rails.test.Request.*;
 import rails.test.RequestTestCase;
@@ -26,6 +28,27 @@ using rails.active_support.Durations;
 // app and, in `assertRaises`, on a wrong one: a helper that cannot fail is
 // worthless. `Failure` is the class that the test framework raises.
 class HelperChecks extends RequestTestCase {
+	static function factories():Void {
+		var before = Card.count();
+		equal("From Ruby", build(Card).title);
+		var draft:Card = build(Card, {title: "Draft", assignedTo: "Sam"});
+		equal(false, draft.persisted());
+		equal("Sam", draft.assignedTo);
+		var saved:Card = create(Card, {title: "Saved"});
+		equal(true, saved.persisted());
+		equal("Saved", saved.title);
+		var assigned = FactoryTrait.of(Card, "assigned");
+		equal("Lee", build(Card, assigned, {}).assignedTo);
+		var cards:Array<Card> = createList(Card, 2, assigned, {title: "Batch"});
+		equal(2, cards.length);
+		notEqual(cards[0].id, cards[1].id);
+		equal("Batch", cards[0].title);
+		equal("Lee", cards[1].assignedTo);
+		equal("Sam", create(Card, assigned, {assignedTo: "Sam"}).assignedTo);
+		equal(1, createList(Card, 1).length);
+		equal(before + 5, Card.count());
+	}
+
 	static function membership<Failure>(failure:Class<Failure>):Void {
 		var card = Card.create({title: "One"});
 		Card.create({title: "Two", state: Done});
