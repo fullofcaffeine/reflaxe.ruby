@@ -75,8 +75,8 @@ class RecordJson {
 
 	static function expand(source:Expr, type:Expr, options:Null<Expr>):Expr {
 		var sourceType = UserCode.typeof(source);
-		var written = options == null ? typePath(type, "asJson", "asJson(todo, TodoJson)") : typePath(type, "jsonPage",
-			"jsonPage(todos, TodoJson, {page: null, perPage: 20})");
+		var written = options == null ? typePath(type, "asJson",
+			"asJson(todo, TodoJson)") : typePath(type, "jsonPage", "jsonPage(todos, TodoJson, {page: null, perPage: 20})");
 		var target = try Context.typeof(macro(null : $written)) catch (error:haxe.macro.Expr.Error) Context.error(error.message, type.pos);
 		var pos = type.pos;
 		var record = modelOf(sourceType);

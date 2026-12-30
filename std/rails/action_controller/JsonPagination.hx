@@ -31,7 +31,12 @@ class JsonPagination {
 		if (more) {
 			rows.pop();
 		}
-		return {items: [for (row in rows) project(row)], page: page, perPage: size, hasNext: more};
+		return {
+			items: [for (row in rows) project(row)],
+			page: page,
+			perPage: size,
+			hasNext: more
+		};
 	}
 
 	/**
