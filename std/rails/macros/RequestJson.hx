@@ -46,13 +46,11 @@ class RequestJson {
 		// `haxe.DynamicAccess` is an object too, and its inner type is `Dynamic`.
 		var isObject = Context.followWithAbstracts(target).match(TAnonymous(_) | TDynamic(_));
 		try {
-			if (!isObject) {
-				var body = macro @:pos(pos) rails.action_controller.JsonBody.ofOther(this.request);
-				return macro @:pos(pos) (${value(body, target, "", [], pos)} : $written);
-			}
-			// Each field reads the body, so it needs a name.
+			// Rails wraps arrays and scalars under _json. Both readers keep the declared
+			// type on one local for RailsJsonApis, even when there is only one read.
+			var read = isObject ? macro @:pos(pos) rails.action_controller.JsonBody.of(this.request) : macro @:pos(pos) rails.action_controller.JsonBody.ofOther(this.request);
 			return macro @:pos(pos) {
-				final body:rails.action_controller.JsonBody.JsonBodyOf<$written> = rails.action_controller.JsonBody.of(this.request);
+				final body:rails.action_controller.JsonBody.JsonBodyOf<$written> = $read;
 				(${value(macro @:pos(pos) body, target, "", [], pos)} : $written);
 			};
 		} catch (error:haxe.macro.Expr.Error) {

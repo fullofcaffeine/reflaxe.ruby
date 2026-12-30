@@ -51,7 +51,7 @@ textual import scan proves runtime semantics.
 | Component family | Supported slice | Required target evidence |
 | --- | --- | --- |
 | ActionCable | Channels, connections, server-derived typed client subscriptions, streams, payloads, perform actions, and typed Minitest broadcast assertions | Generated Rails channel/request tests plus stock Haxe JS, Genes and browser-client sentinels |
-| ActionController and routing | Controllers, lifecycle, params, request/response, [typed JSON pages](railshx-json-guide.md#lists-and-pages), route refs and Haxe-owned route DSL | Rails request/integration runtime, including query counts and a Haxe client reading real page responses in `test:rails-json` |
+| ActionController and routing | Controllers, lifecycle, params, [typed JSON requests and controller helpers](railshx-json-guide.md#a-wrong-request), [typed JSON pages](railshx-json-guide.md#lists-and-pages), route refs and Haxe-owned route DSL | Compile-time mismatch tests and Rails requests, including query counts and a Haxe client reading real page responses in `test:rails-json` |
 | ActionMailer | Mailers, params, templates, attachments, previews and delivery | Generated Rails mailer tests |
 | ActionView, HHX and components | Typed templates, helpers, forms, partials, layouts, capture and slots | Rails integration, Chromium and production dogfood |
 | ActiveJob | Enqueue/perform, typed arguments, retry/discard and test adapter | Generated Rails job tests |

@@ -1,0 +1,5 @@
+compile fails
+Main.hx:89: characters 2-55 : [RHX2075] orders#many reads Lines, and WrongApi.wrongLines sends Array<Int>. Give both the type Lines.
+Main.hx:92: characters 2-52 : [RHX2075] orders#rename reads String, and WrongApi.wrongName sends Int. Give both the type String.
+Main.hx:24: characters 8-15 : [RHX2075] orders#many renders Receipt, and WrongApi.wrongReceipt gives the client { total : Int }. Give both the type { total : Int }.
+Main.hx:61: characters 17-29 : [RHX2075] orders#rename renders { name : String }, and WrongApi.wrongResult gives the client Receipt. Give both the type Receipt.

@@ -301,11 +301,19 @@ the routes, the value that the action renders, and the type that the action read
 [RHX2075] projects#show renders shared.ProjectJson, and ProjectApi.show gives the client shared.StepJson. Give both the type shared.StepJson.
 ```
 
-The Ruby build compares the `render({json: ...})` calls in the method of the action. It
-does not compare a `render` with the status of an error, or one in another method. It
-does not report a missing route below the path of an engine or of `devise_for`, or in an
-app with a raw route line. The browser does not check the text of an answer, so a page
-that was open during a deploy can still get a new shape.
+The Ruby build checks the type passed to `jsonBody` even when the whole request is
+an array or a scalar. For example, a client that sends an `Int` to an action that
+reads `jsonBody(String)` gets RHX2075.
+
+The check follows direct calls to helpers on the same controller. It compares
+`render({json: ...})` with the client result when the status is omitted or known
+to be successful. A helper can pass its `RenderJson` and `Status` arguments straight
+through. The check skips reassigned arguments, unknown statuses and error responses.
+It cannot follow a callback passed by name or a call on another object.
+
+The build skips missing routes below the path of an engine or of `devise_for`, or in
+an app with a raw route line. The browser does not check the text of an answer, so a
+page that was open during a deploy can still get a new shape.
 
 For a server of someone else, use `window.fetch` and check the fields yourself.
 

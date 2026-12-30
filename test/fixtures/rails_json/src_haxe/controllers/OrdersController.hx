@@ -40,7 +40,11 @@ class OrdersController extends ApplicationController {
 	}
 
 	public function rename():Void {
-		var name = jsonBody(String);
+		renamed(jsonBody(String));
+	}
+
+	// The JsonApi check follows this call from the action.
+	function renamed(name:String):Void {
 		render({json: {name: name}});
 	}
 
