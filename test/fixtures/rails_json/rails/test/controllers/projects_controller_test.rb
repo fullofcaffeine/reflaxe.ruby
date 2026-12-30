@@ -54,6 +54,41 @@ class ProjectsControllerTest < ActionDispatch::IntegrationTest
     save_body "page"
   end
 
+  test "an ordered page loads one extra row, keeps associations and needs no count" do
+    third = Project.create!(title: "Kite", stage: "draft", budget: 2, lead: @ada)
+    Project.create!(title: "Sail", stage: "draft", budget: 1)
+    sql = []
+    capture = ->(event) { sql << event.payload[:sql] if event.payload[:name] == "Project Load" }
+    ActiveSupport::Notifications.subscribed(capture, "sql.active_record") do
+      assert_equal 5, queries { get "/browse" }
+    end
+    assert_equal 1, sql.length
+    assert_match(/LIMIT/i, sql.first)
+    assert_response :ok
+    page = response.parsed_body
+    assert_equal [1, 2, true], page.values_at("page", "perPage", "hasNext")
+    assert_equal [@boat.id, @kite.id], page.fetch("items").pluck("id")
+    assert_equal "Ada", page.dig("items", 1, "tasks", 0, "owner", "name")
+    assert_not_includes response.body, SECRET
+    save_body "browse"
+
+    get "/browse", params: {page: 2}
+    page = response.parsed_body
+    assert_equal [2, 2, false], page.values_at("page", "perPage", "hasNext")
+    assert_equal third.id, page.dig("items", 0, "id")
+    assert_equal %w[Kite Sail], page.fetch("items").pluck("title")
+
+    get "/browse", params: {page: 3}
+    assert_equal({"page" => 3, "perPage" => 2, "hasNext" => false, "items" => []}, response.parsed_body)
+  end
+
+  test "invalid pages cannot reach the database" do
+    ["", "0", "-1", "1.5", "2x", " 2", ["1"], {x: "2"}, "1073741825", "9" * 100].each do |page|
+      assert_equal 0, queries { get "/browse", params: {page: page} }, page.inspect
+      assert_response :bad_request, page.inspect
+    end
+  end
+
   test "more records need no more queries" do
     few = queries { get "/projects" }
     3.times do |number|

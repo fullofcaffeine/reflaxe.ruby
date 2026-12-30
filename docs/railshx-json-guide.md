@@ -84,11 +84,29 @@ A field must allow null (`var ?dueOn:String`) when its column, method or associa
 when the typedef has an association, because the records of an array would each run a
 query. Give it the relation, without `toArray()`.
 
-`asJson` gives an ordinary typed value. Put it in another structure for a page:
+For a page of records, give `jsonPage` an ordered relation. End the order with a
+unique column so that two records with the same title keep their places.
 
 ```haxe
-render({json: {todos: asJson(todos.limit(20).offset(20 * page), TodoJson), total: todos.count()}});
+var todos = Todo.incomplete().order(Todo.f.title.asc()).order(Todo.f.id.asc());
+render({json: jsonPage(todos, TodoJson, {page: params().get("page"), perPage: 20})});
 ```
+
+The client and the controller share `rails.action_controller.JsonPage<TodoJson>`.
+It has `items:Array<TodoJson>`, `page:Int`, `perPage:Int` and `hasNext:Bool`.
+For example, a [JsonApi](#the-client) method can return
+`JsonPage<TodoJson>` and take `?page:Int`.
+
+Choose a small, fixed `perPage` in the controller. A missing page means page
+one. Send a positive decimal number without a sign, spaces or leading zeros.
+An invalid value or an offset beyond the Haxe `Int` range raises `BadRequest`
+(HTTP 400). A page past the end has empty `items` and `hasNext` is false.
+
+The query replaces any previous `limit` and `offset`. It loads at most one
+extra record to set `hasNext`, drops it before mapping the fields and uses the
+same association loading as `asJson`. It does not count the whole relation.
+Rows can move between requests when data changes. For a custom response with
+a total, put `asJson` and a separate `count()` in your own structure.
 
 For a value that is not on the model, write the structure by hand:
 
@@ -295,7 +313,7 @@ A typedef for both sides has no `ruby.Date` and no model in it. Use `String` for
 
 ## Limits
 
-There is no typed form for these: a pagination helper, JSON:API links, `jbuilder`, and a cache of each row
+There is no typed form for cursor pagination, JSON:API links, `jbuilder`, or a cache of each row
 (`Rails.cache` can hold the structures; see the [Cache Guide](railshx-cache-guide.md)).
 `asJson` reads whole rows. It does not add `select`, because a method of the model can
 use another column. A method that runs a query, such as a `count`, still runs it for

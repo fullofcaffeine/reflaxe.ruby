@@ -1107,6 +1107,7 @@ const cases = [
       "app/controllers/orders_controller.rb",
       "app/controllers/projects_controller.rb",
       "app/lib/railshx/generated/rails_hx_json_body.rb",
+      "app/lib/railshx/generated/rails_hx_json_pagination.rb",
       "app/lib/railshx/generated/reports/project_report.rb",
     ],
   },

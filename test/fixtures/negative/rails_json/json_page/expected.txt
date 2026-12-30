@@ -1,0 +1,6 @@
+compile fails
+Main.hx:16: characters 18-33 : [RHX2072] jsonPage needs an ordered relation. Give it the query before toArray() so the database can limit the rows.
+Main.hx:17: characters 25-34 : [RHX2072] WrongName.titel: Book has no column, association or method "titel". Did you mean "title"? It has title.
+Main.hx:18: characters 56-60 : String should be Int
+Main.hx:18: characters 56-60 : ... For function argument 'options'
+Main.hx:20: characters 23-37 : BookJson has no field passwordDigest

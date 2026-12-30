@@ -1,5 +1,6 @@
 package shared;
 
+import rails.action_controller.JsonPage;
 import rails.routing.JsonApi;
 import shared.OrderRequest;
 import shared.ProjectJson;
@@ -11,6 +12,9 @@ typedef OrderReceipt = {order:OrderRequest, count:Int};
 class ProjectApi implements JsonApi {
 	@:get("/projects.json")
 	static function index(?page:Int, ?search:String):ProjectPageJson;
+
+	@:get("/browse")
+	static function browse(?page:Int):JsonPage<ProjectJson>;
 
 	@:get("/projects/:id")
 	static function show(id:Int):ProjectJson;

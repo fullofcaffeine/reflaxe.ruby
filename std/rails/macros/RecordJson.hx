@@ -48,7 +48,19 @@ class RecordJson {
 		if (EditorRequest.atCursor(type)) {
 			return type;
 		}
-		return UserCode.expand(() -> expand(source, type));
+		return UserCode.expand(() -> expand(source, type, null));
+	}
+
+	/** Keep the projection and eager loading identical to asJson, even for nested associations. **/
+	public static function jsonPage(source:Expr, type:Null<Expr>, options:Null<Expr>):Expr {
+		var unfinished = EditorRequest.unfinishedCall(options, "type and page options", [source, type]);
+		if (unfinished != null) {
+			return unfinished;
+		}
+		if (EditorRequest.atCursor(type)) {
+			return type;
+		}
+		return UserCode.expand(() -> expand(source, type, options));
 	}
 
 	/** The name of a variable for one record: `lineItem` for `LineItem`, and `record` for a model such as `Package`, whose name is a keyword. **/
@@ -61,20 +73,30 @@ class RecordJson {
 			"record";
 	}
 
-	static function expand(source:Expr, type:Expr):Expr {
+	static function expand(source:Expr, type:Expr, options:Null<Expr>):Expr {
 		var sourceType = UserCode.typeof(source);
-		var written = typePath(type, "asJson", "asJson(todo, TodoJson)");
+		var written = options == null ? typePath(type, "asJson", "asJson(todo, TodoJson)") : typePath(type, "jsonPage",
+			"jsonPage(todos, TodoJson, {page: null, perPage: 20})");
 		var target = try Context.typeof(macro(null : $written)) catch (error:haxe.macro.Expr.Error) Context.error(error.message, type.pos);
 		var pos = type.pos;
 		var record = modelOf(sourceType);
 		var relation = listOf(sourceType, "rails.active_record.Relation");
+		if (options != null && relation == null) {
+			fail("jsonPage needs an ordered relation. Give it the query before toArray() so the database can limit the rows.", source.pos);
+		}
 		var array = listOf(sourceType, "Array");
 		var model = record ?? relation ?? array;
 		if (model == null) {
 			Context.error("asJson takes a record, a relation, or an array of records, and this is " + TypeTools.toString(sourceType) + ".", source.pos);
 		}
-		var result = record == null ? macro :Array<$written> : written;
+		var result = if (options != null) macro :rails.action_controller.JsonPage<$written> else if (record == null) macro :Array<$written> else written;
 		if (EditorRequest.active()) {
+			if (options != null) {
+				return macro @:pos(pos) {
+					($options : rails.action_controller.JsonPagination.PageOptions);
+					(null : $result);
+				};
+			}
 			return macro @:pos(pos) (null : $result);
 		}
 		var problem = JsonValues.problem(target, true);
@@ -105,7 +127,12 @@ class RecordJson {
 					.join(".") + "` with a query of its own. Give asJson the relation without toArray(), and it loads them for all records together.",
 				source.pos);
 		}
-		return macro @:pos(pos) (${list(withAssociations(source, paths, pos), model, json, pos)} : $result);
+		var query = withAssociations(source, paths, pos);
+		if (options != null) {
+			var row = object(macro @:pos(pos) record, model, json, pos);
+			return macro @:pos(pos) (rails.action_controller.JsonPagination.read($query, $options, record -> ($row : $written)) : $result);
+		}
+		return macro @:pos(pos) (${list(query, model, json, pos)} : $result);
 	}
 
 	static function list(source:Expr, model:ClassType, target:JsonTarget, pos:Position):Expr {

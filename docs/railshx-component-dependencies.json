@@ -569,17 +569,19 @@
     },
     {
       "id": "typed-json-responses",
-      "scope": "render({json: ...}) with checked value types, and asJson from a record to a structure.",
+      "scope": "render({json: ...}) with checked values, asJson projections and numbered pages of ordered relations with jsonPage.",
       "claimMarkers": [
         { "path": "docs/compatibility-matrix.md", "contains": "Typed JSON responses" }
       ],
       "sourceRoots": [
         "std/rails/macros/JsonValues.hx",
         "std/rails/macros/RecordJson.hx",
+        "std/rails/action_controller/JsonPage.hx",
+        "std/rails/action_controller/JsonPagination.hx",
         "std/rails/active_record/ColumnJson.hx",
         "std/rails/action_controller/RenderJson.hx"
       ],
-      "targetDependencies": ["Rails ActionController renderers 8.1", "ActiveSupport::JSON 8.1", "ActiveRecord includes 8.1"],
+      "targetDependencies": ["Rails ActionController renderers and BadRequest 8.1", "ActiveSupport::JSON 8.1", "ActiveRecord includes, limit and offset 8.1"],
       "evidence": [
         { "kind": "compile", "command": "test:snapshots", "lane": "full" },
         { "kind": "negative", "command": "test:negative", "lane": "full" },

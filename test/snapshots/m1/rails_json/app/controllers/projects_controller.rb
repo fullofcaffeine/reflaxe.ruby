@@ -9,6 +9,10 @@ class ProjectsController < ApplicationController
   def index()
     self.render(json: Reports::ProjectReport.page())
   end
+  def browse()
+    projects = Project.order(title: :asc).order(id: :asc)
+    self.render(json: RailsHxJsonPagination.read(projects.includes({tasks: :owner}).includes({lead: :profile}), {"page" => self.params()[:page], "perPage" => 2}, ->(record) { {"id" => record.id, "title" => record.title, "stage" => record.stage, "budget" => record.budget.to_f, "dueOn" => record.due_on&.iso8601, "openedAt" => record.opened_at&.iso8601(3), "isLate" => record.is_late(), "steps" => record.steps, "tasks" => record.tasks.map { |task| {"name" => task.name, "estimate" => task.estimate&.to_f, "owner" => {"name" => task.owner.name}} }, "lead" => ((record.lead == nil) ? nil : {"name" => record.lead.name, "profile" => ((record.lead.profile == nil) ? nil : {"city" => record.lead.profile.city})})} }))
+  end
   def show()
     project = Project.find_by(id: HXRuby.parse_int(self.params()[:id]))
     if (project == nil)
