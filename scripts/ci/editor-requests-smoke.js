@@ -137,6 +137,9 @@ const cases = {
     write("complete the messages of the flash", requests, newRequest, "flash.|\n", ["notice", "alert"]),
     write("complete the time to travel to", requests, newRequest, "rails.test.TimeTravel.travelTo(rails.active_support.Durations.days(2).|);", ["fromNow", "ago"]),
     write("complete the model of a fixture", requests, newRequest, "rails.test.Fixtures.fixture(|);", ["Todo", "user"]),
+    write("complete the factory model", requests, newRequest, "rails.test.Factories.createList(|);", ["Todo", "user"]),
+    write("complete factory attributes", requests, newRequest, "rails.test.Factories.build(Todo, {|});", ["title", "isCompleted"]),
+    write("complete a factory result", requests, newRequest, "rails.test.Factories.createList(Todo, 2, {})[0].|\n", ["title", "save"]),
     write("complete a field of a fixture", requests, newRequest, "rails.test.Fixtures.fixture(Todo, \"ship\").|\n", ["title", "save"]),
     // The views and callbacks of a mailer.
     write("complete the headers of a new mail", mailer, newMail, "return mailViews({|}, {html: WelcomeEmailHtmlView});", ["to", "subject"]),

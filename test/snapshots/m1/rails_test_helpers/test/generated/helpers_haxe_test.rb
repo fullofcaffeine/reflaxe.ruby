@@ -7,6 +7,9 @@ class HelpersHaxeTest < ActionDispatch::IntegrationTest
   setup do
     self.real_time()
   end
+  test "typed factories use the Ruby definitions" do
+    self.factories()
+  end
   test "includes and notIncludes compare values" do
     self.membership(Minitest::Assertion)
   end
@@ -41,6 +44,27 @@ class HelpersHaxeTest < ActionDispatch::IntegrationTest
     self.travels_in_a_block(Minitest::Assertion)
   end
   private
+  def factories()
+    before = Card.count()
+    assert_equal("From Ruby", FactoryBot.build("card", {}).title)
+    draft = FactoryBot.build("card", {"title" => "Draft", "assigned_to" => "Sam"})
+    assert_equal(false, draft.persisted?())
+    assert_equal("Sam", draft.assigned_to)
+    saved = FactoryBot.create("card", {"title" => "Saved", "priority_label" => "Urgent"})
+    assert_equal(true, saved.persisted?())
+    assert_equal("Saved", saved.title)
+    assert_equal("Urgent", saved.priority_label)
+    assigned = :assigned
+    assert_equal("Lee", FactoryBot.build("card", assigned, {}).assigned_to)
+    cards = FactoryBot.create_list("card", 2, assigned, {"title" => "Batch"})
+    assert_equal(2, cards.length)
+    assert_not_equal(cards[0].id, cards[1].id)
+    assert_equal("Batch", cards[0].title)
+    assert_equal("Lee", cards[1].assigned_to)
+    assert_equal("Sam", FactoryBot.create("card", assigned, {"assigned_to" => "Sam"}).assigned_to)
+    assert_equal(1, FactoryBot.create_list("card", 1, {}).length)
+    assert_equal((before + 5), Card.count())
+  end
   def membership(failure)
     card = Card.create(title: "One")
     Card.create(title: "Two", state: "done")
@@ -94,7 +118,7 @@ class HelpersHaxeTest < ActionDispatch::IntegrationTest
     assert_equal("red", Board.find(board.id).cover.color)
     names = ["Three", "Four"]
     changes = {"title" => "Plan B", "cardsAttributes" => names.map { |name| {"title" => name, "assignedTo" => name} }}
-    assert(Board.find(board.id).update(cards_attributes: changes["cardsAttributes"].map { |record| record.merge(record.slice("stepsAttributes").transform_values { |value| value.map { |record_2| record_2.transform_keys({"cardId" => "card_id", "doneBy" => "done_by"}) } }).transform_keys({"assignedTo" => "assigned_to", "boardId" => "board_id", "stepsAttributes" => "steps_attributes"}) }, title: changes["title"], **(changes.key?("coverAttributes") ? {cover_attributes: changes["coverAttributes"].transform_keys({"boardId" => "board_id"})} : {}), **(changes.key?("createdAt") ? {created_at: changes["createdAt"]} : {}), **(changes.key?("id") ? {id: changes["id"]} : {}), **(changes.key?("updatedAt") ? {updated_at: changes["updatedAt"]} : {})))
+    assert(Board.find(board.id).update(cards_attributes: changes["cardsAttributes"].map { |record| record.merge(record.slice("stepsAttributes").transform_values { |value| value.map { |record_2| record_2.transform_keys({"cardId" => "card_id", "doneBy" => "done_by"}) } }).transform_keys({"assignedTo" => "assigned_to", "boardId" => "board_id", "label" => "priority_label", "stepsAttributes" => "steps_attributes"}) }, title: changes["title"], **(changes.key?("coverAttributes") ? {cover_attributes: changes["coverAttributes"].transform_keys({"boardId" => "board_id"})} : {}), **(changes.key?("createdAt") ? {created_at: changes["createdAt"]} : {}), **(changes.key?("id") ? {id: changes["id"]} : {}), **(changes.key?("updatedAt") ? {updated_at: changes["updatedAt"]} : {})))
     assert_equal(["Two", "Three", "Four"], Card.where(board_id: board.id).order(id: :asc).pluck(:title))
     assert_equal("Four", Card.order(id: :asc).last().assigned_to)
     assert_equal("Plan B", Board.find(board.id).title)
@@ -121,7 +145,7 @@ class HelpersHaxeTest < ActionDispatch::IntegrationTest
       g__hx1.push({"title" => name__hx3, "assignedTo" => name__hx3, "stepsAttributes" => steps})
       g__hx1
     end
-    assert(board__hx1.update(cards_attributes: rows.map { |record| record.merge(record.slice("stepsAttributes").transform_values { |value| value.map { |record_2| record_2.transform_keys({"cardId" => "card_id", "doneBy" => "done_by"}) } }).transform_keys({"assignedTo" => "assigned_to", "boardId" => "board_id", "stepsAttributes" => "steps_attributes"}) }))
+    assert(board__hx1.update(cards_attributes: rows.map { |record| record.merge(record.slice("stepsAttributes").transform_values { |value| value.map { |record_2| record_2.transform_keys({"cardId" => "card_id", "doneBy" => "done_by"}) } }).transform_keys({"assignedTo" => "assigned_to", "boardId" => "board_id", "label" => "priority_label", "stepsAttributes" => "steps_attributes"}) }))
     assert_equal(["Draw", "Build", "Test", "Ship", "Test", "Ship"], titles.call(board__hx1))
     assert_equal("Ship", Step.order(id: :asc).last().done_by)
     assert_equal(["title", "doneBy"], HXRuby.reflect_fields(steps[0]))

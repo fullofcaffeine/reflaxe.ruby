@@ -412,11 +412,13 @@
         "lib/hxruby/model_contracts.rb",
         "src/reflaxe/ruby/rails/RailsModelContracts.hx",
         "std/rails/test",
+        "test/fixtures/rails_test_helpers",
         "examples/rails_interop_app",
         "examples/rails_test_adapters"
       ],
       "targetDependencies": [
         "Rails generators 8.1",
+        "Optional factory_bot gem for typed factories in Rails tests",
         "Bundler-owned gem inventory",
         "Prism 1.9.0 with Ruby 3.3 syntax for closed migration parsing",
         "optional Rails and sqlite3 gem in the application bundle for the migration rewrite review database comparison",
@@ -425,6 +427,7 @@
       ],
       "evidence": [
         { "kind": "compile", "command": "test:rails-app-generator", "lane": "full" },
+        { "kind": "runtime", "command": "test:rails-test-helpers", "lane": "rails-runtime" },
         { "kind": "runtime", "command": "test:rails-owned-models", "lane": "rails-runtime" },
         { "kind": "compile", "command": "test:scaffold-cli", "lane": "full" },
         { "kind": "compile", "command": "test:rails-adopt-generator", "lane": "full" },

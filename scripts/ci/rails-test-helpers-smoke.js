@@ -9,7 +9,7 @@
 // helper that cannot fail fails this lane. The snapshot `rails_test_helpers`
 // owns the text of both files.
 
-const { rmSync } = require("node:fs");
+const { copyFileSync, rmSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { spawnSyncBounded: spawnSync, vendoredReflaxeSrc } = require("./lib/haxe-compile");
 const { writeRailsHostFiles, writeRuntimeFile } = require("./lib/rails-host-app");
@@ -31,12 +31,15 @@ run("haxe", [
 writeRailsHostFiles(appDir, {
   rspec: true,
   minitest: true,
+  factoryBot: true,
   railties: ["active_job/railtie", "action_mailer/railtie"],
   settings: [
     "config.active_job.queue_adapter = :test",
     "config.action_mailer.delivery_method = :test",
+    'config.after_initialize { require Rails.root.join("test/factories.rb") }',
   ],
 });
+copyFileSync(join(root, "test/fixtures/rails_test_helpers/factories.rb"), join(appDir, "test/factories.rb"));
 writeRuntimeFile(appDir, "config/routes.rb", `Rails.application.routes.draw do
   root to: ->(_env) { [200, {"content-type" => "text/html"}, ["<h1>ok</h1>"]] }
   resources :boards, only: [:create, :edit, :update]
@@ -50,7 +53,7 @@ for (const file of [minitest, rspec]) {
 
 if (run("bundle", ["exec", "rspec", "--version"], { allowFailure: true }).status !== 0) {
   if (!requireRails) {
-    console.log("[rails-test-helpers] Compiled. Skipped the Rails runs: the rails and rspec-rails gems are not available. REQUIRE_RAILS=1 installs them.");
+    console.log("[rails-test-helpers] Compiled. Skipped the Rails runs because test gems are missing. REQUIRE_RAILS=1 installs them.");
     process.exit(0);
   }
   run("bundle", ["install"]);
