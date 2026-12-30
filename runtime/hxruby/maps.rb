@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 fullofcaffeine and the reflaxe.ruby contributors.
+# Licence text: https://github.com/fullofcaffeine/reflaxe.ruby/blob/main/LICENSE-OUTPUT.md
+
 # Runtime ABI for the Haxe map values returned by typed ActiveRecord grouping.
 # Rails output intentionally suppresses compiler-owned std classes, so this file
 # provides the complete public StringMap/IntMap behavior without asking Zeitwerk

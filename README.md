@@ -261,5 +261,6 @@ matrix as the guarantee. See [Production Readiness](docs/railshx-production-read
 
 ## License
 
-The compiler is licensed under [GPL-3.0-only](LICENSE). The licence terms for generated output and for
-the `hxruby` runtime files that the compiler copies into it are not yet stated (tracked as `haxe_ruby-z3lb.8`).
+The compiler is [GPL-3.0-only](LICENSE). Your application is not: the code that the compiler generates and
+the `hxruby` runtime that it copies are [MIT](LICENSE-OUTPUT.md), so you can ship them in a closed-source
+product. The packages also hold [third-party code](THIRD_PARTY_NOTICES.md), all of it MIT.

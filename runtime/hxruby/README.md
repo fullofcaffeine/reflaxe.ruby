@@ -9,6 +9,11 @@ Responsibilities:
 - Core helpers for stringification, type names, and enum metadata.
 - Future helpers for arrays, strings, hashes, dynamic access, reflection, bytes, JSON, and sys/io surfaces as they graduate from compiler-local snippets.
 
+## Licence
+
+These files are [MIT](../../LICENSE-OUTPUT.md), because the compiler copies them
+into your application. Keep the notice at the top of each file.
+
 ## Contract for hand-written Ruby callers
 
 String positions and lengths count Unicode code points, the unit of Ruby

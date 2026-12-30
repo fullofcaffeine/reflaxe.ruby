@@ -1259,6 +1259,13 @@ for (const pin of PROSE_PINS) {
   }
 }
 
+// The compiler copies each runtime file into applications, so each one names its own licence.
+for (const name of readdirSync("runtime/hxruby").filter((file) => file.endsWith(".rb"))) {
+  if (!read(`runtime/hxruby/${name}`).includes("# SPDX-License-Identifier: MIT\n")) {
+    fail(`runtime/hxruby/${name} must start with the MIT notice of the other runtime files (LICENSE-OUTPUT.md)`);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // 11. Repository prose style. Public prose uses compact punctuation; this keeps
 //     the README and the guides from drifting back to em dashes. It checks a
