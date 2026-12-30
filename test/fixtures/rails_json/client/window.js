@@ -6,6 +6,8 @@ const answers = {
   "GET /projects.json?search=a%26b%20c": [200, '{"projects":[],"total":7,"counts":{}}'],
   "GET /projects/4": [404, '{"errors":["gone"]}'],
   "POST /orders": [201, '{"count":2}'],
+  "POST /orders/many": [200, '{"skus":["K1","K2"]}'],
+  "POST /orders/rename": [200, '{"name":"Ada"}'],
   "DELETE /projects/a%2Fb": [200, ""],
   "DELETE /projects/5": [204, null],
 };

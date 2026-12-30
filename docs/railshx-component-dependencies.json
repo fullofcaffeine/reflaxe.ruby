@@ -530,12 +530,14 @@
     },
     {
       "id": "typed-json-client",
-      "scope": "JsonApi: requests of a browser, compared with the routes, the rendered type, and the body type of the app.",
+      "scope": "JsonApi compares browser requests with routes, typed request bodies and successful renders in actions and directly called helpers on the same controller.",
       "claimMarkers": [
         { "path": "docs/compatibility-matrix.md", "contains": "Typed JSON client" }
       ],
       "sourceRoots": [
         "std/rails/macros/JsonApiMacro.hx",
+        "std/rails/macros/RequestJson.hx",
+        "std/rails/action_controller/JsonBody.hx",
         "std/rails/routing/JsonApi.hx",
         "std/rails/routing/JsonFailure.hx",
         "std/rails/routing/JsonRequest.hx",
@@ -551,7 +553,7 @@
     },
     {
       "id": "typed-json-requests",
-      "scope": "jsonBody from the JSON body of a request to a structure, with BadRequest for a wrong value.",
+      "scope": "jsonBody reads structures, arrays and scalars, with BadRequest for a wrong value.",
       "claimMarkers": [
         { "path": "docs/compatibility-matrix.md", "contains": "Typed JSON request bodies" }
       ],

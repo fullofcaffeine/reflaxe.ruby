@@ -20,6 +20,14 @@ class RequestClient {
 			})
 			.then(receipt -> {
 				console.log(receipt.count);
+				return ProjectApi.many([{sku: "K1", count: 1}, {sku: "K2", count: 1}]);
+			})
+			.then(result -> {
+				console.log(result.skus.join(","));
+				return ProjectApi.rename("Ada");
+			})
+			.then(result -> {
+				console.log(result.name);
 				return ProjectApi.remove("a/b");
 			})
 			.then(_ -> ProjectApi.remove("5"))

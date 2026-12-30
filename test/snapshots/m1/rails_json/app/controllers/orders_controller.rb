@@ -16,7 +16,10 @@ class OrdersController < ApplicationController
     self.render(json: {"order" => order, "count" => count}, status: :created)
   end
   def many()
-    lines = RailsHxJsonBody.of_other(self.request()).list(->(item) { {"sku" => item.field("sku").string(), "count" => item.field("count").int(), "labels" => item.field("labels").optional(->(labels) { labels.list(->(item__hx1) { item__hx1.string() }) })} })
+    lines = begin
+      body = RailsHxJsonBody.of_other(self.request())
+      body.list(->(item) { {"sku" => item.field("sku").string(), "count" => item.field("count").int(), "labels" => item.field("labels").optional(->(labels) { labels.list(->(item__hx1) { item__hx1.string() }) })} })
+    end
     self.render(json: {"skus" => lines.map { |line| HXRuby.value_field(line, "sku") }})
   end
   def priorities()
@@ -44,10 +47,15 @@ class OrdersController < ApplicationController
     end})
   end
   def rename()
-    name = RailsHxJsonBody.of_other(self.request()).string()
-    self.render(json: {"name" => name})
+    self.renamed(begin
+      body = RailsHxJsonBody.of_other(self.request())
+      body.string()
+    end)
   end
   private
+  def renamed(name)
+    self.render(json: {"name" => name})
+  end
   def wrong_body(error)
     self.render(json: {"error" => error.message()}, status: :bad_request)
   end

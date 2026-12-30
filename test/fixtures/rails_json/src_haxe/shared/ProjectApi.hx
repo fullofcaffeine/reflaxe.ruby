@@ -22,6 +22,12 @@ class ProjectApi implements JsonApi {
 	@:post("/orders")
 	static function order(order:OrderRequest):OrderReceipt;
 
+	@:post("/orders/many")
+	static function many(lines:Array<OrderLine>):{skus:Array<String>};
+
+	@:post("/orders/rename")
+	static function rename(name:String):{name:String};
+
 	@:delete("/projects/:id")
 	static function remove(id:String):Void;
 }

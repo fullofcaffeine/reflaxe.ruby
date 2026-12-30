@@ -31,6 +31,15 @@ private typedef JsonCall = {
 	final pos:Position;
 }
 
+/** The route names the entry point. Calls on `this` use Haxe names within this controller. **/
+private typedef JsonAction = {
+	final entry:ClassFuncData;
+	final methods:Map<String, ClassFuncData>;
+}
+
+/** Actual render payloads and statuses, keyed by the helper parameter's local ID. **/
+private typedef JsonArguments = Map<Int, TypedExpr>;
+
 /**
 	Compares the functions of each `rails.routing.JsonApi` with the server.
 
@@ -40,16 +49,16 @@ private typedef JsonCall = {
 
 	How: `collectApi` and `collectActions` record the types while the classes
 	compile, in any order. `finish` finds the route of each function, and then the
-	`render({json: ...})` and `jsonBody(...)` calls in the method of its action.
+	`render({json: ...})` and `jsonBody(...)` calls in its action and local helpers.
 
 	Boundary: only what the compiler sees. Without a typed route file, or below the
 	path of an engine (see `unseen`), a missing route is no error. A `render` with
-	the status of an error is not compared, and one in another method is not found.
-	A body that is no object, such as `jsonBody(LineList)`, is not compared.
+	an error or unknown status is not compared. Only direct calls on this controller
+	are followed. A callback passed by name or a call on another receiver is opaque.
 **/
 class RailsJsonApis {
 	final calls:Array<JsonCall> = [];
-	final actions:Map<String, TypedExpr> = [];
+	final actions:Map<String, JsonAction> = [];
 
 	/**
 		The parts of the route file with routes that the compiler does not see: the
@@ -80,11 +89,13 @@ class RailsJsonApis {
 		}
 	}
 
-	/** Records the public methods of one controller, `controller` being its path in a route. **/
+	/** Keep private helpers with their controller so equal names in other controllers cannot match. **/
 	public function collectActions(controller:String, methods:Array<ClassFuncData>):Void {
+		var local:Map<String, ClassFuncData> = [];
 		for (method in methods) {
 			if (!method.isStatic && method.expr != null) {
-				actions.set(controller + "#" + RubyNaming.toMethodName(method.field.name), method.expr);
+				local.set(method.field.name, method);
+				actions.set(controller + "#" + RubyNaming.toMethodName(method.field.name), {entry: method, methods: local});
 			}
 		}
 	}
@@ -156,35 +167,90 @@ class RailsJsonApis {
 		return ~/:[A-Za-z0-9_]+/g.replace(StringTools.startsWith(plain, "/") ? plain : "/" + plain, ":");
 	}
 
-	static function compare(call:JsonCall, target:String, action:TypedExpr):Void {
-		function visit(expr:TypedExpr):Void {
+	static function compare(call:JsonCall, target:String, action:JsonAction):Void {
+		// Reuse a visit only for the same argument nodes. This bounds recursion
+		// and diamond calls but keeps error and success calls to one helper distinct.
+		var seen:Map<String, Array<JsonArguments>> = [];
+		function check(method:ClassFuncData, arguments:JsonArguments):Void {
+			var calls = seen.get(method.field.name);
+			if (calls == null) {
+				calls = [];
+				seen.set(method.field.name, calls);
+			}
+			for (previous in calls) {
+				if (Lambda.foreach(method.args, arg -> arg.tvar == null || previous.get(arg.tvar.id) == arguments.get(arg.tvar.id))) {
+					return;
+				}
+			}
+			calls.push(arguments);
+			function visit(expr:TypedExpr):Void {
+				switch (expr.expr) {
+					case TCall({expr: TField({expr: TConst(TThis)}, FInstance(_, _, field))}, values):
+						var name = field.toString();
+						if (name == "render" && values.length == 1) {
+							var json = renderedJson(values[0], arguments);
+							if (json != null && !agree(json.t, call.result)) {
+								fail('$target renders ${typeName(json.t)}, and ${call.name} gives the client ${typeName(call.result)}.' + advice(call.result),
+									json.pos);
+							}
+						} else {
+							var helper = action.methods.get(name);
+							if (helper != null) {
+								check(helper, forwarded(helper, values, arguments));
+							}
+						}
+					case TVar({t: TType(_.toString() => "rails.action_controller.JsonBodyOf", [read])}, _) if (call.body != null):
+						if (!agree(call.body, read)) {
+							fail('$target reads ${typeName(read)}, and ${call.name} sends ${typeName(call.body)}.' + advice(read), call.pos);
+						}
+					case _:
+				}
+				TypedExprTools.iter(expr, visit);
+			}
+			visit(method.expr);
+		}
+		check(action.entry, []);
+	}
+
+	/** A helper can pass its arguments straight through to render. Never guess after a write. **/
+	static function forwarded(method:ClassFuncData, values:Array<TypedExpr>, caller:JsonArguments):JsonArguments {
+		var args:JsonArguments = [];
+		for (arg in method.args) {
+			var status = arg.type.match(TAbstract(_.toString() => "rails.action_controller.Status", _));
+			if (arg.tvar != null && arg.index < values.length && (isRenderJson(arg.type) || status)) {
+				args.set(arg.tvar.id, argument(values[arg.index], caller));
+			}
+		}
+		function writes(expr:TypedExpr):Void {
 			switch (expr.expr) {
-				case TCall({expr: TField(_, access)}, [options]) if (fieldAccessRawName(access) == "render"):
-					var json = renderedJson(options);
-					if (json != null && !agree(json.t, call.result)) {
-						fail('$target renders ${typeName(json.t)}, and ${call.name} gives the client ${typeName(call.result)}.' + advice(call.result),
-							json.pos);
-					}
-				case TVar({t: TType(_.toString() => "rails.action_controller.JsonBodyOf", [read])}, _) if (call.body != null):
-					if (!agree(call.body, read)) {
-						fail('$target reads ${typeName(read)}, and ${call.name} sends ${typeName(call.body)}.' + advice(read), call.pos);
-					}
+				case TBinop(OpAssign | OpAssignOp(_), unwrapTypedExpr(_) => {expr: TLocal(local)}, _):
+					args.remove(local.id);
 				case _:
 			}
-			TypedExprTools.iter(expr, visit);
+			TypedExprTools.iter(expr, writes);
 		}
-		visit(action);
+		if (args.iterator().hasNext()) {
+			writes(method.expr);
+		}
+		return args;
+	}
+
+	static function argument(value:TypedExpr, args:JsonArguments):TypedExpr {
+		return switch (unwrapTypedExpr(value).expr) {
+			case TLocal(local): args.get(local.id) ?? value;
+			case _: value;
+		}
 	}
 
 	/** The value of a `json` option, when the answer is no error. **/
-	static function renderedJson(options:TypedExpr):Null<TypedExpr> {
+	static function renderedJson(options:TypedExpr, arguments:JsonArguments):Null<TypedExpr> {
 		var json:Null<TypedExpr> = null;
 		switch (unwrapTypedExpr(options).expr) {
 			case TObjectDecl(fields):
 				for (field in fields) {
 					if (field.name == "json") {
-						json = payload(field.expr);
-					} else if (field.name == "status" && !isSuccess(field.expr)) {
+						json = payload(argument(field.expr, arguments));
+					} else if (field.name == "status" && !isSuccess(argument(field.expr, arguments))) {
 						return null;
 					}
 				}
