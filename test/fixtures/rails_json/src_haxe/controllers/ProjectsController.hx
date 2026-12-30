@@ -21,6 +21,11 @@ class ProjectsController extends ApplicationController {
 		render({json: ProjectReport.page()});
 	}
 
+	public function browse():Void {
+		var projects = Project.order(Project.f.title.asc()).order(Project.f.id.asc());
+		render({json: jsonPage(projects, ProjectJson, {page: params().get("page"), perPage: 2})});
+	}
+
 	public function show():Void {
 		var project = Project.findBy({id: Std.parseInt(params().route("id"))});
 		if (project == null) {

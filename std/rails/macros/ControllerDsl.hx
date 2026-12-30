@@ -152,6 +152,16 @@ class ControllerDsl {
 	}
 
 	/**
+		One page of a stably ordered relation, with the same fields as `asJson`.
+		`jsonPage(todos, TodoJson, {page: params().get("page"), perPage: 20})`
+		returns a `rails.action_controller.JsonPage<TodoJson>`. A missing page
+		means page one. An invalid number raises `BadRequest`.
+	**/
+	public static macro function jsonPage(source:Expr, ?type:Expr, ?options:Expr):Expr {
+		return RecordJson.jsonPage(source, type, options);
+	}
+
+	/**
 		The JSON body of the request as a value of a structure type:
 		`var order = jsonBody(OrderRequest)`, where `OrderRequest` is
 		`{customer:String, lines:Array<{sku:String, count:Int}>, ?note:String}`.

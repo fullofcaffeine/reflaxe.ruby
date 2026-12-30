@@ -1759,6 +1759,22 @@
       "reason": "Typed extern of ActionController::BadRequest, which Rails answers with status 400."
     },
     {
+      "id": "std.rails.action_controller_json_page",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_controller/JsonPage.hx",
+      "surface": "rails.action_controller.JsonPage",
+      "reason": "Typed page of projected records shared by a controller and its Haxe client."
+    },
+    {
+      "id": "std.rails.action_controller_json_pagination",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_controller/JsonPagination.hx",
+      "surface": "rails.action_controller.JsonPagination",
+      "reason": "Validates the page number and reads one extra row of an ordered relation to tell whether another page exists."
+    },
+    {
       "id": "std.rails.record_json",
       "owner": "std",
       "status": "implemented",
